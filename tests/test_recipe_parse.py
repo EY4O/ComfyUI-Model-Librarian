@@ -201,6 +201,101 @@ def main():
     check(fd and fd["weight"] == 0.9 and fd["clip_weight"] == 0.8 and not lora(r, "flux_off") and len(r["loras"]) == 1,
           "LoRA Manager loader list: active entries, list and text not double-counted")
 
+    # ---- prompts, samplers and node packs (found by the Gallery's audit of this shared parser, 2026-12)
+    N = lambda ct, **i: {"class_type": ct, "inputs": i}  # noqa: E731
+    P = lambda graph: rp.parse_comfy_prompt(json.loads(json.dumps(graph)))  # noqa: E731
+    sdxl = {"4": N("CheckpointLoaderSimple", ckpt_name="sdxl.safetensors"), "5": N("EmptyLatentImage", width=1024, height=1024, batch_size=1)}
+    enc = {"6": N("CLIPTextEncode", text="a fox", clip=["4", 1]), "7": N("CLIPTextEncode", text="blurry, lowres", clip=["4", 1])}
+
+    def ks(**k):
+        return N("KSampler", **{**dict(seed=5, steps=20, cfg=7.0, sampler_name="euler", scheduler="karras", denoise=1.0, model=["4", 0],
+                                      positive=["6", 0], negative=["7", 0], latent_image=["5", 0]), **k})
+    both = lambda r: (r["prompt"]["positive"], r["prompt"]["negative"])  # noqa: E731
+    sets = lambda r, *keys: tuple(r["settings"][k] for k in keys)  # noqa: E731
+    r = P({**sdxl, **enc, "6": N("CLIPTextEncode", text=["20", 2], clip=["4", 1]), "20": N("Florence2Run", text_input="", task="more_detailed_caption"), "3": ks()})
+    check(both(r) == ("", "blurry, lowres"), f"a positive a captioner writes isn't in the file: left empty, and the negative isn't taken for it ({both(r)})")
+    r = P({**sdxl, **enc, "9": N("Any Switch (rgthree)", any_01=["6", 0]), "3": ks(positive=["9", 0])})
+    check(both(r) == ("a fox", "blurry, lowres"), f"a positive behind a switch: the text encoder that isn't the negative one ({both(r)})")
+    r = P({**sdxl, "6": N("CLIPTextEncode", text="a fox", clip=["4", 1]), "40": N("ConditioningZeroOut", conditioning=["6", 0]), "3": ks(negative=["40", 0])})
+    check(both(r) == ("a fox", ""), f"a zeroed-out negative isn't the positive said twice ({both(r)})")
+    r = P({"1": N("CLIPTextEncode", text="first"), "2": N("CLIPTextEncode", text="second"), "3": N("SomeCustomNode", conditioning=["1", 0])})
+    check(both(r) == ("first", "second"), "no sampler this knows: the first two text encoders, as before")
+    r = P({**sdxl, **enc, "6": N("CLIPTextEncode", text=["20", 0], clip=["4", 1]), "20": N("easy positive", positive="a fox in snow"),
+           "7": N("CLIPTextEncode", text=["21", 0], clip=["4", 1]), "21": N("easy negative", negative="lowres"), "3": ks()})
+    check(both(r) == ("a fox in snow", "lowres"), f"Easy-Use: easy positive / easy negative ({both(r)})")
+    r = P({**sdxl, "6": N("CLIPTextEncode", text=["20", 0], clip=["4", 1]), "7": N("CLIPTextEncode", text=["20", 1], clip=["4", 1]),
+           "20": N("SDXLPromptStyler", text_positive="a fox", text_negative="blurry", style="base"), "3": ks()})
+    check(both(r) == ("a fox", "blurry"), f"SDXLPromptStyler: each output is its own text ({both(r)})")
+
+    r = P({**sdxl, **enc, "3": ks(steps=8, denoise=0.35, seed=1, latent_image=["30", 0]), "30": N("LatentUpscaleBy", samples=["31", 0], scale_by=1.5), "31": ks(steps=30, seed=999)})
+    check(sets(r, "seed", "steps", "denoise") == (999, 30, 1.0), f"two samplers: the main pass, though the upscale pass has the lower id ({r['settings']})")
+    r = P({**sdxl, **enc, "3": ks(steps=8, denoise=0.35, seed=1, latent_image=["33", 0]), "33": N("VAEEncode", pixels=["32", 0], vae=["4", 2]),
+           "32": N("ImageScaleBy", image=["34", 0], scale_by=1.5), "34": N("VAEDecode", samples=["31", 0], vae=["4", 2]), "31": ks(steps=30, seed=999)})
+    check(sets(r, "seed", "steps") == (999, 30), "...also when the upscale goes through the picture (decode, scale, encode)")
+
+    r = P({"1": N("Efficient Loader", ckpt_name="sdxl.safetensors", vae_name="Baked VAE", clip_skip=-2, lora_name="ink.safetensors", lora_model_strength=0.6,
+                  lora_clip_strength=0.5, positive="a fox", negative="blurry", empty_latent_width=832, empty_latent_height=1216, batch_size=1),
+           "2": N("KSampler (Efficient)", seed=9, steps=25, cfg=6.0, sampler_name="euler", scheduler="normal", denoise=1.0, model=["1", 0], positive=["1", 1],
+                  negative=["1", 2], latent_image=["1", 3], optional_vae=["1", 4])})
+    ink = lora(r, "ink.safetensors")
+    check(both(r) == ("a fox", "blurry") and sets(r, "width", "height", "clip_skip") == (832, 1216, 2) and r["vae"] is None
+          and ink["weight"] == 0.6 and ink["clip_weight"] == 0.5, f"Efficiency Nodes: both prompts, size, clip skip, its LoRA's strengths; 'Baked VAE' isn't a file ({both(r)}, {r['settings']}, {ink})")
+    r = P({"1": N("easy fullLoader", ckpt_name="sdxl.safetensors", vae_name="Baked VAE", clip_skip=-2, lora_name="ink.safetensors", lora_model_strength=0.6,
+                  lora_clip_strength=0.6, resolution="1024 x 1024", empty_latent_width=1024, empty_latent_height=1024, positive="a fox", negative="blurry", batch_size=1),
+           "2": N("easy preSampling", steps=25, cfg=6.0, sampler_name="euler", scheduler="normal", denoise=1.0, seed=9, pipe=["1", 0]),
+           "3": N("easy kSampler", image_output="Save", link_id=0, save_prefix="x", pipe=["2", 0])})
+    check(both(r) == ("a fox", "blurry") and sets(r, "seed", "steps", "cfg", "sampler", "scheduler", "denoise", "width", "clip_skip") == (9, 25, 6.0, "euler", "normal", 1.0, 1024, 2)
+          and r["model"]["file"] == "sdxl.safetensors" and lora(r, "ink.safetensors")["weight"] == 0.6,
+          f"Easy-Use: prompts and settings up the pipe (kSampler <- preSampling <- fullLoader) ({both(r)}, {r['settings']})")
+    r = P({**sdxl, **enc, "9": N("ToBasicPipe", model=["4", 0], clip=["4", 1], vae=["4", 2], positive=["6", 0], negative=["7", 0]),
+           "3": N("ImpactKSamplerBasicPipe", basic_pipe=["9", 0], seed=8, steps=18, cfg=5.0, sampler_name="euler", scheduler="normal", latent_image=["5", 0], denoise=1.0)})
+    check(both(r) == ("a fox", "blurry, lowres") and r["model"]["file"] == "sdxl.safetensors" and r["settings"]["steps"] == 18, "Impact Pack: prompts and model through a basic_pipe")
+
+    wan = {"22": N("WanVideoModelLoader", model="WanVideo\\wan_high.safetensors", base_precision="fp16", lora=["56", 0]), "23": N("WanVideoModelLoader", model="WanVideo\\wan_low.safetensors"),
+           "56": N("WanVideoLoraSelect", lora="lightx2v.safetensors", strength=0.8, low_mem_load=False, prev_lora=["57", 0]),
+           "57": N("WanVideoLoraSelectMulti", lora_0="detail.safetensors", strength_0=0.5, lora_1="none", strength_1=1.0),
+           "16": N("WanVideoTextEncode", positive_prompt="a fox runs", negative_prompt="static", t5=["11", 0]),
+           "11": N("LoadWanVideoT5TextEncoder", model_name="umt5.safetensors", precision="bf16"), "37": N("WanVideoEmptyEmbeds", width=832, height=480, num_frames=81),
+           "28": N("WanVideoSampler", steps=4, cfg=1.0, shift=5.0, seed=42, scheduler="unipc", denoise_strength=1.0, model=["23", 0], text_embeds=["16", 0], image_embeds=["37", 0], samples=["27", 0]),
+           "27": N("WanVideoSampler", steps=6, cfg=1.0, shift=5.0, seed=42, scheduler="unipc", denoise_strength=1.0, model=["22", 0], text_embeds=["16", 0], image_embeds=["37", 0]),
+           "38": N("WanVideoVAELoader", model_name="wan_vae.safetensors", precision="bf16")}
+    r = P(wan)
+    check(both(r) == ("a fox runs", "static") and r["model"] == {**r["model"], "file": "WanVideo\\wan_high.safetensors", "type": "unet"} and r["vae"]["file"] == "wan_vae.safetensors",
+          f"Kijai WanVideoWrapper: both prompts from its one text-encode node, the model of the first pass, the VAE ({both(r)}, {r['model']}, {r['vae']})")
+    check(sets(r, "seed", "steps", "cfg", "denoise", "width", "height") == (42, 6, 1.0, 1.0, 832, 480)
+          and [(l["file"], l["weight"]) for l in r["loras"]] == [("lightx2v.safetensors", 0.8), ("detail.safetensors", 0.5)],
+          f"Kijai WanVideoWrapper: settings and its LoRA select nodes ({r['settings']}, {r['loras']})")
+
+    flux = {k: v for k, v in FLUX.items() if k != "2"}
+    flux["5"] = N("BasicGuider", model=["12", 0], conditioning=["4", 0])
+    flux["8"] = N("BasicScheduler", model=["12", 0], scheduler="simple", steps=20, denoise=1.0)
+    r = P({**flux, "12": N("NunchakuFluxLoraLoader", model=["45", 0], lora_name="ink.safetensors", lora_strength=0.5),
+           "45": N("NunchakuFluxDiTLoader", model_path="svdq-int4-flux.1-dev.safetensors", cache_threshold=0)})
+    check(r["model"]["file"] == "svdq-int4-flux.1-dev.safetensors" and r["model"]["type"] == "unet" and lora(r, "ink.safetensors")["weight"] == 0.5,
+          f"Nunchaku Flux: the model of its DiT loader and its LoRA's strength ({r['model']}, {r['loras']})")
+    stacks = P({**sdxl, **enc, "3": ks(),
+                "8": N("Lora Loader Stack (rgthree)", model=["4", 0], clip=["4", 1], lora_01="ink.safetensors", strength_01=0.7, lora_02="None", strength_02=1.0),
+                "9": N("LoRA Stacker", input_mode="simple", lora_count=1, lora_name_1="eff_a.safetensors", lora_wt_1=0.5, model_str_1=1.0, clip_str_1=1.0,
+                       lora_name_2="eff_unused.safetensors", lora_wt_2=1.0, model_str_2=1.0, clip_str_2=1.0),
+                "10": N("LoRA Stacker", input_mode="advanced", lora_count=1, lora_name_1="eff_b.safetensors", lora_wt_1=1.0, model_str_1=0.4, clip_str_1=0.2),
+                "11": N("CR LoRA Stack", switch_1="On", lora_name_1="cr_a.safetensors", model_weight_1=0.6, clip_weight_1=0.5, switch_2="Off", lora_name_2="cr_off.safetensors",
+                        model_weight_2=1.0, clip_weight_2=1.0),
+                "12": N("NunchakuFluxLoraStack", lora_name_1="nun_a.safetensors", lora_strength_1=0.3, lora_name_2="None", lora_strength_2=1.0)})
+    got = {l["file"]: (l["weight"], l["clip_weight"]) for l in stacks["loras"]}
+    check(got == {"ink.safetensors": (0.7, None), "eff_a.safetensors": (0.5, None), "eff_b.safetensors": (0.4, 0.2), "cr_a.safetensors": (0.6, 0.5), "nun_a.safetensors": (0.3, None)},
+          f"LoRA stacks: rgthree's Lora Loader Stack, Efficiency's (both modes, rows past its count unused), CR's, Nunchaku's ({got})")
+
+    # ---- a <lora> tag takes one comma with it, never both
+    tags = {"a fox <lora:ink:0.7>, snow": "a fox, snow", "a fox, <lora:ink:0.7>, snow": "a fox, snow", "a fox <lora:ink:0.7> snow": "a fox snow",
+            "<lora:ink:0.7>, a fox": "a fox", "a fox, <lora:ink:0.7>": "a fox", "a fox <lora:a:1><lora:b:1>, snow": "a fox, snow",
+            "(fox:1.2)<lora:ink:0.7>, snow": "(fox:1.2), snow", "a fox,\n<lora:ink:0.7>,\nsnow": "a fox,\nsnow", "a fox\n<lora:ink:0.7>\nsnow": "a fox\nsnow",
+            "fox<lora:ink:0.7>snow": "fox snow", "no tags, here": "no tags, here"}
+    got = {t: rp._take_lora_tags(t, []) for t in tags}
+    check(got == tags, f"prompt without its LoRA tags: the tags around one stay apart ({ {k: v for k, v in got.items() if v != tags[k]} })")
+    r = rp.from_text({"parameters": "a fox <lora:ink:0.7>, snow\nNegative prompt: blurry\nSteps: 20, Sampler: Euler, CFG scale: 7, Seed: 12345678901234567891, Size: 64x48"})
+    check(r["prompt"]["positive"] == "a fox, snow" and lora(r, "ink")["weight"] == 0.7 and r["settings"]["seed"] == 12345678901234567891,
+          f"A1111: the comma after a LoRA tag stays; a 64-bit seed is kept exactly ({r['prompt']['positive']!r}, {r['settings']['seed']})")
+
     # ---- workflow-only PNG (compressed iTXt)
     r = rp.from_image(png([("iTXtz", "workflow", json.dumps(WORKFLOW))]))
     check(r["format"] == "comfyui-workflow" and r["prompt"] == {"positive": "score_9, a cat", "negative": "score_1"}, "workflow-only: prompts via links")
@@ -211,6 +306,14 @@ def main():
     r = rp.from_image(png([("tEXt", "Software", "NovelAI"), ("tEXt", "Source", "NovelAI Diffusion V4"),
                            ("tEXt", "Comment", json.dumps({"prompt": "1girl", "uc": "bad", "steps": 28, "scale": 5, "seed": 9, "width": 832, "height": 1216, "sampler": "k_euler"}))]))
     check(r["format"] == "novelai" and r["prompt"]["positive"] == "1girl" and r["model"]["downloadable"] is False, "NovelAI: prompt; model marked not downloadable")
+    v4 = {"prompt": "2girls, forest", "uc": "lowres", "steps": 28, "scale": 5, "seed": 3, "width": 832, "height": 1216, "sampler": "k_euler_ancestral",
+          "v4_prompt": {"caption": {"base_caption": "2girls, forest", "char_captions": [{"char_caption": "girl, hatsune miku", "centers": []}, {"char_caption": " girl, kagamine rin ", "centers": []}]}},
+          "v4_negative_prompt": {"caption": {"base_caption": "lowres", "char_captions": [{"char_caption": "bad hands", "centers": []}, {"char_caption": "", "centers": []}]}}}
+    r = rp.from_image(png([("tEXt", "Software", "NovelAI"), ("tEXt", "Source", "NovelAI Diffusion V4.5 1229B44F"), ("tEXt", "Comment", json.dumps(v4))]))
+    check(r["prompt"] == {"positive": "2girls, forest\ngirl, hatsune miku\ngirl, kagamine rin", "negative": "lowres\nbad hands"},
+          f"NovelAI V4: each character's prompt follows the main one, on its own line ({r['prompt']})")
+    r = rp.from_image(png([("tEXt", "Software", "NovelAI"), ("tEXt", "Comment", json.dumps({**v4, "v4_prompt": "odd", "v4_negative_prompt": {"caption": {"char_captions": 5}}}))]))
+    check(r["prompt"] == {"positive": "2girls, forest", "negative": "lowres"}, "NovelAI V4: character prompts of an odd shape are left out, not a crash")
     r = rp.from_image(png([("tEXt", "invokeai_metadata", json.dumps({"positive_prompt": "castle", "negative_prompt": "ugly", "seed": 3, "steps": 30, "cfg_scale": 7,
                            "width": 1024, "height": 768, "scheduler": "dpmpp_2m", "model": {"name": "juggernautXL", "hash": "blake3:abcd"}, "loras": [{"model": {"name": "add_detail"}, "weight": 0.5}]}))]))
     check(r["format"] == "invokeai" and r["model"]["name"] == "juggernautXL" and lora(r, "add_detail")["weight"] == 0.5, "InvokeAI metadata")
@@ -448,6 +551,31 @@ def main():
     shared = rp.normalize({"schema": "recipe/1", "id": "0123456789ab", "source": {"url": "u", "output": {"filename": "x.png"}}})
     check(shared["id"] is None and "output" not in shared["source"] and shared["source"]["url"] == "u",
           "normalize drops another library's id and its output-folder link")
+    # a malformed recipe from elsewhere never breaks whoever reads it: each field comes out as its type
+    odd = rp.normalize({"schema": "recipe/1", "title": 7, "notes": ["x"], "format": None, "prompt": {"positive": 3, "negative": None}, "settings": {"steps": "28", "cfg": [7], "seed": 12345678901234567891,
+                        "sampler": 5, "width": "wide", "denoise": True, "extra": {"kept": 1}}, "source": {"url": 5, "site": ["x"], "image_id": 555, "page": 2},
+                        "model": "sdxl_base", "vae": [1], "loras": [{"file": 3, "weight": "x", "clip_weight": "0.5", "hash": "ABCD", "civitai_version_id": "111", "trained_words": ["a"]}, "junk", 4],
+                        "tags": "a, b,", "base_model": 9, "comfy": "x", "fav": "yes", "created": "now", "lm_id": 12})
+    check(odd["title"] == "7" and odd["notes"] == "" and odd["format"] == "" and odd["prompt"] == {"positive": "3", "negative": ""}, f"normalize: text fields are text ({odd['title']!r}, {odd['notes']!r}, {odd['prompt']})")
+    s = odd["settings"]
+    check((s["steps"], s["cfg"], s["seed"], s["sampler"], s["width"], s["denoise"], s["extra"]) == (28, None, 12345678901234567891, "5", None, None, {"kept": 1}),
+          f"normalize: settings are one value each, numbers read from text; keys it doesn't know are kept ({s})")
+    check(odd["source"]["url"] == "5" and odd["source"]["site"] is None and odd["source"]["image_id"] == 555 and odd["source"]["page"] == 2, f"normalize: source fields ({odd['source']})")
+    check(odd["model"]["file"] == "sdxl_base" and odd["vae"] is None and odd["comfy"] is None and odd["tags"] == ["a", "b"] and odd["base_model"] == "9"
+          and odd["fav"] is False and odd["created"] is None and odd["lm_id"] == "12", f"normalize: model, VAE, graphs, tags and the rest ({odd['model']}, {odd['tags']})")
+    lo = odd["loras"]
+    check(len(lo) == 1 and (lo[0]["file"], lo[0]["weight"], lo[0]["clip_weight"], lo[0]["hash"], lo[0]["civitai_version_id"], lo[0]["trained_words"]) == ("3", 1.0, 0.5, "abcd", 111, ["a"]),
+          f"normalize: LoRAs are objects with numeric strengths; their unknown keys are kept ({lo})")
+    for junk in ({"schema": "recipe/1", "loras": 5}, {"schema": "recipe/1", "tags": 3, "prompt": "just text", "settings": [1], "source": "x"}, [], None):
+        try:
+            n = rp.normalize(junk)
+            json.dumps(n, allow_nan=False)
+            ok = n["loras"] == [] and isinstance(n["tags"], list) and isinstance(n["settings"], dict) and isinstance(n["prompt"]["positive"], str)
+        except Exception as ex:  # noqa: BLE001
+            ok = False
+            n = repr(ex)
+        check(ok, f"normalize: {str(junk)[:60]} gives a whole recipe, not an error" + ("" if ok else f" ({n})"))
+    check(rp.normalize({"prompt": "just text"})["prompt"]["positive"] == "just text", "normalize: a prompt given as plain text is the positive prompt")
 
     # ---- HTTP: multipart analyze
     from aiohttp import web, FormData, ClientSession

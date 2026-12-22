@@ -217,6 +217,26 @@ def main():
     smf.config.save({"share_data": True})
     check(bool(smf.config.shared_dir()), "sharing back on")
 
+    # ---- many threads asking where the shared folder is at the same moment (a background job and a request)
+    import threading
+    want, wrong = smf.config.shared_dir(), []
+    for _ in range(40):
+        smf.config.reset_shared()
+        gate = threading.Barrier(8)
+
+        def ask():
+            gate.wait()
+            got = smf.config.shared_dir()
+            if got != want:
+                wrong.append(got)
+        ts = [threading.Thread(target=ask) for _ in range(8)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        if smf.config.shared_dir() != want:
+            wrong.append(smf.config.shared_dir())
+    check(not wrong, f"asked by 8 threads at once, 40 times over: every one gets the shared folder ({len(wrong)} got {set(wrong) or 'it'})")
+    check(not [f for f in os.listdir(want) if f.startswith(".probe.")], "...and no probe file is left in it")
+
     # ---- LoRA Manager name resolution
     inv = smf.paths.Inventory()
     check(inv.find_lm("styleX")[0] == "present", "LM: bare stem in a subfolder resolves")

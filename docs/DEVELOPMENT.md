@@ -39,7 +39,7 @@ Needs a Python with aiohttp and PyYAML (any ComfyUI venv) and Node 20+:
 
 | Suite | Covers |
 |---|---|
-| `test_shared.py` | shared data folder, migration, cross-process locking, hash cache, LoRA Manager name matching |
+| `test_shared.py` | shared data folder (also asked for by several threads at once), migration, cross-process locking, hash cache, LoRA Manager name matching |
 | `test_fixes.py` | cm-info merge, sidecar ownership, operation lock, not-found expiry, rate-limit retry |
 | `test_bridge.py` | LoRA Manager ↔ Stability Matrix metadata sync |
 | `test_workflows.py` | saved-workflow repair, embedding model sources (through the HTTP route), the all-workflows health check (widget names from node inputs, subgraphs, LoRA Manager, node-provided models) |
@@ -47,7 +47,7 @@ Needs a Python with aiohttp and PyYAML (any ComfyUI venv) and Node 20+:
 | `test_updates.py` | update alerts: the once-a-day check off until it's turned on (saved settings that have it on keep it), newer same-base, same-variant CivitAI versions, caching, dismissals, kept older copies, the candidate route |
 | `test_dedupe_usage.py` | hard-link dedupe safety, unused-models report |
 | `test_recipes.py` | recipe planning against mocked CivitAI |
-| `test_recipe_parse.py` | image metadata (PNG/JPEG/WebP) from every supported generator, the `tests/fixtures/recipe1.json` cases, CivitAI items, planning, link analysis, recipe store, analyze and plan routes |
+| `test_recipe_parse.py` | image metadata (PNG/JPEG/WebP) from every supported generator, the `tests/fixtures/recipe1.json` cases, which sampler and prompts a ComfyUI graph is read from (two passes, switches, a positive that isn't in the file), node packs (Efficiency Nodes, Easy-Use, Impact Pack, WanVideoWrapper, Nunchaku, LoRA stacks), LoRA tags and their commas, malformed recipes through `normalize`, CivitAI items, planning, link analysis, recipe store, analyze and plan routes |
 | `test_downloads_vram.py` | UNet relocation, download persistence/retry, partial cleanup, pasted links, VRAM advice |
 | `test_tiering.py` | SSD/HDD tiers: usage tracking, suggestions, the free-space goal, verified archive/restore, restore after use, in-use cleanup, undo |
 | `test_fastcache.py` | the fast drive: verified copies, ComfyUI loading from them while Model Librarian keeps to the originals, the free-space floor, taking copies off, a copy that may be the only one left (original changed or gone) kept until told, an original moved or its drive unplugged, a copy still open, the mmproj beside a GGUF text encoder, the routes |

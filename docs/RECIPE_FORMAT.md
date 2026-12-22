@@ -57,7 +57,7 @@ understand when they rewrite a file.
 | `format` | string | Where the data came from: `comfyui`, `comfyui-workflow`, `a1111`, `civitai`, `novelai`, `invokeai`, `swarmui`, `fooocus`. |
 | `source` | object | `url` (page the image came from), `site`, `filename` (dropped file), `image_id` (site's id). Any of them may be `null`. A recipe saved from a ComfyUI run adds `output`: `{filename, subfolder, type}`, the image in ComfyUI's `output` (or `temp`) folder. |
 | `image` | string | Optional. The full-size copy kept with the recipe (`<id>.png`, next to its JSON), when you chose to keep one. |
-| `prompt` | object | `positive` and `negative` text. LoRA tags (`<lora:…>`) are removed from the text and listed in `loras`. |
+| `prompt` | object | `positive` and `negative` text. LoRA tags (`<lora:…>`) are removed from the text and listed in `loras`; a tag takes one of the commas around it with it, so the tags on either side stay apart. NovelAI V4's character prompts follow the main prompt, one to a line. A prompt that isn't in the file (written by a captioner or an LLM when the image was made) is `""`. |
 | `settings` | object | `sampler` and `scheduler` use **ComfyUI names** (`dpmpp_2m`, `karras`); `sampler_raw` keeps the original label (`DPM++ 2M Karras`). `clip_skip` is positive (2 = ComfyUI's `stop_at_clip_layer: -2`). Unknown values are `null`. |
 | `model` | ref \| null | The checkpoint or diffusion model. Adds `type`: `checkpoint` or `unet`, and `downloadable: false` for models that can't be downloaded (e.g. NovelAI). |
 | `vae` | ref \| null | A separate VAE, if one was used. |
@@ -93,7 +93,9 @@ downloaded into the folder for their base model.
 In the ComfyUI page, `window.ModelLibrarian.openRecipe(recipe, { thumb })` opens a recipe/1 object in
 Model Librarian's Recipes tab, ready to download what's missing and fill the workflow. `thumb` is an
 optional image (a `data:image/…` URL is also saved with the recipe). Partial recipes are fine:
-missing keys are filled in.
+missing keys are filled in. A field of the wrong type is dropped or read as its type (a number where
+text belongs becomes text, `"28"` steps become 28, `loras` that isn't a list becomes none), so a
+malformed recipe opens with what could be read; keys the format doesn't name are kept.
 
 ```js
 if (window.ModelLibrarian?.openRecipe) {

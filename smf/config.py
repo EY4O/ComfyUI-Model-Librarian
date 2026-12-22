@@ -64,8 +64,7 @@ _MIGRATED = "shared_migrated.json"  # local marker: shared dirs this install's d
 
 _lock = threading.RLock()
 _override_dir: str | None = None
-_shared_dir: str | None = None
-_shared_resolved = False
+_shared: tuple = (False, None)  # (worked out, the shared folder or None): one name, so no thread reads half of a change
 _mergers: dict = {}  # file name -> fn(shared_data, local_data) -> merged
 
 
@@ -77,8 +76,8 @@ def set_data_dir(path: str) -> None:
 
 
 def reset_shared() -> None:
-    global _shared_dir, _shared_resolved
-    _shared_dir, _shared_resolved = None, False
+    global _shared
+    _shared = (False, None)
 
 
 def local_dir() -> str:
@@ -133,25 +132,33 @@ def _local_cfg() -> dict:
 
 def shared_dir() -> str | None:
     """<SM Data/Models>/.sm_model_fetcher, or None when not sharing."""
-    global _shared_dir, _shared_resolved
-    if _shared_resolved:
-        return _shared_dir
-    d = None
-    if not _override_dir and _local_cfg().get("share_data", DEFAULTS["share_data"]):
-        from . import paths  # late import: paths doesn't depend on config
-        root = paths.sm_info().get("models_root")
-        d = os.path.join(root, SHARED_DIRNAME) if root else None
-        if d:
-            try:
-                os.makedirs(d, exist_ok=True)
-                probe = os.path.join(d, f".probe.{os.getpid()}")
-                with open(probe, "w") as f:
-                    f.write("ok")
-                os.remove(probe)
-            except OSError:
-                d = None  # read-only or missing drive: fall back to local
-    _shared_dir, _shared_resolved = d, True
-    return d
+    global _shared
+    done, d = _shared
+    if done:
+        return d
+    # One thread works it out and the others wait for its answer. Unlocked, two threads asking at once (a
+    # background job and a request, or two jobs at start-up) wrote and removed the same probe file: one found
+    # it gone or in use, took the folder for read-only, and its answer stood for everyone.
+    with _lock:
+        done, d = _shared
+        if done:
+            return d
+        d = None
+        if not _override_dir and _local_cfg().get("share_data", DEFAULTS["share_data"]):
+            from . import paths  # late import: paths doesn't depend on config
+            root = paths.sm_info().get("models_root")
+            d = os.path.join(root, SHARED_DIRNAME) if root else None
+            if d:
+                try:
+                    os.makedirs(d, exist_ok=True)
+                    probe = os.path.join(d, f".probe.{os.getpid()}.{threading.get_ident()}")
+                    with open(probe, "w") as f:
+                        f.write("ok")
+                    os.remove(probe)
+                except OSError:
+                    d = None  # read-only or missing drive: fall back to local
+        _shared = (True, d)
+        return d
 
 
 def data_dir() -> str:

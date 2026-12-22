@@ -6,6 +6,11 @@ resources), NovelAI, InvokeAI, SwarmUI, Fooocus, Prompto share cards, and
 Civitai's image API. Ported from Prompto's parsers (lib/pngmeta.js,
 lib/civitai.js) and extended: hashes and Civitai version ids are kept, CLIP
 strengths too, and LoRA stacks (rgthree, LoRA Manager, CR/Efficiency) count.
+ComfyUI graphs are read from the sampler of the main pass back to its prompts,
+settings and models, through the nodes of Efficiency Nodes, Easy-Use and
+tinyterraNodes (pipes), Impact Pack (basic_pipe), Kijai's WanVideoWrapper and
+Nunchaku. Model Librarian Gallery uses this file as it is (mlgallery/meta/): it
+imports nothing but imagemeta and videometa beside it.
 """
 from __future__ import annotations
 
@@ -67,10 +72,17 @@ def _lora(name=None, file=None, weight=1.0, clip_weight=None, **kw) -> dict:
 
 # ---------------------------------------------------------------- helpers
 def _num(v, default=None):
+    if isinstance(v, int) and not isinstance(v, bool):
+        return v
     try:
         f = float(v)
-        return int(f) if f.is_integer() and not isinstance(v, float) and "." not in str(v) else f
-    except (TypeError, ValueError):
+        if f.is_integer() and not isinstance(v, float) and "." not in str(v):
+            try:
+                return int(str(v).strip())  # exact, however long: a 64-bit seed doesn't fit a float
+            except ValueError:
+                return int(f)  # "1e3", True
+        return f
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -170,10 +182,19 @@ _LORA_TAG = re.compile(r"<(?:lora|lyco):([^:>]+)(?::(-?[\d.]+))?(?::(-?[\d.]+))?
 
 
 def _take_lora_tags(text: str, loras: list) -> str:
+    """The prompt without its <lora:...> tags (collected into `loras`). A tag takes one of the commas around
+    it with it, never both: "a fox <lora:x:1>, snow" stays two tags, "a fox, snow"."""
     def repl(m):
         _merge_lora(loras, _lora(file=m.group(1).strip(), weight=m.group(2) or 1, clip_weight=m.group(3), _src="tag"))
-        return ""
-    out = re.sub(_LORA_TAG.pattern + r",?\s*", repl, text or "", flags=re.I)  # the tag and the separator after it
+        return "\0"
+    out = _LORA_TAG.sub(repl, (text or "").replace("\0", ""))
+    out = re.sub(r"\0(?:\s*\0)+", "\0", out)                # tags in a row count as one
+    out = re.sub(r",\s*\0\s*,", ",", out)                   # a comma on both sides: one stays
+    out = re.sub(r"^\s*\0\s*,?\s*|\s*,?\s*\0\s*$", "", out)  # first or last in the prompt: its comma goes with it
+    out = re.sub(r"\n[ \t]*\0[ \t]*(?=\n)", "", out)        # on a line of its own
+    out = re.sub(r"\s*\0(?=\s*,)", "", out)                 # "a fox <lora>, snow": the comma stays
+    out = re.sub(r"(,\s*)\0[ \t]*", r"\1", out)             # "a fox, <lora> snow"
+    out = re.sub(r"[ \t]*\0[ \t]*", " ", out)               # between two words: a space
     return re.sub(r"[ \t]{2,}", " ", re.sub(r"\s*,\s*(,\s*)+", ", ", out)).strip().strip(",").strip()
 
 
@@ -276,8 +297,12 @@ def parse_a1111(text: str, pair: bool = True) -> dict:
 
 # ---------------------------------------------------------------- ComfyUI (API prompt graph)
 _TEXT_KEYS = ("text", "text_g", "prompt", "positive", "t5xxl", "clip_l", "text_l", "string", "value", "wildcard_text", "populated_text")
-_COND_KEYS = ("conditioning", "conditioning_1", "conditioning_to", "conditioning_from", "conditioning_2")
+_COND_KEYS = ("conditioning", "conditioning_1", "conditioning_to", "conditioning_from", "conditioning_2", "text_embeds", "original_text_embeds")
+# A node that holds both prompts says which is which (Efficient Loader, Easy-Use and ttN loaders, WanVideoTextEncode, stylers)
+_ROLE_KEYS = {"positive": ("positive_prompt", "text_positive", "positive"), "negative": ("negative_prompt", "text_negative", "negative")}
 _SAMPLER_RE = re.compile(r"KSampler|SamplerCustom|Sampler \(|sampler", re.I)
+_PIPE_KEYS = ("pipe", "basic_pipe")  # Easy-Use, tinyterraNodes, Impact Pack: the loader's settings travel in one link
+_NOT_A_FILE = ("", "none", "baked vae")
 
 
 def _is_link(v) -> bool:
@@ -340,6 +365,11 @@ def _text_value(g: dict, v, depth=0) -> str | None:
         sep = sep if isinstance(sep, str) else " "
         vals = [t for t in (_text_value(g, inp[k], depth + 1) for k in parts) if t]
         return sep.join(vals) if vals else None
+    # a node named for the prompt it holds (easy positive / easy negative), or holding both (SDXLPromptStyler:
+    # the positive leaves by its first output, the negative by its second)
+    pos, neg = (next((inp[k] for k in _ROLE_KEYS[role] if isinstance(inp.get(k), str)), None) for role in ("positive", "negative"))
+    if pos is not None or neg is not None:
+        return neg if neg is not None and (pos is None or v[1] == 1) else pos
     for k in ("populated_text", "text", "string", "value", "prompt"):
         if _is_link(inp.get(k)):
             t = _text_value(g, inp[k], depth + 1)
@@ -348,32 +378,61 @@ def _text_value(g: dict, v, depth=0) -> str | None:
     return None
 
 
-def _trace_text(g: dict, ref, role: str, depth=0) -> tuple[str | None, str | None]:
-    """Follow a conditioning link back to the node holding the prompt text."""
+def _trace_text(g: dict, ref, role: str, depth=0) -> tuple[str | None, tuple | None]:
+    """Follow a conditioning link back to the node holding the prompt text: (text, (node id, input)).
+    (None, (node id, input)) when the text encoder was found but its text is made by a node this can't
+    read (a captioner, an LLM); (None, None) when no text encoder was found at all."""
     n = _node(g, ref)
     if not n or depth > 10:
         return None, None
+    nid = str(ref[0])
     inp = n.get("inputs") or {}
+    for k in _ROLE_KEYS[role]:
+        if isinstance(inp.get(k), str):
+            return inp[k], (nid, k)
+    other = _ROLE_KEYS["negative" if role == "positive" else "positive"]
+    unread = None
     for k in _TEXT_KEYS:
         v = inp.get(k)
+        if k in other:
+            continue
         if isinstance(v, str):
-            return v, str(ref[0])
+            return v, (nid, k)
         # a linked "positive" is conditioning passing through (Wan, ControlNet), not text
         if _is_link(v) and k in _TEXT_KEYS[:7] and k != "positive":
             t = _text_value(g, v)
             if isinstance(t, str):
-                return t, str(ref[0])
+                return t, (nid, k)
+            unread = unread or (nid, k)
     for k in (role,) + _COND_KEYS:
         if _is_link(inp.get(k)):
-            t, nid = _trace_text(g, inp[k], role, depth + 1)
+            t, src = _trace_text(g, inp[k], role, depth + 1)
             if t is not None:
-                return t, nid
-    return None, None
+                return t, src
+            unread = unread or src
+    return None, unread
+
+
+def _upstream_sampler(g: dict, key: str, ids: set) -> bool:
+    """Whether this sampler works on another sampler's result (an upscale or refine pass)."""
+    todo, seen = [key], {key}
+    while todo and len(seen) < 80:
+        inp = (g.get(todo.pop()) or {}).get("inputs") or {}
+        for k in ("latent_image", "latent", "samples", "latents", "image", "images", "pixels") + _PIPE_KEYS:
+            v = inp.get(k)
+            if _is_link(v) and str(v[0]) not in seen and isinstance(g.get(str(v[0])), dict):
+                if str(v[0]) in ids:
+                    return True
+                seen.add(str(v[0]))
+                todo.append(str(v[0]))
+    return False
 
 
 def _find_sampler(g: dict):
+    """The sampler of the main pass: one that doesn't work on another sampler's result (an upscale or
+    refine pass does, whatever its id); of several, the one with the lowest id."""
     cands = [(k, n) for k, n in g.items() if isinstance(n, dict) and (
-        _SAMPLER_RE.search(str(n.get("class_type", ""))) and any(x in (n.get("inputs") or {}) for x in ("positive", "guider", "sampler", "steps"))
+        _SAMPLER_RE.search(str(n.get("class_type", ""))) and any(x in (n.get("inputs") or {}) for x in ("positive", "guider", "sampler", "steps") + _PIPE_KEYS)
     )]
     if not cands:
         return None, None
@@ -384,7 +443,31 @@ def _find_sampler(g: dict):
             return (0, int(k))
         except ValueError:
             return (1, k)
-    return sorted(cands, key=order)[0]
+    ids = {str(k) for k, _ in cands}
+    first = [kn for kn in cands if not _upstream_sampler(g, str(kn[0]), ids)] if len(cands) > 1 else cands
+    return sorted(first or cands, key=order)[0]
+
+
+def _with_pipe(g: dict, node: dict | None) -> dict:
+    """A sampler's inputs, with what the nodes up its `pipe` link hold (Easy-Use: easy kSampler <- easy
+    preSampling <- easy fullLoader). The nearest node that has an input wins."""
+    chain, n, seen = [], node, set()
+    while isinstance(n, dict) and id(n) not in seen and len(chain) < 8:
+        seen.add(id(n))
+        chain.append(n.get("inputs") or {})
+        n = next((_node(g, chain[-1].get(k)) for k in _PIPE_KEYS if _is_link(chain[-1].get(k))), None)
+    out: dict = {}
+    for inp in reversed(chain):
+        out.update(inp)
+    return out
+
+
+def _model_file(n: dict) -> str | None:
+    """The model file a loader node names: ckpt_name / unet_name, Nunchaku's model_path, and the `model` or
+    `model_name` of a node that calls itself a loader (WanVideoModelLoader, Nunchaku's Qwen loader)."""
+    inp = n.get("inputs") or {}
+    keys = ("ckpt_name", "unet_name", "model_path") + (("model", "model_name") if "loader" in str(n.get("class_type", "")).lower() else ())
+    return next((inp[k] for k in keys if isinstance(inp.get(k), str) and inp[k].strip().lower() not in _NOT_A_FILE), None)
 
 
 def _loader(g: dict, ref, depth=0, seen=None):
@@ -395,9 +478,8 @@ def _loader(g: dict, ref, depth=0, seen=None):
         return None
     seen.add(str(ref[0]))
     inp = n.get("inputs") or {}
-    for k in ("ckpt_name", "unet_name", "model_path"):
-        if isinstance(inp.get(k), str):
-            return n
+    if _model_file(n):
+        return n
     for k in ("model", "unet", "model1"):
         if _is_link(inp.get(k)):
             hit = _loader(g, inp[k], depth + 1, seen)
@@ -415,8 +497,12 @@ def _graph_loras(g: dict, loras: list) -> None:
         if "lora" not in ct.lower() and not any(k.startswith("lora_name") for k in inp):
             continue
         if isinstance(inp.get("lora_name"), str) and inp["lora_name"].lower() != "none":
-            _merge_lora(loras, _lora(file=inp["lora_name"], weight=_scalar(g, inp.get("strength_model", inp.get("strength", 1))),
-                                     clip_weight=_scalar(g, inp.get("strength_clip")) if "strength_clip" in inp else None))
+            # LoraLoader; Nunchaku (lora_strength); the LoRA of an Efficient Loader or an Easy-Use loader (lora_model_strength)
+            w = next((inp[k] for k in ("strength_model", "strength", "lora_strength", "lora_model_strength") if k in inp), 1)
+            cw = next((inp[k] for k in ("strength_clip", "lora_clip_strength") if k in inp), None)
+            _merge_lora(loras, _lora(file=inp["lora_name"], weight=_scalar(g, w), clip_weight=_scalar(g, cw) if cw is not None else None))
+        if isinstance(inp.get("lora"), str) and inp["lora"].strip().lower() not in _NOT_A_FILE:  # WanVideoLoraSelect
+            _merge_lora(loras, _lora(file=inp["lora"], weight=_scalar(g, inp.get("strength", 1))))
         lst = inp.get("loras")
         lst = lst.get("__value__") if isinstance(lst, dict) else lst
         if isinstance(lst, list):  # LoRA Manager loader / stacker
@@ -431,8 +517,17 @@ def _graph_loras(g: dict, loras: list) -> None:
                 i = m.group(1)
                 if str(inp.get(f"switch_{i}", "On")).lower() in ("off", "false"):
                     continue
-                w = inp.get(f"model_weight_{i}", inp.get(f"lora_wt_{i}", inp.get(f"strength_{i}", 1)))
-                _merge_lora(loras, _lora(file=v, weight=w, clip_weight=inp.get(f"clip_weight_{i}", inp.get(f"clip_str_{i}"))))
+                if isinstance(inp.get("lora_count"), int) and int(i) > inp["lora_count"]:
+                    continue  # Efficiency's LoRA Stacker: rows past its count aren't used
+                if str(inp.get("input_mode", "")).lower() == "advanced" and f"model_str_{i}" in inp:
+                    w, cw = inp[f"model_str_{i}"], inp.get(f"clip_str_{i}")  # ...and in this mode a row has its own two strengths
+                else:  # CR (model_weight, clip_weight), Efficiency's simple mode (lora_wt for both), Nunchaku (lora_strength)
+                    w = next((inp[x] for x in (f"model_weight_{i}", f"lora_wt_{i}", f"strength_{i}", f"lora_strength_{i}", f"model_str_{i}") if x in inp), 1)
+                    cw = inp.get(f"clip_weight_{i}", None if f"lora_wt_{i}" in inp else inp.get(f"clip_str_{i}"))
+                _merge_lora(loras, _lora(file=v, weight=w, clip_weight=cw))
+            m = re.fullmatch(r"lora_(\d+)", k)  # rgthree's Lora Loader Stack (lora_01, strength_01), WanVideoLoraSelectMulti (lora_0, strength_0)
+            if m and isinstance(v, str) and v.strip().lower() not in _NOT_A_FILE:
+                _merge_lora(loras, _lora(file=v, weight=_scalar(g, inp.get(f"strength_{m.group(1)}", 1))))
 
 
 def parse_comfy_prompt(graph) -> dict:
@@ -442,7 +537,7 @@ def parse_comfy_prompt(graph) -> dict:
     r = empty()
     r["format"] = "comfyui"
     sid, sn = _find_sampler(g)
-    si = (sn or {}).get("inputs") or {}
+    si = _with_pipe(g, sn)
     pos_ref, neg_ref, cfg = si.get("positive"), si.get("negative"), si.get("cfg")
     guider = _node(g, si.get("guider"))
     if guider:  # SamplerCustomAdvanced -> CFGGuider / BasicGuider
@@ -450,20 +545,30 @@ def parse_comfy_prompt(graph) -> dict:
         pos_ref = gi.get("positive", gi.get("conditioning"))
         neg_ref = gi.get("negative")
         cfg = gi.get("cfg", cfg)
+    if pos_ref is None and neg_ref is None and _is_link(si.get("text_embeds")):
+        pos_ref = neg_ref = si["text_embeds"]  # WanVideoSampler: both prompts are on one text-encode node
     s = r["settings"]
-    if pos_ref is not None:
-        r["prompt"]["positive"] = _trace_text(g, pos_ref, "positive")[0] or ""
-    if neg_ref is not None:
-        pos_id = _trace_text(g, pos_ref, "positive")[1] if pos_ref is not None else None
-        t, nid = _trace_text(g, neg_ref, "negative")
-        r["prompt"]["negative"] = (t or "") if nid != pos_id else ""
-    if not r["prompt"]["positive"]:
-        encs = [n for n in g.values() if isinstance(n, dict) and "CLIPTextEncode" in str(n.get("class_type", ""))]
-        texts = [next((v for k in _TEXT_KEYS if isinstance(v := (e.get("inputs") or {}).get(k), str)), None) for e in encs]
-        texts = [t for t in texts if t is not None]
+
+    def prompt_of(ref, role):
+        if isinstance(ref, str):  # the text itself, come down a pipe from the loader that holds it
+            return ref, ("", role)
+        return _trace_text(g, ref, role) if ref is not None else (None, None)
+    pos, pos_src = prompt_of(pos_ref, "positive")
+    neg, neg_src = prompt_of(neg_ref, "negative")
+    if neg_src is not None and neg_src == pos_src:
+        neg = None  # one text behind both (a zeroed-out negative): it's the positive
+    r["prompt"]["positive"], r["prompt"]["negative"] = pos or "", neg or ""
+    if pos_src is None:
+        # Nothing led from the sampler to a text encoder (a sampler this doesn't know, a switch in between):
+        # the first text encoder that isn't the negative one. A negative that was found stays the negative, and
+        # a positive whose text a captioner or an LLM writes stays empty: it isn't in the file.
+        encs = [(str(k), n) for k, n in g.items() if isinstance(n, dict) and "CLIPTextEncode" in str(n.get("class_type", ""))]
+        texts = [(k, next((v for x in _TEXT_KEYS if isinstance(v := (e.get("inputs") or {}).get(x), str)), None)) for k, e in encs]
+        texts = [t for k, t in texts if t is not None and k != (neg_src or ("",))[0]]
         if texts:
             r["prompt"]["positive"] = texts[0]
-            r["prompt"]["negative"] = texts[1] if len(texts) > 1 else ""
+            if neg_src is None:
+                r["prompt"]["negative"] = texts[1] if len(texts) > 1 else ""
 
     def from_linked(key, link_key):
         n = _node(g, si.get(link_key))
@@ -474,28 +579,35 @@ def parse_comfy_prompt(graph) -> dict:
     sampler = si.get("sampler_name") if "sampler_name" in si else from_linked("sampler_name", "sampler")
     s["sampler"] = _scalar(g, sampler, ("sampler_name", "value", "string", "text"), want="sampler_name")
     s["scheduler"] = _scalar(g, si.get("scheduler"), ("scheduler", "value", "string", "text"), want="scheduler") if "scheduler" in si else from_linked("scheduler", "sigmas")
-    s["denoise"] = _scalar(g, si["denoise"], want="denoise") if "denoise" in si else from_linked("denoise", "sigmas")
+    dn = next((k for k in ("denoise", "denoise_strength") if k in si), None)
+    s["denoise"] = _scalar(g, si[dn], want="denoise") if dn else from_linked("denoise", "sigmas")
     lat = _node(g, si.get("latent_image"))
     for n in ([lat] if lat else []) + [n for n in g.values() if isinstance(n, dict)]:
         inp = (n or {}).get("inputs") or {}
-        w, h = _scalar(g, inp.get("width"), want="width"), _scalar(g, inp.get("height"), want="height")
-        if isinstance(w, (int, float)) and isinstance(h, (int, float)):
+        # (a loader that makes the empty latent itself calls them empty_latent_width / _height)
+        w = _scalar(g, inp.get("width", inp.get("empty_latent_width")), want="width")
+        h = _scalar(g, inp.get("height", inp.get("empty_latent_height")), want="height")
+        if isinstance(w, (int, float)) and not isinstance(w, bool) and isinstance(h, (int, float)) and not isinstance(h, bool):
             s["width"], s["height"] = int(w), int(h)
             break
     model_ref = si.get("model") or ((guider or {}).get("inputs") or {}).get("model")
-    ld = _loader(g, model_ref) if model_ref else None
+    ld = _loader(g, model_ref) if _is_link(model_ref) else None
     if not ld:
-        ld = next((n for n in g.values() if isinstance(n, dict) and any(isinstance((n.get("inputs") or {}).get(k), str) for k in ("ckpt_name", "unet_name"))), None)
-    if ld:
-        inp = ld.get("inputs") or {}
-        f = inp.get("ckpt_name") or inp.get("unet_name")
-        r["model"] = _ref(file=f, type="unet" if "unet_name" in inp else "checkpoint")
+        ld = next((n for n in g.values() if isinstance(n, dict) and any(isinstance((n.get("inputs") or {}).get(k), str) for k in ("ckpt_name", "unet_name", "model_path"))), None)
+    if ld and _model_file(ld):
+        r["model"] = _ref(file=_model_file(ld), type="checkpoint" if isinstance((ld.get("inputs") or {}).get("ckpt_name"), str) else "unet")
     for n in g.values():
-        inp = (n or {}).get("inputs") or {} if isinstance(n, dict) else {}
-        if isinstance(inp.get("vae_name"), str) and not r["vae"]:
-            r["vae"] = _ref(file=inp["vae_name"])
-        if isinstance(inp.get("stop_at_clip_layer"), int) and inp["stop_at_clip_layer"] < -1:
-            s["clip_skip"] = -inp["stop_at_clip_layer"]
+        if not isinstance(n, dict):
+            continue
+        inp = n.get("inputs") or {}
+        vae = inp.get("vae_name")
+        if not isinstance(vae, str) and "vaeloader" in str(n.get("class_type", "")).lower():
+            vae = inp.get("model_name")  # WanVideoVAELoader
+        if isinstance(vae, str) and vae.strip().lower() not in _NOT_A_FILE and not r["vae"]:  # ("Baked VAE": the checkpoint's own)
+            r["vae"] = _ref(file=vae)
+        for k in ("stop_at_clip_layer", "clip_skip"):  # (clip_skip: the loaders of Efficiency Nodes, Easy-Use, tinyterraNodes)
+            if isinstance(inp.get(k), int) and not isinstance(inp[k], bool) and inp[k] < -1:
+                s["clip_skip"] = -inp[k]
     loras: list = []
     _graph_loras(g, loras)
     r["loras"] = loras
@@ -574,8 +686,16 @@ def parse_novelai(comment, text: dict) -> dict:
     c = _loads(comment) if isinstance(comment, str) else comment
     r = empty()
     r["format"] = "novelai"
-    r["prompt"]["positive"] = c.get("prompt") or text.get("Description") or ""
-    r["prompt"]["negative"] = c.get("uc") or ""
+    def with_characters(base, v4):
+        """V4 keeps each character's prompt apart from the main one: they follow it, one to a line."""
+        cap = v4.get("caption") if isinstance(v4, dict) else None
+        cap = cap if isinstance(cap, dict) else {}
+        chars = cap.get("char_captions") if isinstance(cap.get("char_captions"), list) else []
+        main = base if isinstance(base, str) and base else cap.get("base_caption") if isinstance(cap.get("base_caption"), str) else ""
+        lines = [main] + [x["char_caption"].strip() for x in chars if isinstance(x, dict) and isinstance(x.get("char_caption"), str)]
+        return "\n".join(x for x in lines if x)
+    r["prompt"]["positive"] = with_characters(c.get("prompt") or text.get("Description"), c.get("v4_prompt"))
+    r["prompt"]["negative"] = with_characters(c.get("uc"), c.get("v4_negative_prompt"))
     s = r["settings"]
     s["steps"], s["cfg"], s["seed"] = c.get("steps"), c.get("scale"), c.get("seed")
     s["width"], s["height"] = c.get("width"), c.get("height")
@@ -746,15 +866,87 @@ def from_text(text: dict) -> dict:
     return rec
 
 
+def _text(v, default=""):
+    """A string field of a recipe from elsewhere: text stays, a number becomes text, anything else is dropped."""
+    if isinstance(v, str):
+        return v
+    return str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
+
+
+def _plain(v, text: bool):
+    """A setting or a source field of a recipe from elsewhere: one value, text or a number as the format says.
+    A number written as text is read ("28"); lists, objects and words where a number belongs are dropped."""
+    if isinstance(v, bool) or not isinstance(v, (str, int, float)):
+        return None
+    if text:
+        return _text(v, None)
+    return v if not isinstance(v, str) else _num(v)
+
+
+def _model_ref(v) -> dict | None:
+    """A model reference of a recipe from elsewhere: an object, or just a file name. The fields the format
+    names come out as their type; keys it doesn't know are kept as they are."""
+    if isinstance(v, str) and v.strip():
+        return _ref(file=v.strip())
+    if not isinstance(v, dict):
+        return None
+    out = dict(v)
+    for k in ("name", "file", "hash"):
+        if k in out:
+            out[k] = _text(out[k], None) or None
+    if out.get("hash"):
+        out["hash"] = out["hash"].lower()
+    for k in ("civitai_version_id", "civitai_model_id"):
+        if k in out:
+            out[k] = _int(out[k])
+    return out
+
+
 def normalize(r1: dict) -> dict:
-    """A recipe/1 object from elsewhere, filled out to the full shape (non-finite numbers dropped)."""
+    """A recipe/1 object from elsewhere, filled out to the full shape (non-finite numbers dropped). Whatever
+    it holds, every field the format names comes out as the type it says: text is text, lists are lists, a
+    model is an object or nothing. A malformed recipe loses the fields that are wrong, and never breaks
+    whoever reads it."""
     rec = empty()
+    r1 = r1 if isinstance(r1, dict) else {}
     for k, v in r1.items():
-        if k in ("prompt", "settings", "source") and isinstance(v, dict):
-            rec[k].update(v)
+        if k in ("prompt", "settings", "source"):
+            if isinstance(v, dict):
+                rec[k].update({a: b for a, b in v.items() if isinstance(a, str)})
+            elif k == "prompt" and isinstance(v, str):
+                rec[k]["positive"] = v  # just the prompt, as text
         elif k in rec or k in ("display_name", "fav", "updated", "lm_id", "media"):
             rec[k] = v
-    rec["loras"] = [l for l in (rec.get("loras") or []) if isinstance(l, dict)]
+    for k in ("positive", "negative"):
+        rec["prompt"][k] = _text(rec["prompt"].get(k))
+    for k in empty()["settings"]:
+        rec["settings"][k] = _plain(rec["settings"].get(k), text=k in ("sampler", "scheduler", "sampler_raw"))
+    for k in empty()["source"]:  # (image_id: a site's own id, a number or text)
+        v = rec["source"].get(k)
+        rec["source"][k] = _plain(v, text=True) if k != "image_id" or isinstance(v, str) else _plain(v, text=False)
+    for k in ("title", "format", "notes"):
+        rec[k] = _text(rec.get(k))
+    for k in ("base_model", "display_name", "lm_id", "media"):
+        if k in rec:
+            rec[k] = _text(rec[k], None) or None
+    for k in ("created", "updated"):
+        if k in rec:
+            rec[k] = rec[k] if isinstance(rec[k], (int, float)) and not isinstance(rec[k], bool) else None
+    if "fav" in rec:
+        rec["fav"] = bool(rec["fav"]) if isinstance(rec["fav"], (bool, int, float)) else False
+    rec["model"], rec["vae"] = _model_ref(rec.get("model")), _model_ref(rec.get("vae"))
+    loras = []
+    for l in rec["loras"] if isinstance(rec.get("loras"), list) else []:
+        l = _model_ref(l) if isinstance(l, dict) else None
+        if l:
+            l["weight"] = _num(l.get("weight"), 1.0)
+            l["clip_weight"] = _num(l.get("clip_weight")) if l.get("clip_weight") is not None else None
+            loras.append(l)
+    rec["loras"] = loras
+    tags = rec.get("tags")
+    tags = tags.split(",") if isinstance(tags, str) else tags if isinstance(tags, list) else []
+    rec["tags"] = [t for t in (_text(t).strip() for t in tags) if t]
+    rec["comfy"] = rec["comfy"] if isinstance(rec.get("comfy"), dict) else None
     rec["schema"] = SCHEMA
     rec["id"] = None  # whoever saves it gives it its own id
     rec["source"].pop("output", None)  # an image in someone else's ComfyUI output folder isn't ours
