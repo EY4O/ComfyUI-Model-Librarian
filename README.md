@@ -25,6 +25,7 @@ A free model manager inside ComfyUI. Open a workflow and it finds the models you
 - 🗂️ **Sort by base model** — files models into `Illustrious/`, `Flux/`, `Qwen/` and so on. You see the plan first, and can undo it.
 - 🧬 **Turn images into recipes** — drop in an AI image or ComfyUI video to see its prompt, settings and models, then load it into your workflow.
 - 💾 **Save SSD space** — moves models you rarely use to another drive, where they still work under the same names.
+- ⚡ **Load from your fastest drive** — if your models live on a slow drive, copy the ones a workflow uses to a fast one in one click. The originals stay where they are.
 - ♻️ **Clear out duplicates** — finds identical copies and unfinished downloads.
 - 🧹 **Tidy the canvas** — lines up a messy workflow, or lays it out again from its connections.
 
