@@ -163,8 +163,9 @@ async def small_app():
                   and refused(await ask("DELETE", "/registry/x", host, mine)) and refused(await ask("POST", "/config", host, mine)),
                   f"F: a page whose own name was re-pointed at this PC is refused, although it looks like ComfyUI's page: {host}")
             check(refused(await ask("GET", "/status", host, None, "cross-site")) and refused(await ask("GET", "/status", host, None, "same-site"))
-                  and refused(await ask("GET", "/status", host, None, "none")),
-                  f"...whatever else it says about where it comes from: {host}")
+                  and refused(await ask("POST", "/config", host, mine, "none", body, "application/json"))
+                  and refused(await ask("POST", "/config", host, mine, "cross-site", body, "application/json")),
+                  f"...whatever else it says about where it comes from, as long as a page's Origin is on it: {host}")
         r = await ask("GET", "/status", "evil.example:8188")
         check("evil.example" in r[2]["error"] and "Settings" in r[2]["error"] and "config.json" not in r[2]["error"] and base not in r[2]["error"],
               "...and the answer says which name, and where to add it, without a path of this PC")
@@ -205,6 +206,24 @@ async def small_app():
                   and answered(await ask("POST", "/config", tunnel, EXT, site, body, "application/json"))
                   and answered(await ask("POST", "/config", "comfy.example.com:8188", EXT, site)),
                   f"the extension is answered under any name, a public one included (Sec-Fetch-Site: {site})")
+        # The extension's worker as measured (Edge 159, extension 0.10.0 and 0.10.6, 2026-12-22): its POSTs to a
+        # name that isn't this PC's carry Origin: chrome-extension://<id>, its GETs carry no Origin at all.
+        # Over https both come with Sec-Fetch-Site: none; over plain http the browser sends no Sec-Fetch-Site.
+        for name in (tunnel, "comfy.example.com"):
+            check(answered(await ask("GET", "/status", name, None, "none")) and answered(await ask("GET", "/status", name + ":443", None, "none")),
+                  f"the extension's GET over https (no Origin, Sec-Fetch-Site: none) is answered under a name nobody added: {name}")
+            check(answered(await ask("POST", "/config", name, EXT, "none", body, "application/json")) and answered(await ask("POST", "/config", name, EXT, "none")),
+                  f"...its POSTs too, with a JSON body and with none: {name}")
+            check(refused(await ask("GET", "/status", name + ":8211")) and refused(await ask("GET", "/status", name)),
+                  f"the extension's GET over plain http (no Origin, no Sec-Fetch-Site) is not: a re-pointed page's own GET looks the same ({name})")
+            check(answered(await ask("POST", "/config", name + ":8211", EXT, None, body, "application/json")),
+                  f"...its POST there is, the extension's Origin is on it ({name})")
+        check((await ask("POST", "/config", tunnel, None, "none", body, "text/plain"))[0] == 415,
+              "...a body that isn't JSON is refused under that name as anywhere, whatever the browser says")
+        check(refused(await ask("POST", "/config", tunnel, EVIL, "none", body, "application/json"))
+              and refused(await ask("GET", "/status", tunnel, f"http://{tunnel}", "none"))
+              and refused(await ask("GET", "/status", tunnel, None, "same-site")) and refused(await ask("GET", "/status", tunnel, None, "nonesuch")),
+              "...\"none\" counts only with no Origin, and nothing that isn't exactly none or same-origin does")
         check(refused(await ask("GET", "/status", tunnel, "https://chrome-extension.evil.example"))
               and refused(await ask("POST", "/config", tunnel, "http://evil.example/chrome-extension://x", None, body, "application/json")),
               "...an Origin that only looks like the extension's isn't")
@@ -284,6 +303,24 @@ async def real_routes():
         check(st == 200, "the extension's hello is answered")
         st, a = await ask("POST", "/ext/lookup", {"Origin": "chrome-extension://abcdefghijklmnopabcdefghijklmnop", "Host": "192.168.1.20:8188"}, json={"model_ids": []})
         check(st == 200, "...and its JSON POSTs, with its Origin on a ComfyUI on another PC")
+        # under a public name, as measured: over https its GETs say "none" and carry no Origin; over plain http they say nothing
+        public = "comfy.example.com"
+        st, a = await ask("GET", "/ext/hello", {"Host": public, "Sec-Fetch-Site": "none"})
+        st2, a2 = await ask("GET", "/ext/jobs", {"Host": public, "Sec-Fetch-Site": "none"})
+        check(st == 200 and st2 == 200, f"the extension connects and polls its jobs over https under a name nobody added ({st}, {st2})")
+        st, a = await ask("POST", "/ext/lookup", {"Host": public, "Origin": "chrome-extension://abcdefghijklmnopabcdefghijklmnop", "Sec-Fetch-Site": "none"},
+                          json={"model_ids": []})
+        check(st == 200, "...and looks models up there")
+        st, a = await ask("GET", "/ext/hello", {"Host": public + ":8188"})
+        st2, a2 = await ask("GET", "/ext/jobs", {"Host": public + ":8188"})
+        check(st == 403 and st2 == 403 and "Other addresses" in a["error"] and public in a["error"],
+              "over plain http under such a name its GETs get the 403 that names the remedy, like ComfyUI's own page there")
+        os.environ[guard.ENV] = public
+        guard.forget()
+        st, a = await ask("GET", "/ext/hello", {"Host": public + ":8188"})
+        os.environ.pop(guard.ENV)
+        guard.forget()
+        check(st == 200, "...and are answered once the name is added")
         st, a = await ask("POST", "/gallery/open", json={"workflow": {"nodes": []}})
         check(st not in (403, 415), f"the Gallery's POST reaches its route ({st})")
         form = aiohttp.FormData()

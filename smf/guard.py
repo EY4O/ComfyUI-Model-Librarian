@@ -7,8 +7,9 @@ this PC. These routes move and delete model files and change settings, so each o
 
 - a request for an address that is this ComfyUI's: an IP address, localhost, a name without a dot,
   a name that exists only on a local network (.local, .lan, ...) or a Tailscale one, a name added in
-  Settings, or any name when the browser says the page and the request are one site (which it only
-  does over https: ComfyUI behind a tunnel or a proxy);
+  Settings, or any name when the browser says the page and the request are one site, or that no
+  page is behind the request at all (the extension's worker). It says either only over https:
+  ComfyUI behind a tunnel or a proxy;
 - a request that doesn't come from another site's page: no Origin at all (a program, the Gallery,
   the Chrome extension on this PC), the page's own Origin, or the extension's;
 - a body that is JSON, which a page can't send to another site without asking first. A form upload
@@ -154,9 +155,17 @@ def refusal(request) -> tuple[int, str] | None:
     # come with it is ComfyUI behind an https tunnel or proxy somebody set up for it.
     # The extension is answered under any name as well: only the browser writes Origin, a page can't
     # make it say chrome-extension://, and an extension reaches whatever address it likes anyway.
+    # Its GETs carry no Origin, though (measured with 0.10.0 and 0.10.6). Over https they come with
+    # Sec-Fetch-Site: none, the browser's word that no page is behind the request: an extension's
+    # worker, or an address the user typed or bookmarked. No page's script can make a request say
+    # "none", and like same-origin it is never sent to a re-pointed name over plain http. So "none"
+    # with no Origin passes too. Over plain http the extension's GET to an unknown name looks exactly
+    # like a re-pointed page's own GET (no Origin, no Sec-Fetch-Site): that one stays refused until
+    # the name is added, as ComfyUI's own page does there.
     origin = request.headers.get("Origin")
     by_extension = isinstance(origin, str) and origin.strip().lower().startswith(_EXTENSION)
-    if host and (name is None or not knows(name)) and site != "same-origin" and not by_extension:
+    by_browser = site == "same-origin" or (site == "none" and origin is None)
+    if host and (name is None or not knows(name)) and not by_browser and not by_extension:
         shown = name or host[:80]
         _tell("host " + shown,
               "[Model Librarian] didn't answer a request for the address %s: it isn't one Model Librarian knows for "
