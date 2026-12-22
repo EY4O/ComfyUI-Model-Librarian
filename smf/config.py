@@ -286,6 +286,23 @@ def update_json(name: str, default, fn):
         return data
 
 
+def scrub_json(name: str, fn) -> int:
+    """Run fn(data) on a data file wherever this install keeps a copy of it: the data folder and,
+    when that is the shared one, the copy left in this install's own folder when it was merged.
+    fn edits data in place and returns True when it changed something; a file is rewritten only
+    then. -> files rewritten."""
+    done = 0
+    for p in {data_path(name), os.path.join(local_dir(), name)}:
+        if not fn(_read_path(p, None)):  # a look first: nearly always there is nothing to do
+            continue
+        with _lock, file_lock(p):
+            data = _read_path(p, None, strict=True)
+            if fn(data):
+                _write_path(p, data)
+                done += 1
+    return done
+
+
 # ---------------------------------------------------------------- settings
 def load() -> dict:
     cfg = dict(DEFAULTS)

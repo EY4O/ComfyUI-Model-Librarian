@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import functools
 
-from .paths import canonical, is_model_value
+from .paths import canonical, is_model_value, model_folder
 
 # (node_type, widget_name) -> folder. "*" matches any widget on that node.
 KNOWN: dict[tuple[str, str], str] = {
@@ -125,8 +125,9 @@ def _by_overlap(node_type: str, widget: str, inventory) -> str | None:
 
 def infer_folder(node_type: str, widget: str, embedded_dir: str | None, inventory) -> tuple[str | None, str]:
     """-> (folder, how)"""
-    if embedded_dir:
-        return canonical(embedded_dir), "workflow"
+    embedded = model_folder(embedded_dir)  # the workflow's own word: ignored unless it names a model folder
+    if embedded:
+        return embedded, "workflow"
     f = KNOWN.get((node_type, widget)) or KNOWN.get((node_type, "*"))
     if f:
         return f, "known-node"

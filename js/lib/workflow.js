@@ -398,7 +398,37 @@ function fixMoved() {
 // workflow can fetch the exact files, with or without this extension. LoRA
 // Manager LoRAs are stored the same way on their LoRA Manager node.
 const lmBase = (name) => String(name).split(/[\\/]/).pop().replace(LM_EXT_RE, "").toLowerCase();
-const modelEntry = (name, r) => ({ name, url: r.url, directory: r.folder, ...(r.sha256 ? { hash: r.sha256, hash_type: "sha256" } : {}) });
+const modelEntry = (name, r) => ({ name, url: noKey(r.url), directory: r.folder, ...(r.sha256 ? { hash: r.sha256, hash_type: "sha256" } : {}) });
+
+// A CivitAI download link can carry the account's API key (?token=…). These links are given to
+// other people, so the key never goes into one, and one that an older version (before 1.30.5)
+// embedded is taken out whenever Share writes the links again.
+export function noKey(url) {
+  if (typeof url !== "string" || !/token/i.test(url)) return url;
+  try {
+    const u = new URL(url);
+    if (!/^(www\.)?civitai\.(com|green|red)$/i.test(u.hostname) || !u.search) return url;
+    const parts = u.search.slice(1).split("&").filter(Boolean);
+    const kept = parts.filter((p) => decodeURIComponent(p.split("=")[0]).trim().toLowerCase() !== "token");
+    if (kept.length === parts.length) return url;
+    u.search = kept.length ? `?${kept.join("&")}` : "";
+    return u.href;
+  } catch {
+    return url;
+  }
+}
+
+// -> how many of the links stored under `holder.models` had a key removed
+function dropKeys(holder) {
+  if (!Array.isArray(holder?.models)) return 0;
+  let n = 0;
+  holder.models = holder.models.map((m) => {
+    if (!m || noKey(m.url) === m.url) return m;
+    n++;
+    return { ...m, url: noKey(m.url) };
+  });
+  return n;
+}
 
 function addModels(props, entries) {
   const fresh = new Map(entries.map((e) => [e.name, e])); // one entry per file
@@ -431,7 +461,12 @@ function embedLive(rows) {
     node.properties ??= {};
     addModels(node.properties, entries);
   }
-  if (perNode.size) {
+  let cleaned = 0; // links an older version embedded with an API key in them, on any node
+  const root = ctx.app.rootGraph ?? ctx.app.graph;
+  for (const g of root ? graphs(root) : []) {
+    for (const node of g._nodes ?? g.nodes ?? []) cleaned += dropKeys(node?.properties);
+  }
+  if (perNode.size || cleaned) {
     ctx.app.graph?.change?.();
     ctx.app.extensionManager?.workflow?.activeWorkflow?.changeTracker?.checkState?.();
     ctx.app.canvas?.setDirty?.(true, true);
@@ -451,7 +486,9 @@ export function embedInJson(wf, rows) {
   };
   const graphsOf = [wf, ...(wf.definitions?.subgraphs || [])];
   for (const g of graphsOf) {
+    dropKeys(g); // the workflow's own list of models, and each node's, never leave with an API key in a link
     for (const n of g.nodes || []) {
+      dropKeys(n?.properties);
       if (!n || String(n.type || "").includes("Note")) continue;
       const vals = Array.isArray(n.widgets_values) ? n.widgets_values : Object.values(n.widgets_values || {});
       const entries = [];

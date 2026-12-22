@@ -99,6 +99,8 @@ async def source_for(it: dict, inv: paths.Inventory, ucache: dict) -> dict:
             out["url"] = None
     if not out["url"]:
         out["note"] = "removed from CivitAI and no live copy known" if out["removed"] else "no known source"
+    # these links go into a workflow that is given to other people: never with an API key in them
+    out["url"], out["page_url"] = net.strip_token(out["url"]), net.strip_token(out["page_url"])
     return out
 
 

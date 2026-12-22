@@ -1,7 +1,7 @@
 // Share: model links written into a saved copy of a workflow (js/lib/workflow.js embedInJson).
 import { pathToFileURL, fileURLToPath } from "node:url";
 const PLUGIN = process.argv[2] || fileURLToPath(new URL("..", import.meta.url));
-const { embedInJson } = await import(pathToFileURL(PLUGIN + "/js/lib/workflow.js").href);
+const { embedInJson, noKey } = await import(pathToFileURL(PLUGIN + "/js/lib/workflow.js").href);
 let fail = 0;
 const eq = (a, b, m) => { const ok = JSON.stringify(a) === JSON.stringify(b); console.log((ok ? "PASS " : "FAIL ") + m + (ok ? "" : ` got ${JSON.stringify(a)}`)); if (!ok) fail++; };
 
@@ -30,6 +30,31 @@ eq(wf.nodes[1].properties.models, [{ name: "clay.safetensors", url: "https://hug
 eq(wf.nodes[2].properties, undefined, "no link known: node left alone");
 eq(wf.nodes[3].properties, undefined, "notes are skipped");
 eq(wf.definitions.subgraphs[0].nodes[0].properties.models[0].name, "SDXL/BASE.safetensors", "subgraph loader: named as its widget names it");
+
+// ---- an API key inside a CivitAI link (?token=...) never leaves with a shared workflow (every key here is made up)
+const KEY = "FAKEkey0123456789abcdef";
+const civ = (id, q) => `https://civitai.com/api/download/models/${id}${q}`;
+eq(noKey(civ(5, `?type=Model&token=${KEY}&format=SafeTensor`)), civ(5, "?type=Model&format=SafeTensor"), "the key is taken out of a link, its other parameters stay");
+eq(noKey(civ(5, `?token=${KEY}`)), civ(5, ""), "a link with nothing but the key: no parameters left");
+eq(noKey(`https://civitai.red/api/download/models/5?Token=${KEY}`), "https://civitai.red/api/download/models/5", "civitai.red, and the name in any case");
+eq(noKey(civ(5, "?type=Model")), civ(5, "?type=Model"), "a link without a key is left exactly as it is");
+eq(noKey(`https://example.com/f.safetensors?token=${KEY}`), `https://example.com/f.safetensors?token=${KEY}`, "another host's link is not touched");
+eq([noKey(null), noKey(7), noKey("not a link token")], [null, 7, "not a link token"], "anything that isn't a link comes back as it is");
+
+const keyed = {
+  models: [{ name: "top.safetensors", url: civ(8, `?token=${KEY}`), directory: "vae" }],
+  nodes: [
+    { id: 1, type: "CheckpointLoaderSimple", widgets_values: ["sdxl/base.safetensors"],
+      properties: { models: [{ name: "other.safetensors", url: civ(6, `?type=Model&token=${KEY}`) }] } },
+    { id: 2, type: "VAELoader", widgets_values: ["nolink.safetensors"], properties: { models: [{ name: "nolink.safetensors", url: civ(7, `?token=${KEY}`), directory: "vae" }] } },
+    { id: 3, type: "Note", widgets_values: ["x"], properties: { models: [{ name: "n.safetensors", url: civ(9, `?token=${KEY}`) }] } },
+  ],
+  definitions: { subgraphs: [{ id: "sg", nodes: [{ id: 9, type: "LoraLoader", widgets_values: ["z.safetensors"], properties: { models: [{ name: "z.safetensors", url: civ(10, `?token=${KEY}`) }] } }] }] },
+};
+embedInJson(keyed, [{ value: "sdxl/base.safetensors", folder: "checkpoints", url: civ(1, `?token=${KEY}`), sha256: null }]);
+eq(JSON.stringify(keyed).includes(KEY), false, "a saved copy holds no key: not in the new links, not in links an older version embedded (any node, a note, a subgraph, the workflow's own list)");
+eq(keyed.nodes[0].properties.models.map((m) => m.url), [civ(6, "?type=Model"), civ(1, "")], "...and the links still point at the same files");
+eq(keyed.nodes[1].properties.models[0], { name: "nolink.safetensors", url: civ(7, ""), directory: "vae" }, "...with the rest of each entry unchanged");
 
 console.log(fail ? `\nFAILED: ${fail}` : "\nALL PASSED");
 process.exit(fail ? 1 : 0);

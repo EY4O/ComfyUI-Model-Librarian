@@ -211,5 +211,8 @@ def register(routes: web.RouteTableDef) -> None:
             tag = re.sub(r"[^A-Za-z0-9._-]+", "_", str(b.get("version_name") or b["version_id"])).strip("_") or str(b["version_id"])
             name = f"{stem}_{tag}{ext}"
         rel = f"{sub}/{name}" if sub else name
-        dest, shared = paths.dest_path(e["section"], rel)
+        try:
+            dest, shared = paths.dest_path(e["section"], rel)
+        except ValueError as ex:  # CivitAI's file for that version isn't a model file
+            return _err(str(ex))
         return web.json_response({"candidate": cand, "folder": e["section"], "rel": rel, "dest": dest, "shared": shared})

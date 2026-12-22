@@ -436,44 +436,66 @@ def _archive_one(e: dict, progress) -> list[tuple[str, str]]:
         raise OSError(f"Not enough space on the archive drive ({free / 1e9:.1f} GB free)")
     dst = os.path.join(root, *e["rel"].split("/"))
     moved = _move_verified(e["path"], dst, progress)
+    _unlist([b for _a, b in moved])  # these are the only copies now: never on the list of files to remove
     register_folders()
     return moved
 
 
-def _restore_path(src: str, progress=None) -> list[tuple[str, str]]:
-    """Archived file -> its SSD folder (same relative path)."""
+def _ssd_path(src: str) -> str:
+    """Where an archived file belongs on the SSD: its type's folder, same relative path."""
     for section in paths.COMFY_TO_SM:
         root = archive_root(section)
         if root and os.path.normcase(os.path.abspath(src)).startswith(os.path.normcase(os.path.abspath(root)) + os.sep):
             ssd = ssd_root(section)
             if not ssd:
                 raise OSError(f"No SSD folder for {section}")
-            rel = os.path.relpath(src, root)
-            dst = os.path.join(ssd, rel)
-            if os.path.exists(dst):
-                # Already back (e.g. an earlier cleanup failed)? Only drop the HDD copy
-                # when it's provably the same file — never delete a different one.
-                same = (hashing.cached_strict(dst) or _sha256(dst)) == (hashing.cached_strict(src) or _sha256(src))
-                if not same:
-                    raise FileExistsError(f"a different {os.path.basename(dst)} is already on the SSD — both kept")
-                _try_cleanup(src)
-                return []
-            sha = _copy_verified(src, dst, progress)
-            s_stem, d_stem = smmeta.model_stem(src), smmeta.model_stem(dst)
-            moved = [(src, dst)]
-            for sc in smmeta.sidecars(src):
-                b = d_stem + sc[len(s_stem):]
-                if not os.path.exists(b):
-                    shutil.copy2(sc, b)
-                    moved.append((sc, b))
-            hashing.store(dst, sha)
-            from .organize import _fix_lm_metadata
-            _fix_lm_metadata(dst)
-            for a, _b in moved:
-                _try_cleanup(a)
-            paths.invalidate()
-            return moved
+            return os.path.join(ssd, os.path.relpath(src, root))
     raise OSError("Not in the archive")
+
+
+def _same(a: str, b: str) -> bool:
+    """Both files are there and hold the same bytes (SHA256; a hash on record counts only while
+    the file's size and time are exactly what was hashed)."""
+    try:
+        if not (os.path.isfile(a) and os.path.isfile(b)) or os.path.getsize(a) != os.path.getsize(b):
+            return False
+        return (hashing.cached_strict(a) or _sha256(a)) == (hashing.cached_strict(b) or _sha256(b))
+    except OSError:
+        return False
+
+
+def _restore_path(src: str, progress=None) -> list[tuple[str, str]]:
+    """Archived file -> its SSD folder (same relative path)."""
+    dst = _ssd_path(src)
+    if os.path.exists(dst):
+        # Already back (e.g. an earlier cleanup failed)? Only drop the HDD copy
+        # when it's provably the same file — never delete a different one.
+        if not _same(src, dst):
+            raise FileExistsError(f"a different {os.path.basename(dst)} is already on the SSD — both kept")
+        _try_cleanup(src)
+        return []
+    sha = _copy_verified(src, dst, progress)
+    s_stem, d_stem = smmeta.model_stem(src), smmeta.model_stem(dst)
+    moved = [(src, dst)]
+    for sc in smmeta.sidecars(src):
+        b = d_stem + sc[len(s_stem):]
+        if not os.path.exists(b):
+            shutil.copy2(sc, b)
+            moved.append((sc, b))
+    hashing.store(dst, sha)
+    from .organize import _fix_lm_metadata
+    _fix_lm_metadata(dst)
+    for a, _b in moved:
+        _try_cleanup(a)
+    paths.invalidate()
+    return moved
+
+
+def _unlist(gone: list[str]) -> None:
+    """Take paths off the list of archive copies to remove later (the file is gone, or is wanted again)."""
+    if gone and any(p in gone for p in _usage().get("cleanup") or []):
+        config.update_json(_USAGE, {"last_used": {}, "first_seen": {}, "cleanup": []},
+                           lambda u: u.__setitem__("cleanup", [p for p in u.get("cleanup") or [] if p not in gone]))
 
 
 def _try_cleanup(path: str) -> None:
@@ -481,29 +503,41 @@ def _try_cleanup(path: str) -> None:
     remember it and retry later."""
     try:
         os.remove(path)
-        return
     except FileNotFoundError:
-        return
-    except OSError:
         pass
-    config.update_json(_USAGE, {"last_used": {}, "first_seen": {}, "cleanup": []},
-                       lambda u: u.setdefault("cleanup", []).append(path) if path not in u.get("cleanup", []) else None)
+    except OSError:
+        config.update_json(_USAGE, {"last_used": {}, "first_seen": {}, "cleanup": []},
+                           lambda u: u.setdefault("cleanup", []).append(path) if path not in u.get("cleanup", []) else None)
+        return
+    _unlist([path])  # (it may be listed from an earlier try)
 
 
 def retry_cleanup() -> int:
-    """Remove archive copies whose SSD copy exists and that are no longer in use."""
-    left, done = [], 0
-    for p in _usage().get("cleanup") or []:
+    """Remove the archive copies that couldn't be removed when their model came back to the SSD
+    (ComfyUI still had them open). -> files removed.
+
+    The list is only a note of what to look at. By the time it is read, the model may have been
+    archived again, so a listed file is deleted only when its copy on the SSD is there and is the
+    same file. Anything else comes off the list and stays where it is."""
+    listed = [p for p in _usage().get("cleanup") or [] if isinstance(p, str)]
+    if not listed or not connected():  # drive away: nothing can be checked, so the list waits for it
+        return 0
+    done, off = 0, []
+    for p in listed:
         try:
-            os.remove(p)
-            done += 1
-        except FileNotFoundError:
-            done += 1
-        except OSError:
-            left.append(p)
-    if done:
-        config.update_json(_USAGE, {"last_used": {}, "first_seen": {}, "cleanup": []},
-                           lambda u: u.__setitem__("cleanup", [p for p in u.get("cleanup", []) if p in left]))
+            redundant = os.path.isfile(p) and _same(p, _ssd_path(p))
+        except OSError:  # not in the archive folder set now, or no SSD folder for its type
+            redundant = False
+        if redundant:
+            try:
+                os.remove(p)
+                done += 1
+            except FileNotFoundError:
+                pass
+            except OSError:
+                continue  # still open: stays listed for the next try
+        off.append(p)
+    _unlist(off)
     return done
 
 

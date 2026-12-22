@@ -17,7 +17,7 @@ import time
 from urllib.parse import quote
 
 from . import civarchive, config, net, registry
-from .paths import canonical
+from .paths import canonical, model_folder
 
 PRECISION_TOKENS = {
     "fp16", "fp32", "bf16", "fp8", "e4m3fn", "e5m2", "scaled", "pruned", "ema", "emaonly", "noema",
@@ -141,7 +141,8 @@ async def from_manager(filename: str) -> list[dict]:
     if not m:
         return []
     sp = m.get("save_path", "default")
-    folder = canonical(sp) if sp and sp != "default" else canonical(m.get("type"))
+    # (some of the list's save paths are inside custom_nodes: not a model folder, so the type decides)
+    folder = (model_folder(sp) if sp and sp != "default" else None) or model_folder(m.get("type"))
     return [_cand("manager", m["url"], m["filename"], confidence="high", title=m.get("name"),
                   folder=folder, page_url=m.get("reference"))]
 
@@ -446,8 +447,10 @@ async def from_url(url: str) -> dict:
             c = await civitai_by_version(vid)
             if c:
                 if m:
-                    c["url"] = net.canonical_download_url(url)  # keep the exact file they linked
-                    if u.query:  # ?type= / ?format= may pick a non-primary file: its hash is unknown
+                    # the exact file they linked. An API key in the link (?token=) is taken out of it: it is
+                    # used for this download and never stored, sent back to the browser or shared
+                    c["url"] = net.hold_token(net.canonical_download_url(url))
+                    if urlparse(c["url"]).query:  # ?type= / ?format= may pick a non-primary file: its hash is unknown
                         c["sha256"] = None
                         c["meta"]["hashes"] = {}
                 return c
@@ -501,9 +504,13 @@ async def from_templates(filename: str) -> list[dict]:
 
 async def resolve(filename: str, folder: str | None, embedded: dict | None = None) -> list[dict]:
     cands: list[dict] = []
-    if embedded and embedded.get("url", "").startswith("https://"):
-        cands.append(_cand("workflow", embedded["url"], basename(filename), confidence="high",
-                           folder=canonical(embedded.get("directory")) or folder))
+    embedded = embedded if isinstance(embedded, dict) else None
+    # what the workflow says about itself is somebody else's text: a key left in its link isn't ours to
+    # use (it is dropped), and its folder counts only when it names a model folder
+    eurl = net.strip_token(embedded.get("url")) if embedded else None
+    if isinstance(eurl, str) and eurl.startswith("https://"):
+        cands.append(_cand("workflow", eurl, basename(filename), confidence="high",
+                           folder=model_folder(embedded.get("directory")) or folder))
     if embedded and embedded.get("hash") and (embedded.get("hash_type") or "sha256").lower() == "sha256":
         r = registry.lookup_hash(embedded["hash"])
         if r:

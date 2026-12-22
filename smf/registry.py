@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import time
 
-from . import config
+from . import config, net
 
 _FILE = "registry.json"
 
@@ -16,8 +16,28 @@ def _empty() -> dict:
     return {"version": 1, "entries": {}}
 
 
+def _clean(data) -> bool:
+    """Take the API key out of every link in the file's data (versions before 1.30.5 kept a pasted
+    CivitAI link whole, ?token= included). -> True when something changed."""
+    changed = False
+    entries = data.get("entries") if isinstance(data, dict) else None
+    for e in (entries.values() if isinstance(entries, dict) else []):
+        for k in ("url", "page_url") if isinstance(e, dict) else ():
+            v = net.strip_token(e.get(k))
+            if v != e.get(k):
+                e[k], changed = v, True
+    return changed
+
+
 def _load() -> dict:
-    return config.read_json(_FILE, _empty())
+    data = config.read_json(_FILE, _empty())
+    _clean(data)  # a file written by an older version (here or on another install) may still hold one
+    return data
+
+
+def scrub() -> int:
+    """Rewrite the file(s) without the keys older versions stored. -> files rewritten."""
+    return config.scrub_json(_FILE, _clean)
 
 
 def _merge(shared: dict | None, local: dict) -> dict:
@@ -26,6 +46,7 @@ def _merge(shared: dict | None, local: dict) -> dict:
         cur = out["entries"].get(k)
         if not cur or (e.get("updated") or 0) > (cur.get("updated") or 0):
             out["entries"][k] = e
+    _clean(out)
     return out
 
 
@@ -55,6 +76,7 @@ def remember(filename: str, url: str, *, source: str, sha256: str | None = None,
              size: int | None = None, folder: str | None = None, page_url: str | None = None,
              title: str | None = None) -> dict:
     base = filename.replace("\\", "/").rsplit("/", 1)[-1]
+    url, page_url = net.strip_token(url), net.strip_token(page_url)  # a key in a link is never stored
     out = {}
 
     def mut(data):

@@ -16,7 +16,7 @@ A model manager for ComfyUI built around a **shared models folder** — Stabilit
 
 ![Library](docs/images/library.png)
 
-> **⚠ CivitAI downloads and metadata lookups** need your CivitAI API key (civitai.com → Account settings → API Keys). Add it in **Settings** — it's stored server-side and never sent to the browser. Gated HuggingFace models (e.g. FLUX.1-dev) need a HuggingFace token too.
+> **⚠ CivitAI downloads and metadata lookups** need your CivitAI API key (civitai.com → Account settings → API Keys). Add it in **Settings** — it's stored server-side and never sent to the browser. Gated HuggingFace models (e.g. FLUX.1-dev) need a HuggingFace token too. A CivitAI link pasted with a key in it (`?token=…`) works for that download; the key itself is never saved, shown or put into a shared workflow.
 
 ---
 

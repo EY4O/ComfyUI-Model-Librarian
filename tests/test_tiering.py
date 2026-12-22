@@ -194,6 +194,61 @@ def main():
     smf.tiering._restore_path(arch)
     check(not os.path.exists(arch) and os.path.exists(idle), "identical SSD file: the redundant HDD copy is removed")
 
+    # ---- the cleanup list is only a note of what to look at: a listed archive file is deleted
+    #      only while its copy on the SSD is there and is the same file
+    def listed():
+        return smf.tiering._usage()["cleanup"]
+
+    def note(p):  # what a failed delete leaves there (and what versions before 1.30.5 never took off again)
+        smf.config.update_json("usage.json", {}, lambda u: u.setdefault("cleanup", []).append(p))
+
+    def lib_id(archived):
+        return next(e["id"] for e in smf.library.build("loras")
+                    if e["name"] == "idle.safetensors" and smf.tiering.is_archived(e["path"]) == archived)
+
+    asyncio.run(run_job("archive", [lib_id(False)]))
+    held = open(arch, "rb")  # ComfyUI loaded it from the HDD and still has it open
+    try:
+        smf.tiering._restore_path(arch)
+    finally:
+        held.close()
+    if not os.path.exists(arch):  # (where an open file can be deleted: set up what Windows leaves)
+        shutil.copy2(idle, arch)
+        note(arch)
+    check(os.path.exists(idle) and arch in listed(), "back on the SSD while the HDD copy was open: the HDD copy is listed")
+    j = asyncio.run(run_job("restore", [lib_id(True)]))  # the user brings the leftover entry back
+    check(j["ok"] == 1 and not os.path.exists(arch) and arch not in listed(), "the leftover HDD copy removed another way: it comes off the list")
+    note(arch)  # (an older version left it listed)
+    j = asyncio.run(run_job("archive", [lib_id(False)]))
+    check(j["ok"] == 1 and os.path.exists(arch) and not os.path.exists(idle) and arch not in listed(),
+          "archived again: the HDD file is the only copy, and archiving takes it off the list")
+    note(arch)  # the list as an older version left it: the only copy, listed for removal
+    n = smf.tiering.retry_cleanup()
+    check(n == 0 and os.path.exists(arch) and open(arch, "rb").read() == archived_bytes,
+          "listed, but there is no copy on the SSD: NOT deleted (it is the only copy)")
+    check(arch not in listed(), "...and it comes off the list")
+    open(idle, "wb").write(b"another file with this name")
+    note(arch)
+    n = smf.tiering.retry_cleanup()
+    check(n == 0 and os.path.exists(arch) and arch not in listed(), "listed, and the SSD has a different file of that name: NOT deleted")
+    os.remove(idle)
+    note(fresh)  # a path that isn't in the archive at all (a damaged or edited list)
+    n = smf.tiering.retry_cleanup()
+    check(n == 0 and os.path.exists(fresh) and fresh not in listed(), "a listed path outside the archive is never deleted")
+    note(arch)
+    smf.config.save({"archive_dir": "Q:\\definitely-not-here"})
+    smf.tiering.reset_cache()
+    n = smf.tiering.retry_cleanup()
+    check(n == 0 and arch in listed() and os.path.exists(arch), "archive drive away: nothing is checked or dropped, the list waits")
+    smf.config.save({"archive_dir": hdd})
+    smf.tiering.reset_cache()
+    smf.tiering._restore_path(arch)
+    check(os.path.exists(idle) and not os.path.exists(arch) and arch not in listed(), "brought back: the HDD copy is removed and off the list")
+    shutil.copy2(idle, arch)  # a leftover that IS redundant: the same file is on the SSD
+    note(arch)
+    n = smf.tiering.retry_cleanup()
+    check(n == 1 and not os.path.exists(arch) and os.path.exists(idle) and not listed(), "listed, and the same file is on the SSD: removed")
+
     # ---- undo an archive run
     j = asyncio.run(run_job("archive", [next(e["id"] for e in smf.library.build("loras") if e["name"] == "idle.safetensors")]))
     rid = next(r["id"] for r in smf.organize.history() if r["kind"] == "archive")

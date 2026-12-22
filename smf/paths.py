@@ -84,6 +84,10 @@ ALIASES.update({"lycoris": "loras", "realesrgan": "upscale_models", "swinir": "u
 
 # folders that never hold downloadable model weights
 _SKIP_FOLDERS = {"custom_nodes", "configs", "datasets", "classifiers", "custom_nodes"}
+# ComfyUI folder types that hold code, settings or training data: nothing is ever downloaded into them
+_NOT_MODEL_FOLDERS = {"custom_nodes", "configs", "datasets"}
+_NOT_IN_A_NAME = re.compile(r'[<>:"|?*\x00-\x1f/\\]')  # (a folder type is one plain name: no path, no drive)
+_DEVICE_NAME = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?")  # Windows reads these as devices, wherever they are
 
 
 def canonical(folder: str | None) -> str | None:
@@ -91,6 +95,38 @@ def canonical(folder: str | None) -> str | None:
         return None
     f = folder.strip().strip("/\\").replace("\\", "/").split("/")[0].lower()
     return ALIASES.get(f, f)
+
+
+def _takes_models(c: str) -> bool:
+    """False for a folder type ComfyUI lists with file types of its own and no model type
+    among them (configs: .yaml, a node pack's fonts or presets)."""
+    try:
+        exts = {str(x).lower() for x in folder_paths.folder_names_and_paths[c][1]}
+    except Exception:
+        return True
+    return not exts or any(x in MODEL_EXTS for x in exts)
+
+
+def download_folder(folder) -> str:
+    """The folder type a download may be saved to -> its name as ComfyUI spells it. The name comes
+    from a request, a web page or the opened workflow, so only a model folder's name passes: never
+    a path, a drive or "..", nor a folder that holds something else (custom_nodes, configs)."""
+    c = canonical(folder) if isinstance(folder, str) else None
+    # (a leading dot: ".", ".." and hidden folders such as this plugin's own data folder; Windows
+    # drops a trailing dot or space, so "custom_nodes." would be read as custom_nodes)
+    if not c or _NOT_IN_A_NAME.search(c) or c.startswith(".") or c.endswith((".", " ")) or _DEVICE_NAME.fullmatch(c):
+        raise ValueError(f"Not a model folder: {folder!r}")
+    if c in _NOT_MODEL_FOLDERS or not _takes_models(c):
+        raise ValueError(f"{c} isn't a model folder, so nothing is downloaded there")
+    return c
+
+
+def model_folder(folder) -> str | None:
+    """download_folder, or None for a name that isn't a model folder's (a workflow can embed any text)."""
+    try:
+        return download_folder(folder)
+    except ValueError:
+        return None
 
 
 def is_model_value(v) -> bool:
@@ -293,9 +329,10 @@ def sm_info() -> dict:
 def dest_dir(folder: str) -> tuple[str, bool]:
     """Directory a model of this ComfyUI folder type should be downloaded to.
 
-    Returns (directory, is_shared_with_stability_matrix).
+    Returns (directory, is_shared_with_stability_matrix). Raises ValueError for a name that
+    isn't a model folder's (see download_folder).
     """
-    c = canonical(folder) or folder
+    c = download_folder(folder)
     info = sm_info()
     yp, root = info["yaml_paths"], info["models_root"]
     # Gather every configured path for this type (any key spelling), then prefer
@@ -347,11 +384,21 @@ def dest_dir(folder: str) -> tuple[str, bool]:
 
 
 def dest_path(folder: str, rel: str) -> tuple[str, bool]:
+    """Where a download of `rel` into this folder type lands -> (path, shared). Both come from a
+    request, a web page or the opened workflow, so only a model file inside a model folder
+    passes: anything else raises ValueError and nothing is written."""
     d, shared = dest_dir(folder)
+    if not isinstance(rel, str):
+        raise ValueError(f"Unsafe model path: {rel!r}")
     rel = safe_rel_path(rel)
-    root = os.path.normpath(d)
-    full = os.path.normpath(os.path.join(root, *rel.split("/")))
-    if not full.startswith(root + os.sep):
+    parts = rel.split("/")
+    if any(x.endswith((".", " ")) for x in parts):  # Windows drops them: "a.py." is a.py, "x." is x
+        raise ValueError(f"Unsafe model path: {rel!r}")
+    if not is_model_value(parts[-1]):
+        raise ValueError(f"{parts[-1]} isn't a model file ({', '.join(MODEL_EXTS)})")
+    root = os.path.abspath(d)
+    full = os.path.abspath(os.path.join(root, *parts))  # (abspath also catches Windows device names)
+    if not full.startswith(root if root.endswith(os.sep) else root + os.sep):
         raise ValueError("Destination escapes the model folder")
     return full, shared
 

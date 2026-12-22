@@ -10,9 +10,25 @@ from __future__ import annotations
 import re
 import time
 
-from . import config
+from . import config, net
 
 FILE = "model_links.json"
+
+
+def _clean(data) -> bool:
+    """Take the API key out of every link in the file's data (versions before 1.30.5 kept a pasted
+    CivitAI link whole, ?token= included). -> True when something changed."""
+    changed = False
+    links = data.get("links") if isinstance(data, dict) else None
+    for rec in (links.values() if isinstance(links, dict) else []):
+        if isinstance(rec, dict) and net.strip_token(rec.get("url")) != rec.get("url"):
+            rec["url"], changed = net.strip_token(rec.get("url")), True
+    return changed
+
+
+def scrub() -> int:
+    """Rewrite the file(s) without the keys older versions stored. -> files rewritten."""
+    return config.scrub_json(FILE, _clean)
 
 
 def _merge(shared, local):
@@ -20,6 +36,7 @@ def _merge(shared, local):
     for k, v in (local.get("links") or {}).items():
         if (v or {}).get("updated", 0) > ((out["links"].get(k) or {}).get("updated", 0)):
             out["links"][k] = v
+    _clean(out)
     return out
 
 
@@ -41,7 +58,9 @@ def _keys(kind: str, names, hashes) -> list[str]:
 
 def lookup(kind: str, names=(), hashes=()) -> dict | None:
     """-> {file, folder, ...} for a linked model, or None."""
-    links = (config.read_json(FILE, None) or {}).get("links") or {}
+    data = config.read_json(FILE, None) or {}
+    _clean(data)  # a file written by an older version may still hold a key
+    links = data.get("links") or {}
     for k in _keys(kind, names, hashes):
         if links.get(k):
             return links[k]
@@ -49,7 +68,7 @@ def lookup(kind: str, names=(), hashes=()) -> dict | None:
 
 
 def link(kind: str, names, hashes, file: str, folder: str | None = None, url: str | None = None) -> dict:
-    rec = {"file": file, "folder": folder, "url": url, "updated": time.time()}
+    rec = {"file": file, "folder": folder, "url": net.strip_token(url), "updated": time.time()}
 
     def mut(d):
         for k in _keys(kind, names, hashes):

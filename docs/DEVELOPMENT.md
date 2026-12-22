@@ -49,7 +49,8 @@ Needs a Python with aiohttp and PyYAML (any ComfyUI venv) and Node 20+:
 | `test_recipes.py` | recipe planning against mocked CivitAI |
 | `test_recipe_parse.py` | image metadata (PNG/JPEG/WebP) from every supported generator, the `tests/fixtures/recipe1.json` cases, which sampler and prompts a ComfyUI graph is read from (two passes, switches, a positive that isn't in the file), node packs (Efficiency Nodes, Easy-Use, Impact Pack, WanVideoWrapper, Nunchaku, LoRA stacks), LoRA tags and their commas, malformed recipes through `normalize`, CivitAI items, planning, link analysis, recipe store, analyze and plan routes |
 | `test_downloads_vram.py` | UNet relocation, download persistence/retry, partial cleanup, pasted links, VRAM advice |
-| `test_tiering.py` | SSD/HDD tiers: usage tracking, suggestions, the free-space goal, verified archive/restore, restore after use, in-use cleanup, undo |
+| `test_download_safety.py` | where a download may land: model folders and model file types only, never `custom_nodes`, `..` or a folder a workflow made up (the functions, the routes, Retry, the extension's routes); an API key inside a pasted CivitAI link (`?token=`) used for that download and kept nowhere, and taken out of what older versions saved |
+| `test_tiering.py` | SSD/HDD tiers: usage tracking, suggestions, the free-space goal, verified archive/restore, restore after use, in-use cleanup (a listed archive copy is removed only while the same file is on the SSD), undo |
 | `test_fastcache.py` | the fast drive: verified copies, ComfyUI loading from them while Model Librarian keeps to the originals, the free-space floor, taking copies off, a copy that may be the only one left (original changed or gone) kept until told, an original moved or its drive unplugged, a copy still open, the mmproj beside a GGUF text encoder, the routes |
 | `test_desktop.py` | ComfyUI Desktop folder-key handling |
 | `test_video.py` | recipes from videos written like ComfyUI does (Save Video MP4, Video Helper Suite comment, WebM tags, animated WebP), streamed uploads |
@@ -70,7 +71,7 @@ Needs a Python with aiohttp and PyYAML (any ComfyUI venv) and Node 20+:
 | `test_lm.mjs` | LoRA Manager widget parsing (frontend) |
 | `test_storehist.mjs` | storage history chart data (frontend) |
 | `test_fast.mjs` | the fast drive: what a workflow's scan offers to copy, and a finished job's notice (frontend) |
-| `test_share.mjs` | model links written into a saved copy of a workflow (frontend) |
+| `test_share.mjs` | model links written into a saved copy of a workflow, none with an API key in it (frontend) |
 | `test_libview.mjs` | Library filters and sorting (frontend) |
 | `test_recipe_apply.mjs` | filling a workflow with a recipe (adding LoRA loaders), building a txt2img graph, LoRA Manager mirror metadata |
 | `test_compat.mjs` | the Impact Pack safety nets (`js/lib/compat.js`): node ids given to `connect`, longer stack traces while a workflow loads, installed once, other extensions' wrappers kept (frontend) |

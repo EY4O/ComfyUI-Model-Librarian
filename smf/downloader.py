@@ -70,14 +70,43 @@ def _restore() -> None:
             saved = json.load(f)
     except (OSError, ValueError):
         return
+    keyed = []
     for j in saved if isinstance(saved, list) else []:
         if not isinstance(j, dict) or not j.get("id") or j["id"] in _jobs:
             continue
+        # versions before 1.30.5 kept a pasted CivitAI link whole, its API key (?token=) included
+        url, page = net.hold_token(j.get("url")), net.strip_token(j.get("page_url"))
+        if (url, page) != (j.get("url"), j.get("page_url")):
+            j["url"], j["page_url"] = url, page
+            keyed.append(j)
         if j.get("status") in _ACTIVE:
             j["status"] = "interrupted"
             j["error"] = "ComfyUI was restarted. Retry resumes the partial download."
         j["speed"] = 0
         _jobs[j["id"]] = j
+    if keyed:  # the list and the notes next to the partial files, written again without the key
+        _save()
+        for j in keyed:
+            if isinstance(j.get("dest"), str):
+                _clean_tag(j["dest"] + PART + ".src")
+
+
+def _clean_tag(src_tag: str) -> None:
+    """A partial download's note of the link it came from, rewritten without an API key in it."""
+    try:
+        with open(src_tag, "r", encoding="utf-8") as f:
+            was = json.load(f).get("url")
+        clean = net.strip_token(was)
+        if clean != was:
+            with open(src_tag, "w", encoding="utf-8") as f:
+                json.dump({"url": clean}, f)
+    except Exception:
+        pass
+
+
+def scrub() -> None:
+    """At start-up: unfinished downloads saved by an older version lose the key in their link."""
+    _restore()
 
 
 def jobs() -> list[dict]:
@@ -114,9 +143,10 @@ def start(*, url: str, folder: str, rel: str, sha256: str | None = None, size: i
     """auto_place: a 'checkpoint' that turns out to be UNet-only (no VAE / text
     encoder inside) is moved to diffusion_models after download."""
     _restore()
-    if not (url.startswith("https://") or (TEST_ALLOW_HTTP and url.startswith("http://127.0.0."))):
+    if not isinstance(url, str) or not (url.startswith("https://") or (TEST_ALLOW_HTTP and url.startswith("http://127.0.0."))):
         raise ValueError("Only https:// downloads are allowed")
-    url = net.canonical_download_url(url)
+    # an API key inside the link (?token=) is used for this download and never kept with it
+    url, page_url = net.hold_token(net.canonical_download_url(url)), net.strip_token(page_url)
     dest, shared = paths.dest_path(folder, rel)
     for j in _jobs.values():
         if os.path.normcase(j["dest"]) == os.path.normcase(dest) and \
@@ -235,7 +265,8 @@ async def _run(job: dict) -> None:
             if os.path.exists(part):
                 try:
                     with open(src_tag, "r", encoding="utf-8") as f:
-                        same = json.load(f).get("url") == job["url"]
+                        was = json.load(f).get("url")
+                    same = net.strip_token(was) == job["url"]  # (a note from before 1.30.5 may hold the link's key)
                 except Exception:
                     same = False
                 if not same:
@@ -483,6 +514,8 @@ def partials() -> list[dict]:
             for fn in fns:
                 kind = _leftover_kind(fn)
                 low = fn.lower()
+                if low.endswith(PART + ".src"):  # an older version's note may hold a pasted link's API key
+                    _clean_tag(os.path.join(dp, fn))
                 if not kind and not low.endswith((".safetensors", ".sft")):
                     continue
                 p = os.path.join(dp, fn)
