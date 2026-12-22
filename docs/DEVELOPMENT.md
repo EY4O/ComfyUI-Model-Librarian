@@ -7,7 +7,7 @@ __init__.py, pyproject.toml   extension entry point and registry metadata
 smf/                          Python backend (downloads, library, organizer, tiers, recipes …)
 smf/routes/                   the HTTP API: one *_routes.py module per area, wired up in __init__.py
 js/                           frontend (ComfyUI extension UI)
-example_workflows/            workflows ComfyUI lists under Templates → Model Librarian (made by tools/example_workflows.py)
+example_workflows/            workflows ComfyUI lists under Templates → comfyui-model-librarian (made by tools/example_workflows.py)
 tests/                        test suites (fake ComfyUI installs, local HTTP servers, no network)
 tools/install.py              installs/updates the extension into local ComfyUI installs
 tools/make-icon.py            draws the logo (docs/images/icon.png, js/assets/logo-64.png)
@@ -17,7 +17,7 @@ docs/                         this file, README images
 backups/                      copies of installs replaced by the installer, newest 5 per install (git-ignored)
 ```
 
-`tests/`, `tools/` and `docs/` are excluded from the registry package (`.comfyignore`).
+`tests/`, `tools/`, `docs/` and the design notes (`DESIGN.md`, `PRODUCT.md`, `.impeccable/`) are excluded from the registry package (`.comfyignore`).
 
 ## Install into your own ComfyUI installs
 
@@ -37,20 +37,22 @@ Needs a Python with aiohttp and PyYAML (any ComfyUI venv) and Node 20+:
 <ComfyUI venv>/Scripts/python.exe tests/run_all.py
 ```
 
+The run keeps to the repository: the suites' throwaway folders go into `tests/out/run/` (ignored by git), their temp, app-data and home folders point there, and `CIVITAI_API_KEY`, `HF_TOKEN` and `SMF_ALLOWED_HOSTS` are taken out of their environment, so a real key never reaches a test. A suite that hasn't ended after 15 minutes (`SMF_TEST_TIMEOUT`, in seconds; the browser test gets twice that) counts as failed. The last line is `ALL SUITES PASSED`, followed by the suites that were skipped, if any: the browser test without Edge or with `SMF_SKIP_UI` set, the JavaScript suites without Node (on GitHub a missing Node fails the run).
+
 | Suite | Covers |
 |---|---|
 | `test_shared.py` | shared data folder (also asked for by several threads at once), migration, cross-process locking, hash cache, LoRA Manager name matching |
 | `test_fixes.py` | cm-info merge, sidecar ownership, operation lock, not-found expiry, rate-limit retry |
-| `test_bridge.py` | LoRA Manager ↔ Stability Matrix metadata sync |
+| `test_bridge.py` | LoRA Manager ↔ Stability Matrix metadata sync: only empty fields are filled (LoRA Manager's placeholders count as empty), tags are added and never removed, a file that can't be read is never replaced |
 | `test_workflows.py` | saved-workflow repair, embedding model sources (through the HTTP route), the all-workflows health check (widget names from node inputs, subgraphs, LoRA Manager, node-provided models) |
 | `test_hfmeta.py` | HuggingFace details: repo links from the registry, license/tags/model card parsing and clean-up, caching, the Fetch metadata pass, the details route |
-| `test_updates.py` | update alerts: the once-a-day check off until it's turned on (saved settings that have it on keep it), newer same-base, same-variant CivitAI versions, caching, dismissals, kept older copies, the candidate route |
+| `test_updates.py` | update alerts: the once-a-day check off until it's turned on (saved settings that have it on keep it), newer same-base, same-variant CivitAI versions, caching, dismissals, kept older copies, the candidate route; a check that nothing answered stops after five models, says why and isn't recorded as today's |
 | `test_dedupe_usage.py` | hard-link dedupe safety, unused-models report |
 | `test_recipes.py` | recipe planning against mocked CivitAI |
 | `test_recipe_parse.py` | image metadata (PNG/JPEG/WebP) from every supported generator, the `tests/fixtures/recipe1.json` cases, which sampler and prompts a ComfyUI graph is read from (two passes, switches, a positive that isn't in the file), node packs (Efficiency Nodes, Easy-Use, Impact Pack, WanVideoWrapper, Nunchaku, LoRA stacks), LoRA tags and their commas, malformed recipes through `normalize`, CivitAI items, planning, link analysis, recipe store, analyze and plan routes |
 | `test_downloads_vram.py` | UNet relocation, download persistence/retry, partial cleanup, pasted links, VRAM advice |
 | `test_download_safety.py` | where a download may land: model folders and model file types only, never `custom_nodes`, `..` or a folder a workflow made up (the functions, the routes, Retry, the extension's routes); an API key inside a pasted CivitAI link (`?token=`) used for that download and kept nowhere, and taken out of what older versions saved |
-| `test_tiering.py` | SSD/HDD tiers: usage tracking, suggestions, the free-space goal, verified archive/restore, restore after use, in-use cleanup (a listed archive copy is removed only while the same file is on the SSD), undo |
+| `test_tiering.py` | SSD/HDD tiers: usage tracking, suggestions, the free-space goal, verified archive/restore, restore after use, in-use cleanup (a listed archive copy is removed only while the same file is on the SSD), undo, Undo between drives, no room on the SSD, back to the folder it came from, an archive drive plugged in after start |
 | `test_fastcache.py` | the fast drive: verified copies, ComfyUI loading from them while Model Librarian keeps to the originals, the free-space floor, taking copies off, a copy that may be the only one left (original changed or gone) kept until told, an original moved or its drive unplugged, a copy still open, the mmproj beside a GGUF text encoder, the routes |
 | `test_desktop.py` | ComfyUI Desktop folder-key handling |
 | `test_video.py` | recipes from videos written like ComfyUI does (Save Video MP4, Video Helper Suite comment, WebM tags, animated WebP), streamed uploads |
@@ -59,22 +61,53 @@ Needs a Python with aiohttp and PyYAML (any ComfyUI venv) and Node 20+:
 | `test_character_node.py` | Character Select: the prompt (escaping, parts and tags left out, before / after), finding the character, its outfit, its LoRA through a faked LoraLoader with its trigger words, a rerun after an edit, the picker's route |
 | `test_character_picker.mjs` | Character Select's picker without a browser: the tags shown, turning one off, the outfit a character starts with, searching |
 | `test_routes.py` | every API route registered once; the route package doesn't shadow the data modules |
-| `test_ui.py` | UI smoke test: every README walkthrough runs against the real frontend in headless Edge (skipped without Edge) |
+| `test_ui.py` | UI smoke test: every README walkthrough runs against the real frontend in headless Edge, and a tab whose answer comes late doesn't draw over the tab you moved to (skipped without Edge) |
 | `test_civarchive.py` | CivArchive fallback (only when CivitAI has nothing), nothing asked while it's turned off in Settings (the lookups and both routes), removed models, Share's download list, leftover downloads and cut-short models |
 | `test_links.py` | recipe models you have under another name: name / similar-name matching, links made by hand, pasted links |
 | `test_history.py` | storage history samples, daily moves, version comparison |
 | `test_thumbs.py` | small WebP thumbnails of large previews for the Library cards |
 | `test_desktop_root.py` | the shared models folder without Stability Matrix: Comfy Desktop's default folder, missing SM-named folders skipped, a folder set by hand |
-| `test_archive.py` | Archive: prompt families and diffs, report / CSV / recipes / workflows, WebP thumbnails carrying their workflow, incremental re-runs (synthetic images only) |
+| `test_archive.py` | Archive: prompt families and diffs, report / CSV / recipes / workflows, WebP thumbnails carrying their workflow, incremental re-runs, no archive started without a folder (synthetic images only) |
 | `test_example_workflows.py` | `example_workflows/` matches its generator, every link holds at both ends, the Model Librarian nodes' saved values fit their inputs, model loaders carry HuggingFace links with a SHA256, each has a thumbnail, and the installer ships them |
 | `test_install_backups.py` | `tools/install.py` keeps the newest backups of each install and leaves other folders in `backups/` alone |
 | `test_lm.mjs` | LoRA Manager widget parsing (frontend) |
 | `test_storehist.mjs` | storage history chart data (frontend) |
 | `test_fast.mjs` | the fast drive: what a workflow's scan offers to copy, and a finished job's notice (frontend) |
-| `test_share.mjs` | model links written into a saved copy of a workflow, none with an API key in it (frontend) |
-| `test_libview.mjs` | Library filters and sorting (frontend) |
+| `test_share.mjs` | model links written into a saved copy of a workflow, none with an API key in it; Find source's sentence for the sources it couldn't ask (frontend) |
+| `test_libview.mjs` | Library filters and sorting; what Fetch metadata and Check for updates say when lookups failed (frontend) |
 | `test_recipe_apply.mjs` | filling a workflow with a recipe (adding LoRA loaders), building a txt2img graph, LoRA Manager mirror metadata |
 | `test_compat.mjs` | the Impact Pack safety nets (`js/lib/compat.js`): node ids given to `connect`, longer stack traces while a workflow loads, installed once, other extensions' wrappers kept (frontend) |
+| `test_guard.py` | who the routes answer (`smf/guard.py`): ComfyUI's own page under any address it is opened by, the extension (Cancel and Retry with no body included), the Gallery and programs on this PC; not a page of another website, a name re-pointed at this PC, or a body that isn't JSON; every route registered behind the guard |
+| `test_route_calls.py` | every route called once with an empty request: no unhandled error, no waiting on the network, no saved key in an answer, no model file touched |
+| `test_data_files.py` | a data file that can't be read is put aside and its copy from before the last change used (never overwritten), a BOM, the write on the disk before the rename, the fast drive's list, the key cleanup reaching `.bak`; lists, recipes and character pictures following the data folder when it changes, an old folder that can't be reached brought along later |
+| `test_settings.py` | the VRAM the advice uses (typed, the GPU's, or a guess; settings saved by older versions), what a Save answers for a Models folder that isn't there, why the data stays with one install, keys from environment variables, a removed key gone from every file, numbers that aren't numbers, the other addresses for the guard, a settings file that can't be read |
+| `test_settings_tab.mjs` | the Settings tab drawn without a browser: the blank VRAM field, Remove asking first and redrawing only its row, the warning in place of "Settings saved", the reasons shown, the notices (frontend) |
+| `test_ext.py` | the Chrome extension's routes: hello, a CivitAI version's file planned into the right folder and downloaded (SHA256-verified), nothing downloaded twice, library lookups |
+| `test_runs.py` | recipes from what a run made (`smf/runs.py`): ComfyUI's run history, image paths kept inside its folders, a recipe from the image's data or from the run itself, a kept full-size copy |
+| `test_descriptions.py` | CivitAI descriptions: saved in `.cm-info.json`, read from any tool's sidecar, synced with LoRA Manager, shown as plain text |
+| `test_gallery_node.py` | the Gallery Info node: its entry, the caps, the folder pattern, how it reaches the saved file; the Gallery's "Open in ComfyUI" route |
+| `test_junction_names.py` | Stability Matrix's folder names left as junctions to ComfyUI-named folders: downloads go to the real folder |
+| `test_fit.mjs` | "does it fit my GPU" (`js/lib/fit.js`), and that the file is byte for byte the extension's `lib/fit.js` (skipped when the extension's repo isn't beside this one) |
+| `test_tidy.mjs` | Arrange → Tidy in place on crowded sample graphs (frontend) |
+| `test_reorganize.mjs` | Arrange → Rebuild from connections: a layered layout (frontend) |
+| `test_triggers.mjs` | trigger words: finding the positive prompt, checking and adding words (frontend) |
+| `test_compare.mjs` | Compare a LoRA's strengths: copies of everything after the LoRA, one per strength (frontend) |
+| `test_organize.py` | Organize, Undo and duplicates: the plan, moves with sidecars, refusals, an Undo that can't finish keeps the run, the history written before the first move, ComfyUI closed mid-run and mid-copy, moves between drives (stand-in, verified copy), duplicate requests the server refuses, the keeper, the two routes |
+| `test_organize.mjs` | the Duplicates selection and keeper, the Undo question and notice, the Storage tab's background notices (frontend) |
+| `test_download_resume.py` | a partial download is continued only while it is still the same file (If-Range, Content-Range, 416, the final size), redirects to plain http or private addresses are refused, a workflow's SHA256 goes with its link (local stand-ins only) |
+| `test_fetch_rules.py` | preview pictures under the recipe-picture rule; image-archive Undo and index rows that stay inside the folder and its destination; network paths never touched unasked; absolute LoRA paths only inside LoRA folders |
+| `test_imagemeta_limit.py` | PNG text chunks are unpacked up to the limit and dropped beyond it (made-up pictures only) |
+| `test_lookups.py` | a lookup that failed isn't a "not found": Fetch metadata stops when nothing answers and counts failures apart, nothing recorded as missing, Find source names the sources it couldn't ask, ComfyUI-Manager's list not kept empty, the reasons in words |
+
+## Who the routes answer (`smf/guard.py`)
+
+Every `/sm-fetcher` route is registered through `guard.Guarded` (`smf/routes/__init__.py`), so none can be added without it. `guard.refusal` answers 403 or 415 unless the request passes three rules:
+
+- **The address is this ComfyUI's.** The `Host` header names an IP address, `localhost`, a name without a dot, a name that exists only on a local network (`.local`, `.lan`, `.home.arpa`, `.internal` …) or on Tailscale (`.ts.net`), or a name the user added (**Settings → Other addresses for this ComfyUI**, the `allowed_hosts` setting, kept per install; or the `SMF_ALLOWED_HOSTS` environment variable, comma separated, for an install whose panel can't be reached to add one). Any other name passes only with `Sec-Fetch-Site: same-origin`. A browser sends that header only over https (or to this PC by its own names) and a page can't set it, while a page whose own name was re-pointed at this PC (DNS rebinding) can only reach ComfyUI over plain http, so it comes without it. That is how ComfyUI behind an https tunnel or proxy (a cloud rental, a Cloudflare tunnel, a domain with a certificate) works with nothing to set up. A request with a `chrome-extension://` Origin passes under any name too (only the browser writes that header, and an extension reaches any address it likes anyway). What still needs its name added: ComfyUI opened over plain http by a public name, and a program that calls it by one. The answer and ComfyUI's log say so.
+- **It doesn't come from another site's page.** No `Origin` (a program, the Gallery, the extension on this PC, which removes it), ComfyUI's own page (`Sec-Fetch-Site: same-origin`, or an `Origin` with the same host and port as `Host`), a `chrome-extension://` origin (the extension, on a ComfyUI on another PC), or a page under a name the user added. A request the browser marks `cross-site` or `same-site` (a page on another port of this PC) is refused, a plain GET included.
+- **A body is JSON** (`Content-Type: application/json`), which a page can't send to another site without asking first. A form upload passes only on the routes in `guard.UPLOADS` (`/recipe/analyze`). A request with no body passes this rule: the extension's Cancel and Retry (0.10.0 to 0.10.4) send none, and the first two rules cover it.
+
+A new route that takes an upload goes into `guard.UPLOADS`; a client that posts sends JSON. Tests: `tests/test_guard.py` (the header sets a browser, the extension, the Gallery and a script send in each situation; not a real browser).
 
 ## Routes for the Chrome extension
 
@@ -161,10 +194,13 @@ Scenes: `workflow`, `health`, `recipe`, `updates`, `stills`, `more`, `archive`, 
 
 ## Publishing to the Comfy Registry
 
-`.github/workflows/publish.yml` publishes whenever `pyproject.toml` changes on `main` (or when run by hand from the Actions tab). To release:
+`.github/workflows/publish.yml` publishes when a push to `main` changes the `version` in `pyproject.toml` (another edit to that file publishes nothing), or when it is run by hand from the Actions tab. Either way it runs the test workflow first (`tests.yml`, on Python 3.10, 3.12 and 3.13) and publishes only when that passes. The Linux job in `tests.yml` is shown but doesn't stop a release yet. To release:
 
-1. Bump `version` in `pyproject.toml`.
-2. Commit and push to `main`.
+1. Run `tests/run_all.py` here, browser test included: GitHub doesn't run that one.
+2. Bump `version` in `pyproject.toml`.
+3. Commit and push to `main`. Everything else on `main` goes out with it.
+
+On such a push the tests run twice, once on their own and once as the gate for publishing.
 
 One-time setup:
 

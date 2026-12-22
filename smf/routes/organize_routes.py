@@ -60,10 +60,11 @@ def register(routes: web.RouteTableDef) -> None:
     @_busy_ok
     async def dup_link(request):
         b = await _body(request)
-        return web.json_response(await asyncio.to_thread(organize.hardlink, b.get("ids", [])))
+        # keep: the copies the user chose to keep ("Keep this one instead"), so both actions go by what they saw
+        return web.json_response(await asyncio.to_thread(organize.hardlink, b.get("ids"), b.get("keep")))
 
     @routes.post(P + "/duplicates/quarantine")
     @_busy_ok
     async def dup_q(request):
         b = await _body(request)
-        return web.json_response(await asyncio.to_thread(organize.quarantine, b.get("ids", [])))
+        return web.json_response(await asyncio.to_thread(organize.quarantine, b.get("ids"), b.get("keep")))

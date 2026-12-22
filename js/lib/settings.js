@@ -100,7 +100,7 @@ function tiersSection(c, f, st) {
   }, "Add archive folders to LoRA Manager") : null;
   return h("section",
     h("h3", "Storage tiers (SSD / HDD)"),
-    h("div.smf-dim.small", "Models unused for a while are suggested for this archive folder (Storage tab). It mirrors your Stability Matrix layout and is added to ComfyUI's model folders, so archived models keep their names — they just load more slowly. Leave empty to turn this off."),
+    h("div.smf-dim.small", "Models unused for a while are suggested for this archive folder (Storage tab). It is laid out by ComfyUI's folder names (loras, checkpoints…) with the same subfolders, and is added to ComfyUI's model folders, so archived models keep their names — they just load more slowly. Leave empty to turn this off."),
     field("Archive folder", f.archive_dir),
     h("div.smf-row.top", field("Suggest after (days unused)", f.archive_after_days),
       field("Keep free on the SSD (GB)", f.free_goal_gb, "0 = off. Below it, the least recently used models are suggested too"),
@@ -183,16 +183,77 @@ export async function checkLeftovers() {
   } catch {}
 }
 
+// ================================================================ Notices about the data files
+// status.notices: a data file that couldn't be read and was put aside, and the data folder having changed.
+// Each is shown once per browser; the files put aside stay listed in Settings for as long as they are there.
+const TOLD_KEY = "smf-notices-told";
+function told() {
+  try {
+    const v = JSON.parse(localStorage.getItem(TOLD_KEY) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+function markTold(list) {
+  try {
+    localStorage.setItem(TOLD_KEY, JSON.stringify([...new Set([...told(), ...list.map((n) => n.id)])].slice(-200)));
+  } catch {}
+}
+export function tellNotices(list) {
+  const seen = new Set(told());
+  const fresh = (Array.isArray(list) ? list : []).filter((n) => n && n.id && !seen.has(n.id));
+  if (!fresh.length) return;
+  markTold(fresh);
+  for (const n of fresh) {
+    toast(n.kind === "unreadable" ? "warn" : "info", n.title, n.text + (n.kind === "unreadable" ? " Settings lists it under “Shared models and data”." : ""), 30000);
+  }
+}
+
 // ================================================================ Settings
 export async function mountSettings(root) {
   const st = await refreshStatus();
   const c = st.config;
+  tellNotices(st.notices);
   const f = {};
   // field() is defined at module level
-  f.hf_token = h("input.smf-input", { type: "password", placeholder: c.has_hf_token ? "saved ✓ (type to replace)" : "hf_…", autocomplete: "off" });
-  f.civitai_token = h("input.smf-input", { type: "password", placeholder: c.has_civitai_token ? "saved ✓ (type to replace)" : "CivitAI API key", autocomplete: "off" });
-  f.vram_gb = h("input.smf-input", { type: "number", step: "0.5", min: "2", value: c.vram_gb });
+  // An API key's row is drawn by itself, so removing a key leaves what was typed in the other fields alone.
+  const keyRow = (k, name, hint) => {
+    const row = h("div.smf-row");
+    const draw = () => {
+      if (c[k + "_env"]) {  // set outside ComfyUI: nothing typed or removed here would change it
+        f[k] = null;
+        return clear(row, h("span.smf-dim", `Set by ${c[k + "_env"]} outside ComfyUI, which is the key in use. Change or remove it there.`));
+      }
+      f[k] = h("input.smf-input", { type: "password", placeholder: c["has_" + k] ? "saved ✓ (type to replace)" : hint, autocomplete: "off" });
+      clear(row, f[k], c["has_" + k] ? h("button.smf-btn.small.ghost", {
+        onclick: async () => {
+          if (!confirm(`Remove your ${name} from this ComfyUI?\n\nDownloads and lookups that need it will fail until you add one again.`)) return;
+          try {
+            await call("/config", { method: "POST", body: { [k]: "" } });
+            c["has_" + k] = false;
+            draw();
+            toast("success", `${name} removed`, "", 3000);
+            refreshStatus().catch(() => {});
+          } catch (e) {
+            toast("error", "Not removed", e.message);
+          }
+        },
+      }, "Remove") : null);
+    };
+    draw();
+    return row;
+  };
+  const hfRow = keyRow("hf_token", "HuggingFace token", "hf_…");
+  const civitaiRow = keyRow("civitai_token", "CivitAI API key", "CivitAI API key");
+  // VRAM: blank = what the GPU reports. A figure typed here wins.
+  const v = st.vram || {};
+  const gbText = (n) => `${Math.round(n * 10) / 10} GB`;
+  const gpuName = String(v.gpu || "").replace(/^[a-z]+:\d+\s+/, "").replace(/\s+:\s+\S+$/, "");
+  f.vram_gb = h("input.smf-input", { type: "number", step: "0.5", min: "2", value: c.vram_set ? c.vram_gb : "", placeholder: v.detected_gb ? `${gbText(v.detected_gb)} found` : "" });
   f.models_root = h("input.smf-input", { value: c.models_root || "", placeholder: st.sm?.models_root ? `found: ${st.sm.models_root}` : "e.g. E:\\Comfy-Desktop\\ComfyUI-Shared\\models" });
+  // Names this ComfyUI is opened by besides its IP address, localhost or a name on your own network (smf/guard.py)
+  f.allowed_hosts = h("input.smf-input", { value: (c.allowed_hosts || []).join(", "), placeholder: "e.g. comfy.example.com, *.trycloudflare.com", autocomplete: "off", spellcheck: false });
   f.headroom_gb = h("input.smf-input", { type: "number", step: "0.5", min: "0", value: c.headroom_gb });
   f.max_concurrent = h("input.smf-input", { type: "number", min: "1", max: "6", value: c.max_concurrent });
   const chk = (k, label) => (f[k] = h("input", { type: "checkbox", checked: !!c[k] }), h("label.smf-check", f[k], " ", label));
@@ -223,19 +284,24 @@ export async function mountSettings(root) {
       extra_rules: rules.value.split("\n").map((l) => l.split("=>")).filter((p) => p.length === 2 && p[0].trim() && p[1].trim())
         .map(([m, fam]) => ({ match: m.trim(), family: fam.trim() })),
     };
-    if (f.hf_token.value) patch.hf_token = f.hf_token.value;
-    if (f.civitai_token.value) patch.civitai_token = f.civitai_token.value;
+    patch.allowed_hosts = f.allowed_hosts.value.split(/[\s,;]+/).filter(Boolean);
+    if (f.hf_token?.value) patch.hf_token = f.hf_token.value;
+    if (f.civitai_token?.value) patch.civitai_token = f.civitai_token.value;
     try {
-      await call("/config", { method: "POST", body: patch });
-      toast("success", "Settings saved", "", 2000);
+      const r = await call("/config", { method: "POST", body: patch });
+      // saved, but something in it doesn't take effect (a Models folder that isn't there): say so, not a green "saved"
+      if (r.warnings?.length) toast("warn", "Settings saved, but check this", r.warnings.join(" "), 15000);
+      else toast("success", "Settings saved", "", 2000);
+      if (r.moved) {
+        markTold([r.moved]);
+        toast("info", r.moved.title, r.moved.text, 20000);
+      }
       mountSettings(root);
     } catch (e) {
       toast("error", "Not saved", e.message);
     }
   };
-  const clearTok = (k) => h("button.smf-btn.small.ghost", {
-    onclick: async () => { await call("/config", { method: "POST", body: { [k]: "" } }); mountSettings(root); },
-  }, "Remove");
+  const setAside = (st.notices || []).filter((n) => n.kind === "unreadable");
 
   const destRows = Object.entries(st.destinations).map(([k, v]) =>
     h("tr", h("td", k), h("td.small", v.path), h("td", v.shared ? pill("shared folder", "ok") : pill("this install only", "warn"))));
@@ -245,16 +311,20 @@ export async function mountSettings(root) {
       kofiBanner(),
       h("section",
         h("h3", "API keys"),
-        field("CivitAI API key", h("div.smf-row", f.civitai_token, c.has_civitai_token ? clearTok("civitai_token") : null),
+        field("CivitAI API key", civitaiRow,
           h("span", "civitai.com → Account settings → API Keys. Needed for many downloads and for metadata lookups.")),
-        field("HuggingFace token", h("div.smf-row", f.hf_token, c.has_hf_token ? clearTok("hf_token") : null),
+        field("HuggingFace token", hfRow,
           h("span", "huggingface.co/settings/tokens (read access). Needed for gated models like FLUX.1-dev — accept the license on the model page first.")),
-        h("div.smf-dim.small", "Keys are stored server-side in ComfyUI's user folder and never sent back to the browser. The env vars CIVITAI_API_KEY / HF_TOKEN also work.")),
+        h("div.smf-dim.small", "Keys are stored server-side in ComfyUI's user folder and never sent back to the browser. The env vars CIVITAI_API_KEY / HF_TOKEN also work, and win over a key saved here.")),
       h("section",
         h("h3", "GPU"),
-        h("div.smf-row.top", field("VRAM (GB)", f.vram_gb), field("Keep free (GB)", f.headroom_gb, "for activations/latents"),
+        h("div.smf-row.top",
+          field("VRAM (GB)", f.vram_gb, v.detected_gb
+            ? `Leave blank to use what your GPU reports: ${gbText(v.detected_gb)}${gpuName ? ` (${gpuName})` : ""}`
+            : "Your GPU reported no figure, so 12 GB is assumed until you fill this in"),
+          field("Keep free (GB)", f.headroom_gb, "for activations/latents"),
           field("Parallel downloads", f.max_concurrent)),
-        h("div.smf-dim.small", `Models larger than ${(c.vram_gb - c.headroom_gb).toFixed(1)} GB get a “Find GGUF” suggestion.`)),
+        h("div.smf-dim.small", `Models larger than ${Math.max(1, (v.gb ?? c.vram_gb) - c.headroom_gb).toFixed(1)} GB get a “Find smaller version” button on the Workflow tab.`)),
       h("section",
         h("h3", "Behaviour"),
         h("div.smf-row", chk("auto_check_on_load", "Check every workflow for missing models when it's opened"),
@@ -291,10 +361,20 @@ export async function mountSettings(root) {
             : pill("not found", "warn")),
         field("Models folder (leave blank to find it)", f.models_root,
           "Only needed if Model Librarian doesn't find your shared models folder by itself (Stability Matrix's, or the one Comfy Desktop uses). Applies to this install."),
+        c.models_root_missing ? h("div.small.err", `⚠ ${c.models_root} isn't there, so it is ignored until it is. Check the spelling, or connect its drive.`) : null,
         chk("share_data", "Share the registry, hash cache, undo history and settings with every ComfyUI that uses this models folder"),
         h("div", "Data folder: ", c.data_shared ? pill("shared", "ok") : pill("this install only", "warn"), " ",
           h("code.small", c.data_dir)),
-        h("div.smf-dim.small", "API keys always stay in this install's user folder. When sharing turns on, this install's existing data is merged in; the local copies are kept as a backup.",
-          !c.data_shared && c.share_data ? " No shared models folder was found, so data stays local." : "")),
+        h("div.smf-dim.small", "API keys always stay in this install's user folder. When the data folder changes, your lists, recipes and character pictures are brought along; nothing is removed where they were.",
+          c.data_local_why === "unwritable" ? ` Your shared models folder (${c.data_local_folder}) can't be written to, so data stays with this install.`
+            : c.data_local_why === "none" ? " No shared models folder was found, so data stays with this install." : ""),
+        setAside.length ? h("div.small", h("b", "Files put aside because they couldn't be read:"),
+          setAside.map((n) => h("div.smf-dim", n.text))) : null),
+      h("section",
+        h("h3", "Other addresses for this ComfyUI"),
+        field("Names to answer besides this PC's own", f.allowed_hosts,
+          "Rarely needed. Model Librarian answers ComfyUI opened by an IP address, by localhost, by a name on your own network, or over https under any name. " +
+          "Add a name here only if you open ComfyUI over plain http by a public name, or a program calls it by one (commas between several; *.example.com for every name under it). " +
+          "It keeps another website from reaching Model Librarian through your browser. Applies to this install.")),
       h("div.smf-toolbar", h("span.smf-spacer"), h("button.smf-btn.primary", { onclick: save }, "Save settings"))));
 }

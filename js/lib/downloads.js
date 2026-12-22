@@ -57,10 +57,6 @@ export async function poll() {
   }
 }
 
-export function stopPolling() {
-  clearTimeout(timer);
-}
-
 export function mountTray(el) {
   trayEl = el;
   renderTray();
@@ -98,11 +94,13 @@ function renderTray() {
               : j.status === "error" ? "Failed" : j.status),
           active ? h("button.smf-btn.small.ghost", { onclick: () => call(`/jobs/${j.id}/cancel`, { method: "POST" }).then(poll) }, "Cancel") : null,
           retryable(j) ? h("button.smf-btn.small", {
-            title: j.partial_gone ? "Starts from the beginning" : "Resumes from the partial download",
+            title: j.partial_gone ? "Starts from the beginning" : "Goes on from the part already downloaded while it can be checked against the file at the link; otherwise it starts again and says so",
             onclick: () => call(`/jobs/${j.id}/retry`, { method: "POST" }).then(poll).catch((e) => toast("error", "Retry failed", e.message)),
           }, "Retry") : null
         ),
         h("div.smf-bar", h("div", { style: { width: (j.status === "done" ? 100 : pct) + "%" } })),
+        // a Retry that couldn't go on with the part it had says why it began again
+        j.restarted ? h("div.smf-job-meta", j.restarted) : null,
         j.error ? h("div.smf-job-err", j.error) : null
       );
     })

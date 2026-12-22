@@ -35,13 +35,16 @@ except ImportError:
     folder_paths = None
 
 _USAGE = "usage.json"   # shared: {"last_used": {key: ts}, "first_seen": {key: ts}, "cleanup": [paths]}
+_ORIGINS = "tier_origins.json"  # shared: {archived file: where it was on the SSD}, so it returns to that folder
 _CHUNK = 16 * 1024 * 1024
+MARGIN = 512 * 1024 * 1024  # free space a model's copy has to leave on the drive it goes to
 _LORA_SYNTAX = re.compile(r"<lora:([^:>]+):[^>]*>", re.I)
 log = logging.getLogger("Model Librarian")
 
 _events: list[dict] = []          # for the UI: archived / restored / errors
 _job: dict = {"status": "idle"}
 _restore_q: dict[str, float] = {}  # archived path -> queued at
+_no_room: dict[str, tuple] = {}    # archived path -> (size, mtime) of the model the SSD had no room for
 _q_lock = threading.Lock()
 _worker: threading.Thread | None = None
 
@@ -105,13 +108,29 @@ def ssd_root(section: str) -> str | None:
     return next((r for r in library.roots(section) if not is_archived(r)), None)
 
 
+_late = False          # the archive folder wasn't there when its folders were last registered
+_catch_lock = threading.Lock()
+_watcher: threading.Thread | None = None
+_WATCH_EVERY = 15.0    # seconds between looks for a drive that wasn't connected
+
+
 def register_folders() -> list[str]:
     """Add existing archive folders to ComfyUI's model folder lists (after the
     SSD ones, so an SSD copy always wins)."""
+    global _late, _watcher
     added = []
     reset_cache()  # called after settings change
-    if folder_paths is None or not archive_dir():
+    d = archive_dir()
+    if folder_paths is None or not d:
+        _late = False
         return added
+    # An external drive that isn't always on: started without it, ComfyUI never learns its folders.
+    # catch_up() registers them once the drive is seen (the Storage tab, a queued prompt, the watcher).
+    _late = not (connected() and os.path.isdir(d))
+    with _q_lock:
+        if _late and _watcher is None:
+            _watcher = threading.Thread(target=_watch_for_drive, name="smf-archive-drive", daemon=True)
+            _watcher.start()
     for section in paths.COMFY_TO_SM:
         root = archive_root(section)
         if root and os.path.isdir(root):
@@ -123,6 +142,60 @@ def register_folders() -> list[str]:
                 pass
     paths.invalidate()
     return added
+
+
+def catch_up() -> list[str]:
+    """The archive drive was away when its folders were last registered and is there now: register
+    them, so the archived models are listed and workflows find them without a restart.
+    -> the folders added. Costs nothing while there is nothing to catch up on."""
+    if not _late:
+        return []
+    with _catch_lock:  # (the Storage tab, a queued prompt and the watcher can all look at once)
+        d = archive_dir()
+        if not _late or not d or not connected() or not os.path.isdir(d):
+            return []
+        added = register_folders()
+        if added:
+            _event("connected", folders=len(added))
+        return added
+
+
+def _watch_for_drive() -> None:
+    global _watcher
+    while True:
+        with _q_lock:
+            if not _late:
+                _watcher = None
+                return
+        time.sleep(_WATCH_EVERY)
+        try:
+            catch_up()
+        except Exception:
+            log.exception("[Model Librarian] couldn't register the archive folders")
+
+
+_catching: threading.Thread | None = None
+
+
+def _catch_up_briefly(wait: float = 0.25) -> None:
+    """catch_up() for the moment a prompt is queued, before ComfyUI checks its model names. A drive
+    letter answers at once; a network folder that can't be reached can take many seconds, and the
+    queue must not wait for that: the look runs on its own thread (one at a time) and is waited
+    for only this long."""
+    global _catching
+    if not _late:
+        return
+    with _q_lock:
+        t = _catching
+        if t is None or not t.is_alive():
+            def look():
+                try:
+                    catch_up()
+                except Exception:
+                    log.exception("[Model Librarian] couldn't register the archive folders")
+            t = _catching = threading.Thread(target=look, name="smf-archive-look", daemon=True)
+            t.start()
+    t.join(wait)
 
 
 def lm_extra_paths() -> dict:
@@ -281,14 +354,39 @@ def _copy_verified(src: str, dst: str, progress=None) -> str:
     return want
 
 
-def _move_verified(src: str, dst: str, progress=None) -> list[tuple[str, str]]:
+class NoRoom(OSError):
+    """The drive a copy would go to hasn't the space for it."""
+
+
+def room_error(folder: str, size: int, margin: int = MARGIN) -> str | None:
+    """Why a file of this size can't be copied into this folder: its drive would be left with less
+    than `margin` free. None when there is room (or the free space can't be read)."""
+    d = folder
+    while d and not os.path.isdir(d) and os.path.dirname(d) != d:
+        d = os.path.dirname(d)  # (the folder may not be there yet)
+    free = free_bytes(d)
+    if free is None or size + margin <= free:
+        return None
+    drive = os.path.splitdrive(os.path.abspath(d))[0] or d
+    need = f"{_size(size + margin)} ({_size(size)} for the file, {_size(margin)} kept free)" if margin else _size(size)
+    return f"Not enough room on {drive}: {_size(free)} is free and this copy needs {need}"
+
+
+def _size(n: float) -> str:
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{max(1, round(n / 1e6))} MB"
+
+
+def _move_verified(src: str, dst: str, progress=None, about_to=None) -> list[tuple[str, str]]:
     """Model + sidecars to another drive: verified copy, then remove the originals.
-    -> moved pairs. If the original is in use it isn't removed and the copy is undone."""
+    -> moved pairs. If the original is in use it isn't removed and the copy is undone.
+    about_to(pairs) is told what is going to move before anything is written (the undo history)."""
     if os.path.exists(dst):
         raise FileExistsError(f"{os.path.basename(dst)} already exists in the target folder")
-    sha = _copy_verified(src, dst, progress)
     s_stem, d_stem = smmeta.model_stem(src), smmeta.model_stem(dst)
     side = [(sc, d_stem + sc[len(s_stem):]) for sc in smmeta.sidecars(src)]
+    if about_to:
+        about_to([(src, dst)] + [(a, b) for a, b in side if not os.path.exists(b)])
+    sha = _copy_verified(src, dst, progress)
     try:
         os.remove(src)
     except PermissionError:
@@ -312,6 +410,7 @@ def _move_verified(src: str, dst: str, progress=None) -> list[tuple[str, str]]:
 # ---------------------------------------------------------------- plan / jobs
 def plan() -> dict:
     cfg = config.load()
+    caught_up = len(catch_up())  # the archive drive was plugged in after ComfyUI started
     d = archive_dir()
     days = float(cfg.get("archive_after_days") or 60)
     sections = [s for s in cfg.get("archive_sections") or [] if s in library.SECTIONS]
@@ -356,7 +455,10 @@ def plan() -> dict:
     return {"goal": goal, "archive_dir": d, "connected": bool(d) and connected(), "free": free, "after_days": days,
             "sections": sections, "ready": ready, "archived": sorted(archived, key=lambda x: x["rel"].lower()),
             "ready_bytes": sum(x["size"] for x in ready), "archived_bytes": sum(x["size"] for x in archived),
-            "restore_on_use": bool(cfg.get("restore_on_use", True)), "queued_restores": len(_restore_q)}
+            "restore_on_use": bool(cfg.get("restore_on_use", True)), "queued_restores": len(_restore_q),
+            # models used while archived that the SSD has no room for (they stay on the archive drive)
+            "no_room": sorted(os.path.basename(p) for p in list(_no_room) if os.path.exists(p)),
+            "caught_up": caught_up}
 
 
 def free_bytes(path: str | None) -> int | None:
@@ -424,7 +526,7 @@ def _event(kind: str, **kw) -> None:
             pass
 
 
-def _archive_one(e: dict, progress) -> list[tuple[str, str]]:
+def _archive_one(e: dict, progress, about_to=None) -> list[tuple[str, str]]:
     root = archive_root(e["section"])
     if not root:
         raise OSError("No archive folder set (Settings → Storage tiers)")
@@ -432,25 +534,85 @@ def _archive_one(e: dict, progress) -> list[tuple[str, str]]:
         raise OSError("The archive drive isn't connected")
     os.makedirs(root, exist_ok=True)
     free = shutil.disk_usage(root).free
-    if e["size"] + 512 * 1024 * 1024 > free:
+    if e["size"] + MARGIN > free:
         raise OSError(f"Not enough space on the archive drive ({free / 1e9:.1f} GB free)")
     dst = os.path.join(root, *e["rel"].split("/"))
-    moved = _move_verified(e["path"], dst, progress)
+    moved = _move_verified(e["path"], dst, progress, about_to)
     _unlist([b for _a, b in moved])  # these are the only copies now: never on the list of files to remove
+    _note_origin({dst: e["path"]})
     register_folders()
     return moved
 
 
-def _ssd_path(src: str) -> str:
-    """Where an archived file belongs on the SSD: its type's folder, same relative path."""
+# Where each archived model was on the SSD. The archive has one folder per model type, the SSD can
+# have several (Stability Matrix's Lora and LyCORIS are both "loras"), so without this note a model
+# would come back to the first of them.
+def _merge_origins(shared, local):
+    return {**(local or {}), **(shared or {})}
+
+
+config.register_merger(_ORIGINS, _merge_origins)
+
+
+def _key(p: str) -> str:
+    return os.path.normcase(os.path.abspath(p))
+
+
+def _note_origin(came_from: dict) -> None:
+    """{archived file: its place on the SSD} to remember; a value of None forgets the file."""
+    have = config.read_json(_ORIGINS, {})
+    have = have if isinstance(have, dict) else {}
+    if all(have.get(_key(k)) == v for k, v in came_from.items()):
+        return
+
+    def mut(o):
+        for k, v in came_from.items():
+            if v:
+                o[_key(k)] = v
+            else:
+                o.pop(_key(k), None)
+    try:
+        config.update_json(_ORIGINS, {}, mut)
+    except Exception:  # only a note: the model still comes back, to its type's first folder
+        log.exception("[Model Librarian] couldn't note where an archived model came from")
+
+
+def _ssd_places(src: str) -> list[str]:
+    """Where an archived file can belong on the SSD, the best first: the place it was archived from
+    (noted when it was archived, else found in the undo history), else the same relative path in
+    each SSD folder of its type, one that already has the model's subfolder before one that doesn't."""
+    me = _key(src)
     for section in paths.COMFY_TO_SM:
         root = archive_root(section)
-        if root and os.path.normcase(os.path.abspath(src)).startswith(os.path.normcase(os.path.abspath(root)) + os.sep):
-            ssd = ssd_root(section)
-            if not ssd:
-                raise OSError(f"No SSD folder for {section}")
-            return os.path.join(ssd, os.path.relpath(src, root))
+        if not root or not me.startswith(_key(root) + os.sep):
+            continue
+        ssd = [r for r in library.roots(section) if not is_archived(r)]
+        if not ssd:
+            raise OSError(f"No SSD folder for {section}")
+        rel = os.path.relpath(src, root)
+        out = [os.path.join(r, rel) for r in ssd]
+        out.sort(key=lambda p: not os.path.isdir(os.path.dirname(p)))  # (stable: the type's first folder otherwise)
+        was = config.read_json(_ORIGINS, {})
+        was = was.get(me) if isinstance(was, dict) else None
+        if not was:
+            try:
+                from . import organize
+                runs = config.read_json(organize._LOG, {}).get("runs") or []
+                was = next((m["src"] for r in reversed(runs) if r.get("kind") == "archive"
+                            for m in r.get("moves") or [] if _key(m.get("dst") or "") == me), None)
+            except Exception:
+                was = None
+        # the note counts only while it names a place ComfyUI still lists models from
+        if isinstance(was, str) and any(_key(was).startswith(_key(r) + os.sep) for r in ssd):
+            out = [was] + [p for p in out if _key(p) != _key(was)]
+        return out
     raise OSError("Not in the archive")
+
+
+def _ssd_path(src: str) -> str:
+    """Where an archived file belongs on the SSD: the folder it was archived from, same relative path
+    (see _ssd_places)."""
+    return _ssd_places(src)[0]
 
 
 def _same(a: str, b: str) -> bool:
@@ -464,21 +626,30 @@ def _same(a: str, b: str) -> bool:
         return False
 
 
-def _restore_path(src: str, progress=None) -> list[tuple[str, str]]:
-    """Archived file -> its SSD folder (same relative path)."""
-    dst = _ssd_path(src)
-    if os.path.exists(dst):
-        # Already back (e.g. an earlier cleanup failed)? Only drop the HDD copy
-        # when it's provably the same file — never delete a different one.
-        if not _same(src, dst):
-            raise FileExistsError(f"a different {os.path.basename(dst)} is already on the SSD — both kept")
+def _restore_path(src: str, progress=None, about_to=None) -> list[tuple[str, str]]:
+    """Archived file -> the SSD folder it was archived from (same relative path).
+    about_to(pairs) is told what is going to move before anything is written (the undo history).
+    Raises NoRoom, before anything is copied, when the SSD hasn't the space."""
+    places = _ssd_places(src)
+    dst = places[0]
+    # Already back (e.g. an earlier cleanup failed)? Only drop the HDD copy
+    # when it's provably the same file — never delete a different one.
+    if any(os.path.exists(p) and _same(src, p) for p in places):
         _try_cleanup(src)
         return []
-    sha = _copy_verified(src, dst, progress)
+    if os.path.exists(dst):
+        raise FileExistsError(f"a different {os.path.basename(dst)} is already on the SSD — both kept")
+    full = room_error(os.path.dirname(dst), os.path.getsize(src))
+    if full:
+        raise NoRoom(f"{full}. {os.path.basename(src)} stays on the archive drive, where it still loads")
     s_stem, d_stem = smmeta.model_stem(src), smmeta.model_stem(dst)
+    side = [(sc, d_stem + sc[len(s_stem):]) for sc in smmeta.sidecars(src)]
+    side = [(a, b) for a, b in side if not os.path.exists(b)]
+    if about_to:
+        about_to([(src, dst)] + side)
+    sha = _copy_verified(src, dst, progress)
     moved = [(src, dst)]
-    for sc in smmeta.sidecars(src):
-        b = d_stem + sc[len(s_stem):]
+    for sc, b in side:
         if not os.path.exists(b):
             shutil.copy2(sc, b)
             moved.append((sc, b))
@@ -498,6 +669,21 @@ def _unlist(gone: list[str]) -> None:
                            lambda u: u.__setitem__("cleanup", [p for p in u.get("cleanup") or [] if p not in gone]))
 
 
+def after_undo(pairs: list[tuple[str, str]]) -> None:
+    """Undo (Organize → History) put these files back: (where the run had left it, where it is again).
+    Keeps the tiers' notes in step. A file that is in the archive again is wanted there, so it is never
+    on the list of copies to remove, and it remembers the SSD place it has just left. An archive file
+    that went back to the SSD has nothing to remember any more."""
+    if not archive_dir():
+        return
+    _unlist([a for _b, a in pairs if is_archived(a)])
+    models = [(b, a) for b, a in pairs if a.lower().endswith(paths.MODEL_EXTS)]
+    notes = {a: b for b, a in models if is_archived(a) and not is_archived(b)}
+    notes.update({b: None for b, a in models if is_archived(b) and not is_archived(a) and not os.path.exists(b)})
+    if notes:
+        _note_origin(notes)
+
+
 def _try_cleanup(path: str) -> None:
     """Remove an archive copy that's back on the SSD; if ComfyUI still has it open,
     remember it and retry later."""
@@ -510,6 +696,7 @@ def _try_cleanup(path: str) -> None:
                            lambda u: u.setdefault("cleanup", []).append(path) if path not in u.get("cleanup", []) else None)
         return
     _unlist([path])  # (it may be listed from an earlier try)
+    _note_origin({path: None})  # (the archive file is gone: nothing left to bring back from there)
 
 
 def retry_cleanup() -> int:
@@ -522,22 +709,25 @@ def retry_cleanup() -> int:
     listed = [p for p in _usage().get("cleanup") or [] if isinstance(p, str)]
     if not listed or not connected():  # drive away: nothing can be checked, so the list waits for it
         return 0
-    done, off = 0, []
+    done, off, gone = 0, [], {}
     for p in listed:
         try:
-            redundant = os.path.isfile(p) and _same(p, _ssd_path(p))
+            redundant = os.path.isfile(p) and any(_same(p, x) for x in _ssd_places(p))
         except OSError:  # not in the archive folder set now, or no SSD folder for its type
             redundant = False
         if redundant:
             try:
                 os.remove(p)
                 done += 1
+                gone[p] = None
             except FileNotFoundError:
                 pass
             except OSError:
                 continue  # still open: stays listed for the next try
         off.append(p)
     _unlist(off)
+    if gone:
+        _note_origin(gone)
     return done
 
 
@@ -550,27 +740,29 @@ def _run_job(kind: str, ids: list[str]) -> None:
     def progress(n):
         _job["done_bytes"] = _job.get("done_bytes", 0) + n
 
-    moved_all, results = [], []
+    # Organize → History can undo it. The run is written as it goes (before each model moves), so a
+    # job cut short by closing ComfyUI still has an Undo for the models that had moved.
+    run, results = organize.Run(kind), []
     for e in entries:
         _job["current"] = e["name"]
         try:
             if kind == "archive":
                 if is_archived(e["path"]):
                     raise OSError("already on the archive drive")
-                moved = _archive_one(e, progress)
+                moved = _archive_one(e, progress, run.about_to)
             else:
                 if not is_archived(e["path"]):
                     raise OSError("not on the archive drive")
-                moved = _restore_path(e["path"], progress)
-            moved_all += moved
+                moved = _restore_path(e["path"], progress, run.about_to)
+                _no_room.pop(e["path"], None)
+            run.moved(moved)
             results.append({"id": e["id"], "name": e["name"], "ok": True})
             _event("archived" if kind == "archive" else "restored", name=e["name"], section=e["section"], size=e["size"])
         except Exception as ex:
             results.append({"id": e["id"], "name": e["name"], "ok": False, "error": str(ex)})
             _event("error", name=e["name"], section=e["section"], error=str(ex))
         _job["done"] = _job.get("done", 0) + 1
-    if moved_all:
-        organize._log_run(kind, moved_all)  # Organize → History can undo it
+    run.close()
     paths.invalidate()
     _job.update(results=results, ok=sum(r["ok"] for r in results), failed=sum(not r["ok"] for r in results))
 
@@ -639,6 +831,8 @@ def _restore_worker() -> None:
             with _q_lock:
                 todo = list(_restore_q)
                 _restore_q.clear()
+            from . import organize
+            run = organize.Run("restore")  # one history entry for what this pass brings back
             for p in todo:
                 if not os.path.exists(p):
                     continue
@@ -649,16 +843,23 @@ def _restore_worker() -> None:
                         _restore_q[p] = time.time()
                     continue
                 try:
-                    from . import organize
-                    size = os.path.getsize(p)
-                    moved = _restore_path(p)
-                    if moved:
-                        organize._log_run("restore", moved)
-                    _event("restored", name=os.path.basename(p), section=_section_of(p), auto=True, size=size)
+                    st = os.stat(p)
+                    moved = _restore_path(p, None, run.about_to)
+                    run.moved(moved)
+                    _no_room.pop(p, None)
+                    _event("restored", name=os.path.basename(p), section=_section_of(p), auto=True, size=st.st_size)
+                except NoRoom as ex:
+                    # Nothing was copied. Said once: this is looked at again after every prompt that uses the
+                    # model, and stays quiet until there is room (then it comes back) or the model is another file.
+                    if _no_room.get(p) != (st.st_size, st.st_mtime):
+                        _no_room[p] = (st.st_size, st.st_mtime)
+                        _event("error", name=os.path.basename(p), section=_section_of(p), error=str(ex),
+                               after_use=True, no_room=True, size=st.st_size)
                 except Exception as ex:
-                    _event("error", name=os.path.basename(p), error=f"restore after use failed: {ex}")
+                    _event("error", name=os.path.basename(p), error=f"restore after use failed: {ex}", after_use=True)
                 finally:
                     busy.end("Restoring from the HDD")
+            run.close()
             retry_cleanup()
     finally:
         _worker = None
@@ -693,6 +894,10 @@ def _after_prompt(models: list[tuple[str, str]]) -> None:
 
 def on_prompt(json_data):
     """ComfyUI on-prompt handler: never changes or blocks the prompt."""
+    try:
+        _catch_up_briefly()  # (before ComfyUI checks the prompt's model names: the archive drive may have been plugged in since)
+    except Exception:
+        pass
     try:
         models = models_in_prompt(json_data.get("prompt") or {})
         if models:

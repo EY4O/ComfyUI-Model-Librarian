@@ -22,6 +22,7 @@ from . import config, library, net
 CACHE = "updates.json"
 TTL = 24 * 3600
 POLITE = 0.3  # seconds between CivitAI calls
+GIVE_UP_AFTER = 5  # stop a check when this many models in a row got no answer and none has yet
 _EMPTY = {"models": {}, "dismissed": {}, "last_check": 0}
 
 
@@ -246,10 +247,15 @@ async def _check(force: bool, sections: list[str]):
                 raise
             except Exception as ex:
                 _job["errors"] += 1
-                _job["error"] = str(ex)
+                _job["error"] = net.why(ex)
             _job["done"] += 1
+            if _job["errors"] == _job["done"] >= GIVE_UP_AFTER:  # nothing has answered yet: offline, or CivitAI is down
+                _job["stopped_early"] = True
+                break
             await asyncio.sleep(POLITE)
-        config.update_json(CACHE, dict(_EMPTY), lambda d: d.__setitem__("last_check", time.time()))
+        _job["checked"] = _job["done"] - _job["errors"]
+        if _job["checked"] or not todo:  # a check in which nothing answered isn't today's check: the daily one tries again
+            config.update_json(CACHE, dict(_EMPTY), lambda d: d.__setitem__("last_check", time.time()))
         annotate(entries)
         _job["updates"] = sum(1 for e in entries if e.get("update"))
         _job["removed"] = sorted({int(e["model_id"]) for e in entries if e.get("removed")})

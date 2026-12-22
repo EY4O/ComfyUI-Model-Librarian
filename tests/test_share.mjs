@@ -56,5 +56,14 @@ eq(JSON.stringify(keyed).includes(KEY), false, "a saved copy holds no key: not i
 eq(keyed.nodes[0].properties.models.map((m) => m.url), [civ(6, "?type=Model"), civ(1, "")], "...and the links still point at the same files");
 eq(keyed.nodes[1].properties.models[0], { name: "nolink.safetensors", url: civ(7, ""), directory: "vae" }, "...with the rest of each entry unchanged");
 
+// ---- Find source: the sources that couldn't be asked, in one sentence (a site that didn't answer isn't "no source found")
+const { unaskedText } = await import(pathToFileURL(PLUGIN + "/js/lib/workflow.js").href);
+eq([unaskedText({}), unaskedText(undefined), unaskedText(null), unaskedText("x")], ["", "", "", ""], "every source answered: nothing to add");
+eq(unaskedText({ CivitAI: "the site has a problem at its end (503)" }), "CivitAI couldn't be asked (the site has a problem at its end (503)).", "one site, with what it answered");
+eq(unaskedText({ "ComfyUI-Manager's list": "offline?", HuggingFace: "offline?", CivitAI: "offline?" }),
+  "ComfyUI-Manager's list, HuggingFace and CivitAI couldn't be asked (offline?).", "offline: every source named, the shared reason once");
+eq(unaskedText({ HuggingFace: "no answer in time", CivitAI: "too many requests" }),
+  "HuggingFace and CivitAI couldn't be asked (HuggingFace: no answer in time; CivitAI: too many requests).", "two reasons: each with its site");
+
 console.log(fail ? `\nFAILED: ${fail}` : "\nALL PASSED");
 process.exit(fail ? 1 : 0);

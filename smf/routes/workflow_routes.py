@@ -26,7 +26,8 @@ def register(routes: web.RouteTableDef) -> None:
         b = await _body(request)
         if not b.get("value"):
             return _err("value required")
-        cands = await sources.resolve(b["value"], b.get("folder"), b.get("embedded"))
+        # unasked: the sources that couldn't be asked this time ({site: why}), so "nothing found" isn't said for "CivitAI didn't answer"
+        cands, unasked = await sources.resolve_report(b["value"], b.get("folder"), b.get("embedded"))
         # Flag candidates you already have (same file name or same SHA256), so the UI
         # offers "Use local file" instead of downloading a second copy.
         inv = await asyncio.to_thread(paths.Inventory)
@@ -40,7 +41,7 @@ def register(routes: web.RouteTableDef) -> None:
                 if st in ("present", "elsewhere"):
                     hit = name
             c["local"] = hit
-        return web.json_response({"candidates": cands})
+        return web.json_response({"candidates": cands, "unasked": unasked})
 
     @routes.post(P + "/resolve-url")
     async def resolve_url(request):

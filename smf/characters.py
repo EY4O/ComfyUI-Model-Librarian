@@ -12,6 +12,8 @@ import time
 from . import charstore, config
 
 config.register_merger(charstore.FILE, charstore.merge)
+config.register_folder(charstore.PICTURES,  # when the data folder changes, the pictures go with the list
+                       lambda names: f"{len(names)} character picture{'' if len(names) == 1 else 's'}")
 
 
 def _folder() -> str:

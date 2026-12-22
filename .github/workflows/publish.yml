@@ -1,4 +1,7 @@
 name: Publish to Comfy registry
+# A push to main that changes the version in pyproject.toml publishes, after the tests have passed.
+# Another edit to pyproject.toml publishes nothing. "Run workflow" publishes the version as it is,
+# also after the tests.
 on:
   workflow_dispatch:
   push:
@@ -8,13 +11,53 @@ on:
       - "pyproject.toml"
 
 permissions:
+  contents: read
   issues: write
 
 jobs:
-  publish-node:
-    name: Publish Custom Node to registry
+  version:
+    name: Has the version changed?
     runs-on: ubuntu-latest
     if: ${{ github.repository_owner == 'EY4O' }}
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the commit before this push is needed, however many commits it had
+      - name: Compare with the version before this push
+        id: compare
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          now="$(grep -m1 -E '^version *=' pyproject.toml || true)"
+          was=""
+          if [ "$EVENT" = "push" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            was="$(git show "$BEFORE:pyproject.toml" 2>/dev/null | grep -m1 -E '^version *=' || true)"
+          fi
+          # "Run workflow", a first push, or a push whose earlier state can't be read: publish
+          if [ "$EVENT" != "push" ] || [ -z "$was" ] || [ "$now" != "$was" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Publishing: ${now} (before: ${was:-unknown})"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Not publishing: pyproject.toml changed, the version didn't (${now})"
+          fi
+
+  tests:
+    name: Tests
+    needs: version
+    if: ${{ needs.version.outputs.changed == 'true' }}
+    uses: ./.github/workflows/tests.yml
+
+  publish-node:
+    name: Publish Custom Node to registry
+    needs: [version, tests]
+    if: ${{ needs.version.outputs.changed == 'true' }}
+    runs-on: ubuntu-latest
     env:
       HAS_TOKEN: ${{ secrets.REGISTRY_ACCESS_TOKEN != '' }}
     steps:

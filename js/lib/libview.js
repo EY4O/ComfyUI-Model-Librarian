@@ -60,6 +60,38 @@ export function sortEntries(list, sort) {
 
 export const stars = (n) => "★".repeat(n || 0) + "☆".repeat(5 - (n || 0));
 
+// What to say when Fetch metadata ends (the job from /identify) -> { kind, title, text }.
+// A lookup that failed (offline, rate-limited, refused) is not "not on CivitAI", so it is counted
+// and named apart, with the reason.
+export function identifyNotice(job) {
+  const j = job || {};
+  const found = j.found || 0, missing = j.not_found || 0, errors = j.errors || 0;
+  const why = j.why ? ` (${j.why})` : "";
+  if (j.stopped_early) {
+    return { kind: "warn", title: "Metadata not fetched",
+      text: `The first ${j.done || errors} models couldn't be looked up${why}, so it stopped there. Nothing was marked as not on CivitAI. Try again later.` };
+  }
+  const text = `Found ${found}, not on CivitAI ${missing}`;
+  if (!errors) return { kind: "success", title: "Metadata fetched", text };
+  return { kind: "warn", title: found || missing ? "Metadata fetched, but not for every model" : "Metadata not fetched",
+    text: `${text}. ${errors} couldn't be looked up${why}: they aren't marked as not found, so Fetch metadata tries them again.` };
+}
+
+// The same for Check for updates (the job from /updates) -> { kind, title, text }, or null when every model was checked.
+export function updatesNotice(job) {
+  const j = job || {};
+  const errors = j.errors || 0;
+  if (!errors) return null;
+  const why = j.error ? ` (${j.error})` : "";
+  if (j.stopped_early || !j.checked) {
+    return { kind: "warn", title: "Updates not checked",
+      text: `CivitAI couldn't be asked about ${j.stopped_early ? `the first ${j.done || errors} models` : "any model"}${why}${j.stopped_early ? ", so it stopped there" : ""}. ` +
+        "What the Library shows is from the last check that worked. Try again later." };
+  }
+  return { kind: "warn", title: "Updates checked, but not for every model",
+    text: `${j.checked} checked. ${errors} couldn't be${why}: what the Library shows for those is from an earlier check.` };
+}
+
 // "today", "yesterday", "12 days ago", "never"
 export function ago(t, now = Date.now() / 1000) {
   if (!t) return "never";

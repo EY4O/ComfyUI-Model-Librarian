@@ -27,7 +27,7 @@ const FOLDERS = [
 ];
 
 // scope "open": the workflow on the canvas; "saved": every saved workflow on disk
-const state = { items: [], cands: {}, open: {}, busy: false, root: null, swaps: {}, choice: {}, scope: "open", workflows: [], wfFilter: null, showWfs: true,
+const state = { items: [], cands: {}, unasked: {}, open: {}, busy: false, root: null, swaps: {}, choice: {}, scope: "open", workflows: [], wfFilter: null, showWfs: true,
   compareKey: null, strengthText: "0, 0.4, 0.7, 1", runs: [] };
 const saved = () => state.scope === "saved";
 const itemKey = (it) => `${it.folder}|${it.value.toLowerCase()}`;
@@ -182,7 +182,7 @@ onJobsChange((jobs, finished) => {
     changed = true;
   }
   if (finished.some((j) => j.status === "done") || changed) {
-    setTimeout(() => state.root && scan(), 800);
+    setTimeout(() => state.root?.isConnected && scan(), 800); // (only while the Workflow tab is the one showing)
   }
 });
 
@@ -260,7 +260,7 @@ function runsStrip() {
 
 function setScope(scope) {
   if (state.scope === scope) return;
-  Object.assign(state, { scope, items: [], cands: {}, open: {}, swaps: {}, choice: {}, wfFilter: null });
+  Object.assign(state, { scope, items: [], cands: {}, unasked: {}, open: {}, swaps: {}, choice: {}, wfFilter: null });
   clear(state.root, h("div.smf-empty", spinner(), scope === "saved" ? " Checking every saved workflow…" : " Scanning workflow…"));
   scan().catch((e) => clear(state.root, h("div.smf-empty.err", "Scan failed: " + e.message)));
 }
@@ -294,17 +294,30 @@ async function fixSaved() {
   scan();
 }
 
+// The sources a search couldn't ask ({site: why} from /resolve) in one sentence, "" when all answered.
+// A site that didn't answer is not "no source found": the panel has to say which of the two it was.
+export function unaskedText(unasked) {
+  const sites = Object.entries(unasked && typeof unasked === "object" ? unasked : {});
+  if (!sites.length) return "";
+  const names = sites.map(([s]) => s);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+  const whys = [...new Set(sites.map(([, w]) => String(w || "")).filter(Boolean))];
+  return `${list} couldn't be asked` + (whys.length === 1 ? ` (${whys[0]})` : whys.length ? ` (${sites.map(([s, w]) => `${s}: ${w}`).join("; ")})` : "") + ".";
+}
+
 async function resolve(it) {
   const k = itemKey(it);
+  state.unasked[k] = "";
   state.cands[k] = "loading";
   state.open[k] = true;
   render();
   try {
-    const { candidates } = await call("/resolve", {
+    const { candidates, unasked } = await call("/resolve", {
       method: "POST",
       body: { value: it.search_name || it.value, folder: it.folder, embedded: it.embedded },
     });
     state.cands[k] = candidates;
+    state.unasked[k] = unaskedText(unasked);
     state.choice[k] = candidates.length ? 0 : -1;
   } catch (e) {
     state.cands[k] = { error: e.message };
@@ -697,8 +710,14 @@ function itemRow(it) {
     let list;
     if (cands === "loading") list = h("div.smf-dim", spinner(), ` Searching registry, ComfyUI-Manager list, HuggingFace and CivitAI${ctx.status?.config?.use_civarchive === false ? "" : " (then CivArchive)"}…`);
     else if (cands?.error) list = h("div.err", cands.error);
-    else if (Array.isArray(cands) && !cands.length) list = h("div.smf-dim", "No source found automatically. Paste a direct link below (CivitAI / HuggingFace).");
-    else if (Array.isArray(cands)) list = cands.map((c, i) => candRow(it, c, i));
+    else if (Array.isArray(cands) && !cands.length) {
+      list = state.unasked[k]
+        ? h("div.smf-warnline", `The search isn't complete: ${state.unasked[k]} Nothing was found elsewhere. Search again later, or paste a direct link below (CivitAI / HuggingFace).`)
+        : h("div.smf-dim", "No source found automatically. Paste a direct link below (CivitAI / HuggingFace).");
+    } else if (Array.isArray(cands)) {
+      list = [cands.map((c, i) => candRow(it, c, i)),
+        state.unasked[k] ? h("div.smf-dim.small", `${state.unasked[k]} There may be more sources: search again later.`) : null];
+    }
     const urlIn = h("input.smf-input", { placeholder: "…or paste a download URL (https://)", style: { flex: 1 } });
     body = h("div.smf-item-body", list,
       h("div.smf-row", urlIn, h("button.smf-btn", { onclick: () => manualUrl(it, urlIn.value) }, "Download URL")));
@@ -882,7 +901,7 @@ function arrangeMenu() {
 
 export function render() {
   const root = state.root;
-  if (!root) return;
+  if (!root?.isConnected) return; // the tab isn't the one showing (or the window is closed): nothing to draw
   const items = visibleItems();
   const missing = items.filter((i) => i.status === "missing");
   const moved = items.filter((i) => i.status === "elsewhere");

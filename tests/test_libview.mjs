@@ -48,4 +48,24 @@ eq([V.ago(null), V.ago(1000, 1000 + 3600), V.ago(1000, 1000 + 86400 * 1.5), V.ag
 eq(V.sourceOf({ model_id: 1, hf: {} }), "civitai", "CivitAI wins when both are known");
 eq([V.autoCheckOn({ check_updates: true }), V.autoCheckOn({ check_updates: false }), V.autoCheckOn({}), V.autoCheckOn(undefined), V.autoCheckOn({ check_updates: "true" })],
   [true, false, false, false, false], "the once-a-day CivitAI check runs only when it's ticked: not when the setting is missing or the settings aren't loaded");
+
+// ---- what Fetch metadata and Check for updates say when they end: a failed lookup isn't "not on CivitAI"
+const ok = (cond, m, extra = "") => { console.log((cond ? "PASS " : "FAIL ") + m + (cond ? "" : ` ${extra}`)); if (!cond) fail++; };
+let n = V.identifyNotice({ status: "done", found: 12, not_found: 3, errors: 0, done: 15 });
+eq(n, { kind: "success", title: "Metadata fetched", text: "Found 12, not on CivitAI 3" }, "Fetch metadata, every lookup answered: as before");
+n = V.identifyNotice({ status: "done", found: 12, not_found: 3, errors: 40, done: 55, why: "too many requests for now (429): try again in a while" });
+ok(n.kind === "warn" && n.text.includes("40 couldn't be looked up (too many requests for now (429)") && n.text.includes("Found 12, not on CivitAI 3")
+  && n.text.includes("aren't marked as not found"), "Fetch metadata with 40 failed lookups: a warning with the count and the reason, apart from \"not on CivitAI\"", JSON.stringify(n));
+n = V.identifyNotice({ status: "done", found: 0, not_found: 0, errors: 5, done: 5, total: 900, stopped_early: true, why: "the site couldn't be reached: is this PC online?" });
+ok(n.kind === "warn" && n.title === "Metadata not fetched" && n.text.includes("first 5 models") && n.text.includes("is this PC online?") && n.text.includes("Nothing was marked"),
+  "Fetch metadata offline: stopped after five, says why, and that nothing was marked as not found", JSON.stringify(n));
+ok(V.identifyNotice({ found: 0, not_found: 0, errors: 3, done: 3 }).title === "Metadata not fetched" && V.identifyNotice(undefined).kind === "success",
+  "nothing found and three failures isn't \"fetched\"; a job without numbers doesn't throw");
+ok(V.updatesNotice({ status: "done", errors: 0, checked: 50, done: 50 }) === null && V.updatesNotice(undefined) === null, "Check for updates, every model checked: nothing more to say");
+n = V.updatesNotice({ status: "done", errors: 40, checked: 10, done: 50, error: "the site has a problem at its end (503)" });
+ok(n.kind === "warn" && n.text.includes("10 checked") && n.text.includes("40 couldn't be (the site has a problem at its end (503))"),
+  "Check for updates with 40 models unchecked: the count and the reason", JSON.stringify(n));
+n = V.updatesNotice({ status: "done", errors: 5, checked: 0, done: 5, total: 300, stopped_early: true, error: "no answer in time" });
+ok(n.kind === "warn" && n.title === "Updates not checked" && n.text.includes("first 5 models (no answer in time), so it stopped there") && n.text.includes("last check that worked"),
+  "Check for updates offline: not checked, with the reason", JSON.stringify(n));
 process.exit(fail ? 1 : 0);

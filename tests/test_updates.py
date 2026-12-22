@@ -180,6 +180,34 @@ def main():
     check(other["rel"] == "Illustrious/file_2003.safetensors" and other["candidate"]["sha256"] == "ab" * 32, "new version saved next to the old one")
     check(bad == 400 and status["status"] == "done", "bad dismiss → 400; status route")
 
+    # ---- a check that CivitAI didn't answer (offline, rate-limited, down) isn't today's check
+    async def nobody(url, params=None, timeout=30):
+        calls.append(url)
+        raise RuntimeError("CivitAI didn't answer")
+    smf.net.get_json = nobody
+    smf.updates._job.clear()
+    cfg.update_json(smf.updates.CACHE, dict(smf.updates._EMPTY), lambda d: d.__setitem__("last_check", 1000.0))
+    calls.clear()
+    st = asyncio.run(run(force=True))
+    check(st["status"] == "done" and st["total"] == 8 and st["errors"] == 5 and st["checked"] == 0 and st.get("stopped_early") is True
+          and len(calls) == 5 and "didn't answer" in st["error"],
+          f"when nothing answers, the check stops after five models and says why ({st.get('errors')} of {st.get('done')})")
+    check(st["last_check"] == 1000.0 and st["stale"], "...and it isn't recorded as checked, so the once-a-day check tries again")
+    turn = {"n": 0}
+
+    async def flaky(url, params=None, timeout=30):
+        turn["n"] += 1
+        if turn["n"] % 2:
+            raise RuntimeError("CivitAI is busy (429)")
+        return await fake_get_json(url)
+    smf.net.get_json = flaky
+    calls.clear()
+    st = asyncio.run(run(force=True))
+    check(st["status"] == "done" and st["errors"] == 4 and st["checked"] == 4 and not st.get("stopped_early") and "429" in st["error"],
+          f"when half of them answer, the check goes on and counts those it couldn't ask ({st.get('errors')} of {st.get('done')})")
+    check(st["last_check"] > 1000.0 and not st["stale"], "...and that one is recorded")
+    smf.net.get_json = fake_get_json
+
     print("\nFAILED: %d" % check.failed if check.failed else "\nALL PASSED")
     shutil.rmtree(T.ROOT, ignore_errors=True)
     sys.exit(1 if check.failed else 0)

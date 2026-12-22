@@ -385,6 +385,123 @@ def _reachable(path: str) -> bool:
     return bool(anchor) and os.path.exists(anchor + os.sep)
 
 
+# ---------------------------------------------------------------- paths named by a file in the folder
+# index.json and the move logs sit in the scanned folder, and a folder can come from somebody else.
+# A path they name is used only where it fits that folder (_moved_to, _row_paths). A path on another
+# machine (\\server\share\...) isn't even looked at unless the user pointed this ComfyUI at that
+# machine: looking makes Windows contact it and offer it the user's sign-in.
+_PLACES = "archive_places.json"  # this install's own list, in its data folder: {"servers": [the machines the user gave it a folder on]}
+_places_lock = threading.Lock()
+_NOT_OURS = "this line of the move log doesn't name a picture of this folder and the place it was moved to, so it was left alone"
+
+
+def _server(path) -> str | None:
+    """The machine a network path (\\\\server\\share\\...) is on, or None for a path on this PC.
+    Only Windows has such paths: elsewhere a network folder is mounted, and is a folder like any other."""
+    if os.name != "nt":
+        return None
+    p = str(path).replace("/", "\\")
+    if p[:2] == "\\\\" and p[2:4] in ("?\\", ".\\"):
+        if p[4:8].upper() != "UNC\\":
+            return None  # \\?\C:\... : a long path on this PC
+        p = "\\\\" + p[8:]
+    if not p.startswith("\\\\"):
+        return None
+    return p[2:].split("\\", 1)[0].strip().lower() or "?"  # ("?": no name where one belongs, so never a known machine)
+
+
+def _places() -> dict:
+    try:
+        from . import config
+        with open(os.path.join(config.local_dir(), _PLACES), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _note_place(path) -> None:
+    """Remembers the machine of a network folder the user gave this ComfyUI themselves: one they
+    archived, or one they chose for the originals."""
+    s = _server(path)
+    if not s or s == "?":
+        return
+    try:
+        from . import config
+        with _places_lock:
+            d = _places()
+            have = [x for x in d.get("servers") or [] if isinstance(x, str)]
+            if s not in have:
+                d["servers"] = (have + [s])[-200:]
+                _atomic(os.path.join(config.local_dir(), _PLACES), json.dumps(d))
+    except Exception:
+        pass  # (not remembered: that machine's folders just stay unasked until the user gives one again)
+
+
+def _own_place(path, *given) -> bool:
+    """May this path be looked at? Always when it is on this PC. A network path only on a machine the
+    user pointed this ComfyUI at: one they archived a folder on or moved originals to, the one with the
+    archive folder set in Settings, or the one of a folder they gave in this very request (`given`)."""
+    s = _server(path)
+    if s is None:
+        return True
+    known = {x for x in _places().get("servers") or [] if isinstance(x, str)} | {_server(g) for g in given}
+    try:
+        from . import tiering
+        known.add(_server(tiering.archive_dir() or ""))
+    except Exception:
+        pass
+    return s in known - {None, "?"}
+
+
+def may_look(folder) -> bool:
+    """For the routes that only read (GET, which any web page can send): a network folder is answered
+    for only on a machine the user already gave this ComfyUI a folder on."""
+    return _own_place(os.path.abspath(str(folder or "")))
+
+
+def _tail(rel) -> str | None:
+    """A file's path inside the scanned folder ('day1/a.png') as this system writes it, or None when it
+    isn't one: only pictures and videos are archived, and never through '..' or a drive."""
+    parts = rel.split("/") if isinstance(rel, str) else []
+    if not parts or not rel.lower().endswith(IMAGE_EXTS + VIDEO_EXTS) \
+            or any(p in ("", ".", "..") or os.sep in p or (os.name == "nt" and ":" in p) for p in parts):
+        return None
+    return os.path.join(*parts)
+
+
+def _ends_with(path, tail: str) -> bool:
+    return isinstance(path, str) and os.path.normcase(os.path.normpath(path)).endswith(os.sep + os.path.normcase(tail))
+
+
+def _moved_to(key: str, e) -> str | None:
+    """Where the index says this file's original was moved to, when that can be one of our moves: a
+    full path ending in the file's own path inside the folder (move_originals writes exactly that)."""
+    moved = e.get("moved") if isinstance(e, dict) else None
+    tail = _tail(re.sub(r"#moved\d*$", "", key))
+    return moved if tail and isinstance(moved, str) and os.path.isabs(moved) and _ends_with(moved, tail) else None
+
+
+def _still_there(moved: str, folder: str) -> bool:
+    """A moved original stays in the archive while it is at that place, and while the place can't be
+    seen: its drive isn't connected, or it is on a network machine this ComfyUI was never pointed at."""
+    if not _own_place(moved, folder):
+        return True
+    return os.path.isfile(moved) or not _reachable(moved)
+
+
+def _row_paths(folder: str, r) -> tuple[str, str, str]:
+    """One line of a move log -> (where the file goes back to, where it is now, the folder that move
+    went to). ValueError for a line that doesn't name a picture of this folder and a place ending in
+    that picture's own path: Undo only ever moves a file back into the folder it is run for."""
+    tail = _tail(r.get("file")) if isinstance(r, dict) else None
+    if not tail or not isinstance(r.get("to"), str) or not os.path.isabs(r["to"]) or not _ends_with(r["to"], tail) \
+            or (r.get("from") is not None and not _ends_with(r["from"], tail)):
+        raise ValueError(_NOT_OURS)
+    there = os.path.normpath(r["to"])
+    return os.path.join(folder, tail), there, there[:-len(tail) - 1]
+
+
 def _moved_key(index: dict, rel: str) -> str:
     key, n = f"{rel}#moved", 2
     while key in index:
@@ -409,7 +526,8 @@ def _load_index(out_dir: str) -> dict:
     try:
         with open(os.path.join(out_dir, "index.json"), encoding="utf-8") as f:
             d = json.load(f)
-        return d.get("files") or {}
+        files = d.get("files") if isinstance(d, dict) else None
+        return {k: v for k, v in files.items() if isinstance(k, str) and isinstance(v, dict)} if isinstance(files, dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -438,8 +556,8 @@ def run(folder: str, recursive: bool = True, thumbs: bool = True, embed: bool = 
             st = os.stat(p)
         except OSError:
             continue
-        if prev and prev.get("moved") and (prev.get("size") != st.st_size or prev.get("mtime") != st.st_mtime) \
-                and (os.path.isfile(prev["moved"]) or not _reachable(prev["moved"])):
+        if prev and _moved_to(rel, prev) and (prev.get("size") != st.st_size or prev.get("mtime") != st.st_mtime) \
+                and _still_there(prev["moved"], folder):
             # a new file took a moved original's name (ComfyUI numbers saves again once the folder is emptier):
             # the original keeps its own entry and thumbnail
             key = _moved_key(old, rel)
@@ -453,7 +571,7 @@ def run(folder: str, recursive: bool = True, thumbs: bool = True, embed: bool = 
     # originals moved to another drive (move_originals) stay in the archive while they're there, and
     # while that drive isn't connected (they're only dropped once the drive is there and the file isn't)
     for rel, prev in list(old.items()):
-        if rel not in index and prev.get("moved") and (os.path.isfile(prev["moved"]) or not _reachable(prev["moved"])):
+        if rel not in index and _moved_to(rel, prev) and _still_there(prev["moved"], folder):
             index[rel] = prev
             files.append((prev["moved"], rel))
     done = len(files) - len(todo)
@@ -529,6 +647,8 @@ def _workflows_for(folder: str, entries: list[dict], cache: dict) -> None:
         if "_workflow" in e:
             continue
         p = e.get("moved") or os.path.join(folder, e["file"])
+        if e.get("moved") and not _own_place(p, folder):
+            continue  # on a network machine this ComfyUI was never pointed at: not asked
         try:
             if e.get("video"):
                 from . import videometa
@@ -547,11 +667,21 @@ def job_status() -> dict:
     return {k: v for k, v in _job.items() if not k.startswith("_")}
 
 
+def _given(folder) -> str:
+    """The folder a request names, as a full path. A request that names none is refused: an empty
+    name would otherwise stand for the folder ComfyUI runs in."""
+    folder = str(folder or "").strip().strip('"').strip()
+    if not folder:
+        raise ValueError("Enter the folder with your images first")
+    return os.path.abspath(folder)
+
+
 def start(folder: str, **opts) -> dict:
     """Runs the scan in a background thread (it's all file reading and image work)."""
-    folder = os.path.abspath(str(folder or "").strip().strip('"'))
+    folder = _given(folder)
     if not os.path.isdir(folder):
         raise ValueError("That folder doesn't exist")
+    _note_place(folder)
     return _start_job(folder, run, **opts)
 
 
@@ -588,6 +718,7 @@ def move_plan(folder: str, dest: str) -> dict:
     archive was written and not modified in the last 10 minutes."""
     folder = os.path.abspath(folder)
     dest = _check_dest(folder, dest)
+    _note_place(dest)  # the user typed this folder (Check, Move): its machine may be asked from now on, by Undo too
     index = _load_index(os.path.join(folder, OUT))
     if not index:
         raise ValueError("Archive this folder first: only archived files are moved")
@@ -678,7 +809,11 @@ def move_originals(folder: str, dest: str, progress=None, cancelled=lambda: Fals
 
 
 def undo_move(folder: str, log_name: str, progress=None, cancelled=lambda: False) -> dict:
-    """Puts back what one move_originals run moved (files not already back, and whose original spot is free)."""
+    """Puts back what one move_originals run moved (files not already back, and whose original spot is free).
+    The log is a file in the folder, and a folder can come from somebody else: a line counts only when it
+    names a picture of this folder and a place ending in that picture's own path, every line of one log
+    names the same place, and that place is one a move could have gone to. A file is only ever moved back
+    into this folder, at its own path inside it."""
     folder = os.path.abspath(folder)
     out_dir = os.path.join(folder, OUT)
     if not re.fullmatch(r"\d{8}-\d{6}\.jsonl", log_name or ""):
@@ -693,20 +828,34 @@ def undo_move(folder: str, log_name: str, progress=None, cancelled=lambda: False
     report = progress or (lambda **kw: None)
     report(phase="restoring", total=len(rows), done=0)
     back, failed = 0, []
+    went_to = None  # the one folder this log's move went to
     for i, r in enumerate(reversed(rows)):
         if cancelled():
             break
         try:
-            here, there = os.path.isfile(r["from"]), os.path.isfile(r["to"])
+            home, away, dest = _row_paths(folder, r)
+            if went_to is None:
+                try:
+                    _check_dest(folder, dest)
+                except ValueError:
+                    raise ValueError(_NOT_OURS) from None
+                went_to = dest
+            if os.path.normcase(dest) != os.path.normcase(went_to):
+                raise ValueError(_NOT_OURS)
+            if not _own_place(dest, folder):
+                raise ValueError(f"the log says it was moved to a network folder ({dest}) on a machine this ComfyUI was never "
+                                 "pointed at, so that machine wasn't contacted. If the folder is yours: type it into the box "
+                                 "above, press Check, then press Undo again")
+            here, there = os.path.isfile(home), os.path.isfile(away)
             if here and not there:
                 continue  # already back
             if here and there:  # a newer file took its name meanwhile: never overwritten
-                raise FileExistsError(f"a newer file has its name in the folder now; the original stays at {r['to']}")
+                raise FileExistsError(f"a newer file has its name in the folder now; the original stays at {away}")
             if not there:  # the log is kept: plug the drive in and Undo again
-                raise FileNotFoundError(f"not at {r['to']} (is that drive connected?)")
-            _move_file(r["to"], r["from"])
+                raise FileNotFoundError(f"not at {away} (is that drive connected?)")
+            _move_file(away, home)
         except Exception as ex:
-            failed.append({"file": r.get("file"), "error": str(ex)})
+            failed.append({"file": r.get("file") if isinstance(r, dict) else None, "error": str(ex)})
             continue
         if r.get("file") in index:
             index[r["file"]].pop("moved", None)
@@ -732,11 +881,11 @@ def move_logs(folder: str) -> list[dict]:
         try:
             with open(os.path.join(d, n), encoding="utf-8") as f:
                 rows = [json.loads(x) for x in f if x.strip()]
-        except (OSError, ValueError):
-            continue
-        if rows:
-            out.append({"log": n, "count": len(rows), "bytes": sum(r.get("size", 0) for r in rows),
-                        "dest": os.path.dirname(rows[0]["to"]) if len(rows) == 1 else os.path.commonpath([r["to"] for r in rows])})
+            if rows:
+                out.append({"log": n, "count": len(rows), "bytes": sum(r.get("size", 0) for r in rows),
+                            "dest": os.path.dirname(rows[0]["to"]) if len(rows) == 1 else os.path.commonpath([r["to"] for r in rows])})
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            continue  # (not a log this plugin wrote)
     return out
 
 
@@ -773,13 +922,13 @@ def _start_job(folder: str, fn, **kw) -> dict:
 
 
 def start_move(folder: str, dest: str) -> dict:
-    folder = os.path.abspath(str(folder or "").strip().strip('"'))
+    folder = _given(folder)
     move_plan(folder, dest)  # refuses bad destinations up front
     return _start_job(folder, move_originals, dest=dest)
 
 
 def start_undo(folder: str, log_name: str) -> dict:
-    folder = os.path.abspath(str(folder or "").strip().strip('"'))
+    folder = _given(folder)
     if not os.path.isfile(os.path.join(folder, OUT, "moves", str(log_name or ""))):
         raise ValueError("Unknown move log")
     return _start_job(folder, undo_move, log_name=log_name)

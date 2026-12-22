@@ -5,10 +5,11 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import shutil
 import time
 import uuid
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import aiohttp
 
@@ -81,7 +82,7 @@ def _restore() -> None:
             keyed.append(j)
         if j.get("status") in _ACTIVE:
             j["status"] = "interrupted"
-            j["error"] = "ComfyUI was restarted. Retry resumes the partial download."
+            j["error"] = "ComfyUI was restarted. Press Retry to go on with the download."
         j["speed"] = 0
         _jobs[j["id"]] = j
     if keyed:  # the list and the notes next to the partial files, written again without the key
@@ -91,15 +92,30 @@ def _restore() -> None:
                 _clean_tag(j["dest"] + PART + ".src")
 
 
+def _read_tag(src_tag: str) -> dict:
+    """The note beside a partial file: the link it came from and what the server said about the file
+    then ({url, total, etag, modified}). {} when there is none that can be read."""
+    try:
+        with open(src_tag, "r", encoding="utf-8") as f:
+            tag = json.load(f)
+        return tag if isinstance(tag, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_tag(src_tag: str, tag: dict) -> None:
+    with open(src_tag, "w", encoding="utf-8") as f:
+        json.dump(tag, f)
+
+
 def _clean_tag(src_tag: str) -> None:
     """A partial download's note of the link it came from, rewritten without an API key in it."""
     try:
-        with open(src_tag, "r", encoding="utf-8") as f:
-            was = json.load(f).get("url")
+        tag = _read_tag(src_tag)
+        was = tag.get("url")
         clean = net.strip_token(was)
         if clean != was:
-            with open(src_tag, "w", encoding="utf-8") as f:
-                json.dump({"url": clean}, f)
+            _write_tag(src_tag, {**tag, "url": clean})
     except Exception:
         pass
 
@@ -174,6 +190,13 @@ def cancel(job_id: str) -> bool:
     return False
 
 
+def _may_follow(url: str) -> bool:
+    """Where a link may send a download on to: a public https address only. A plain http link is
+    refused when it is given directly, so it isn't accepted by way of a redirect either, and nobody
+    chose an address on this PC or the local network. (The tests' servers are plain http on 127.0.0.1.)"""
+    return net.public_https(url) or (TEST_ALLOW_HTTP and url.startswith("http://127.0.0."))
+
+
 async def _open(url: str, headers: dict) -> aiohttp.ClientResponse:
     """GET with manual redirects so auth headers never leak to a CDN host."""
     s = net.session()
@@ -188,9 +211,74 @@ async def _open(url: str, headers: dict) -> aiohttp.ClientResponse:
             if not loc:
                 raise DownloadError("Redirect without Location")
             cur = urljoin(cur, loc)
+            if not _may_follow(cur):
+                to = urlparse(cur)
+                raise DownloadError(f"The link passes the download on to {to.scheme}://{to.hostname or '?'}, which isn't a public "
+                                    "https address. It wasn't followed, and nothing was downloaded from there.")
             continue
         return r
     raise DownloadError("Too many redirects")
+
+
+# ---------------------------------------------------------------- continuing a partial file
+# A partial file is continued only when something says the file behind the link is still the one its
+# first part came from: the server's own mark for the file (ETag, or its last-changed date), sent back
+# with If-Range, or a SHA256 that the finished file is checked against. Otherwise it starts again.
+_CHANGED = "The file at this link has changed since the first part was downloaded, so the download started again from the beginning."
+_WHOLE_AGAIN = "The server sent the whole file again instead of the rest, so the download started again from the beginning."
+_NO_CHECK = ("There was no way to check that the part already downloaded still belongs to the file at this link, "
+             "so the download started again from the beginning.")
+_OTHER_LINK = "The part already downloaded came from another link, so the download started again from the beginning."
+_BAD_ANSWER = "The server's answer didn't fit the part already downloaded, so the download started again from the beginning."
+_CONTENT_RANGE = re.compile(r"\s*bytes\s+(?:(\d+)\s*-\s*(\d+)|\*)\s*/\s*(\d+|\*)\s*$", re.I)
+
+
+def _validators(headers) -> tuple[str | None, str | None]:
+    """What a server gives to tell one file from another -> (strong ETag, Last-Modified). A weak ETag
+    (W/"...") can't be used to continue a download, so it isn't kept."""
+    etag = (headers.get("ETag") or "").strip()
+    if not (len(etag) >= 2 and etag[0] == '"' and etag[-1] == '"'):
+        etag = ""
+    return etag or None, (headers.get("Last-Modified") or "").strip() or None
+
+
+def _content_range(value) -> tuple[int | None, int | None]:
+    """'bytes 100-299/300' -> (100, 300); 'bytes */300' -> (None, 300); a total of '*' -> None;
+    a missing or unreadable header -> (None, None)."""
+    m = _CONTENT_RANGE.match(value or "")
+    if not m:
+        return None, None
+    return (int(m.group(1)) if m.group(1) else None), (int(m.group(3)) if m.group(3) != "*" else None)
+
+
+def _tag_total(tag: dict) -> int | None:
+    t = tag.get("total")
+    return t if type(t) is int and t > 0 else None
+
+
+def _why_not_continue(job: dict, tag: dict) -> str | None:
+    """Why the partial file isn't continued, before anything is asked of the server (None: it may be)."""
+    if net.strip_token(tag.get("url")) != job["url"]:  # (a note from before 1.30.5 may hold the link's key)
+        return _OTHER_LINK
+    if not (_if_range(tag) or job.get("sha256")):
+        return _NO_CHECK
+    return None
+
+
+def _if_range(tag: dict) -> str | None:
+    for k in ("etag", "modified"):
+        if isinstance(tag.get(k), str) and tag[k].strip():
+            return tag[k].strip()
+    return None
+
+
+def _differs(tag: dict, etag: str | None, modified: str | None, size: int) -> bool:
+    """Does what the server says now show another file than the one the partial file's note describes?"""
+    if _tag_total(tag) and size and _tag_total(tag) != size:
+        return True
+    if isinstance(tag.get("etag"), str) and etag:
+        return tag["etag"].strip() != etag
+    return bool(isinstance(tag.get("modified"), str) and modified and tag["modified"].strip() != modified)
 
 
 def _explain(status: int, url: str, body: str, meta: dict | None = None) -> str:
@@ -260,25 +348,45 @@ async def _run(job: dict) -> None:
                 raise DownloadError("A file with this name already exists at the destination")
             job["status"] = "downloading"
             _save()
-            # only resume a partial file that came from the same URL
+            # a partial file is continued only while it is still part of the file behind the link
             src_tag = part + ".src"
-            if os.path.exists(part):
-                try:
-                    with open(src_tag, "r", encoding="utf-8") as f:
-                        was = json.load(f).get("url")
-                    same = net.strip_token(was) == job["url"]  # (a note from before 1.30.5 may hold the link's key)
-                except Exception:
-                    same = False
-                if not same:
-                    os.remove(part)
-            with open(src_tag, "w", encoding="utf-8") as f:
-                json.dump({"url": job["url"]}, f)
+            job.pop("restarted", None)
             have = os.path.getsize(part) if os.path.exists(part) else 0
-            headers = {"Range": f"bytes={have}-"} if have else {}
+            tag = _read_tag(src_tag) if have else {}
+            why = _why_not_continue(job, tag) if have else None
+            if why:
+                os.remove(part)
+                have, job["restarted"] = 0, why
+            if not have:
+                tag = {"url": job["url"]}
+                _write_tag(src_tag, tag)
+            headers = {}
+            if have:
+                headers["Range"] = f"bytes={have}-"
+                if _if_range(tag):  # "the rest, if it is still that file; otherwise all of it"
+                    headers["If-Range"] = _if_range(tag)
             r = await _open(job["url"], headers)
+            expect = None  # the size the finished file must have, where the server says
             try:
+                if have and r.status in (206, 416):
+                    at, total_now = _content_range(r.headers.get("Content-Range"))
+                    known = _tag_total(tag)
+                    # another size, or (for a server that sends the rest without looking at If-Range) another mark
+                    changed = (None not in (known, total_now) and known != total_now) \
+                        or (r.status == 206 and _differs(tag, *_validators(r.headers), 0))
+                    if r.status == 416:  # "nothing after that": true only when the part is the whole of that same file
+                        fits = have == (total_now if total_now is not None else known)
+                    else:  # the rest must start where the part ends, in a file longer than the part
+                        fits = at == have and (total_now is None or total_now > have)
+                    if changed or not fits:
+                        r.release()
+                        await _retry(os.remove, part)
+                        have, tag = 0, {"url": job["url"]}
+                        _write_tag(src_tag, tag)
+                        job["restarted"] = _CHANGED if changed else _BAD_ANSWER
+                        r = await _open(job["url"], {})
                 if r.status == 416 and have:  # already complete
-                    job["done"] = job["total"] = have
+                    job["done"] = job["total"] = expect = have
                 elif r.status not in (200, 206):
                     body = (await r.text(errors="replace"))[:500]
                     raise await _refusal(job, r.status, body)
@@ -288,10 +396,23 @@ async def _run(job: dict) -> None:
                         if net.is_civitai(job["url"]):
                             raise await _refusal(job, 401, "")
                         raise DownloadError("Source returned a web page instead of a file (login required?)")
-                    if r.status == 200 and have:
-                        have = 0  # server ignored Range: restart
+                    if r.status == 206 and not have:
+                        raise DownloadError("The source sent a part of the file where the whole file was asked for. Nothing was kept.")
                     clen = int(r.headers.get("Content-Length") or 0)
-                    total = have + clen if clen else (job["size"] or 0)
+                    etag, modified = _validators(r.headers)
+                    plain = not r.headers.get("Content-Encoding")  # (else Content-Length counts the packed bytes)
+                    if r.status == 200 and have:
+                        # the whole file again: it changed (If-Range), or the server doesn't continue downloads
+                        differs = _differs(tag, etag, modified, clen if plain else 0)
+                        have, job["restarted"] = 0, _CHANGED if differs else _WHOLE_AGAIN
+                    if not have:
+                        # what the server says about this file goes beside the partial file, for a later Retry
+                        tag = {"url": job["url"], "total": clen if clen and plain else None, "etag": etag, "modified": modified}
+                        _write_tag(src_tag, tag)
+                        expect = tag["total"]
+                    else:
+                        expect = _content_range(r.headers.get("Content-Range"))[1] or (have + clen if clen and plain else None)
+                    total = expect or (have + clen if clen else (job["size"] or 0))
                     job["total"] = total
                     if total:
                         free = shutil.disk_usage(os.path.dirname(dest)).free
@@ -315,6 +436,17 @@ async def _run(job: dict) -> None:
             finally:
                 r.release()
 
+            # the file is as long as its server said, or it isn't the file
+            got = os.path.getsize(part)
+            if expect and got < expect:
+                raise DownloadError(f"The download stopped before the end: {got:,} of {expect:,} bytes arrived. "
+                                    "Press Retry to go on with it.")
+            if expect and got > expect:
+                await _retry(os.remove, part)
+                _rm(part + ".src")
+                raise DownloadError(f"More arrived than the server said the file holds ({got:,} bytes, not {expect:,}), "
+                                    "so what was saved isn't that file. It was deleted: press Retry to start again.")
+
             # verify
             job["status"] = "verifying"
             if hasher is not None and os.path.getsize(part) == job["done"]:
@@ -324,6 +456,9 @@ async def _run(job: dict) -> None:
             if job["sha256"] and digest != job["sha256"]:
                 await _retry(os.remove, part)
                 _rm(part + ".src")
+                if job.get("source") == "workflow":  # the SHA256 came from the workflow, beside its link
+                    raise DownloadError("SHA256 mismatch — the file at this link isn't the one the workflow names "
+                                        "(the workflow gives its SHA256, and this file's is different). Deleted.")
                 raise DownloadError("SHA256 mismatch — the downloaded file is corrupt or different "
                                     "from what the source advertises. Deleted.")
             await _retry(os.replace, part, dest)  # antivirus may still hold the fresh file

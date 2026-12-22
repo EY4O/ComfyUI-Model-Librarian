@@ -33,14 +33,17 @@ def register(routes: web.RouteTableDef) -> None:
     @routes.get(P + "/archive/summary")
     async def archive_summary(request):
         """The last archive written for a folder (or null)."""
-        return web.json_response({"summary": await asyncio.to_thread(archive.summary, request.query.get("folder", ""))})
+        folder = request.query.get("folder", "")
+        if not archive.may_look(folder):  # a network folder nobody archived from here: not asked (a GET can come from any page)
+            return web.json_response({"summary": None})
+        return web.json_response({"summary": await asyncio.to_thread(archive.summary, folder)})
 
     @routes.get(P + "/archive/moves")
     async def archive_moves(request):
         """Where originals would be moved by default, and the moves that can be undone."""
         folder = request.query.get("folder", "")
         return web.json_response({"default_dest": await asyncio.to_thread(archive.default_move_dest, folder),
-                                  "logs": await asyncio.to_thread(archive.move_logs, folder)})
+                                  "logs": await asyncio.to_thread(archive.move_logs, folder) if archive.may_look(folder) else []})
 
     @routes.post(P + "/archive/move-plan")
     async def archive_move_plan(request):
@@ -70,7 +73,8 @@ def register(routes: web.RouteTableDef) -> None:
 
     @routes.get(P + "/archive/thumb")
     async def archive_thumb(request):
-        p = archive.thumb_path(request.query.get("folder", ""), request.query.get("name", ""))
+        folder = request.query.get("folder", "")
+        p = archive.thumb_path(folder, request.query.get("name", "")) if archive.may_look(folder) else None
         if not p:
             return web.Response(status=404)
         return web.FileResponse(p, headers={"Content-Type": "image/webp", "Cache-Control": "max-age=3600"})

@@ -210,13 +210,18 @@ def write_cm_info(model_path: str, meta: dict, overwrite: bool = False) -> str |
     ModelDescription) and the original ImportedAt are kept."""
     p = cm_info_path(model_path)
     cur = read_cm_info(model_path) if os.path.exists(p) else None
-    if os.path.exists(p) and not overwrite:
-        return None
+    if os.path.exists(p) and (not overwrite or not isinstance(cur, dict)):
+        return None  # (a file that is there but can't be read, half-written or in another encoding, is never replaced)
     info = build_cm_info(meta)
     if isinstance(cur, dict):
         merged = dict(cur)
+        # two fields are never empty in what build_cm_info makes: "no" and "Unknown" also stand for a
+        # source that doesn't say (CivArchive's page for a removed model). What the file has stays then
+        unsaid = {"ModelType": not meta.get("type"), "Nsfw": not meta.get("nsfw")}
         for k, v in info.items():
             if v in ("", [], {}, None) or (k == "ImportedAt" and cur.get(k)):
+                continue
+            if unsaid.get(k) and cur.get(k) not in (None, ""):
                 continue
             if k == "Hashes":
                 v = {**(cur.get(k) or {}), **{a: b for a, b in v.items() if b}}
@@ -229,8 +234,14 @@ def write_cm_info(model_path: str, meta: dict, overwrite: bool = False) -> str |
     return p
 
 
+MAX_PREVIEW = 40 * 1024 * 1024
+
+
 async def download_preview(model_path: str, url: str | None) -> str | None:
-    if not url:
+    """Saves the model's preview picture next to it. The address comes from CivitAI's or CivArchive's
+    data, or from the request that started a download, so it is fetched under the rule for recipe
+    pictures: public https only, every redirect checked, an image, 40 MB at most."""
+    if not url or not isinstance(url, str) or not net.public_https(url):
         return None
     st = model_stem(model_path)
     if find_preview(model_path):
@@ -239,11 +250,10 @@ async def download_preview(model_path: str, url: str | None) -> str | None:
     if ext not in ("png", "jpeg", "jpg", "webp"):
         ext = "jpeg"
     dest = f"{st}.preview.{ext}"
+    data = await net.fetch_image(url, MAX_PREVIEW)
+    if not data:
+        return None
     try:
-        async with net.session().get(url) as r:
-            if r.status != 200 or not r.headers.get("Content-Type", "image").startswith("image"):
-                return None
-            data = await r.read()
         with open(dest, "wb") as f:
             f.write(data)
         return dest

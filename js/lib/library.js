@@ -2,7 +2,7 @@
 // and bulk "Fetch metadata" (hash -> CivitAI lookup).
 import { call, ctx, h, clear, fmtSize, toast, pill, spinner, copy, familyBadge, apiUrl, debounce, lmRescan } from "./util.js";
 import { startDownload, onJobsChange, poll as pollDownloads } from "./downloads.js";
-import { SORTS, sourceOf, filterEntries, sortEntries, stars, ago, autoCheckOn } from "./libview.js";
+import { SORTS, sourceOf, filterEntries, sortEntries, stars, ago, autoCheckOn, identifyNotice, updatesNotice } from "./libview.js";
 import { assess, recommend, gpuName, needsTextEncoder, textEncoderOf, MARK } from "./fit.js";
 import { pickCharacter, linkLora, loraLabel } from "./characters.js";
 
@@ -620,7 +620,13 @@ async function pollUpdates() {
     state.upd = await call("/updates");
     renderHead(filtered().length);
     if (state.upd.status === "running") updTimer = setTimeout(pollUpdates, 1000);
-    else if (prev === "running" && state.upd.status === "done") load();
+    else if (prev === "running" && state.upd.status === "done") {
+      const n = updatesNotice(state.upd); // (said only when some models couldn't be checked)
+      if (n) toast(n.kind, n.title, n.text, 12000);
+      load();
+    } else if (prev === "running" && state.upd.status === "error") {
+      toast("error", "Updates not checked", state.upd.error || "The check stopped with an error.", 10000);
+    }
   } catch {}
 }
 
@@ -765,8 +771,11 @@ async function pollJob() {
     renderHead(filtered().length);
     if (state.job.status === "running") jobTimer = setTimeout(pollJob, 1000);
     else if (prev === "running" && state.job.status === "done") {
-      toast("success", "Metadata fetched", `Found ${state.job.found}, not on CivitAI ${state.job.not_found}`, 6000);
+      const n = identifyNotice(state.job); // (failed lookups are counted apart from "not on CivitAI", with the reason)
+      toast(n.kind, n.title, n.text, n.kind === "warn" ? 12000 : 6000);
       load();
+    } else if (prev === "running" && state.job.status === "error") {
+      toast("error", "Metadata not fetched", state.job.error || "It stopped with an error.", 10000);
     }
   } catch {}
 }

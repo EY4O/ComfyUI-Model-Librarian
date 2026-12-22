@@ -1,9 +1,33 @@
 // "Organize" + "Duplicates" tabs.
 import { call, ctx, h, clear, fmtSize, toast, pill, spinner, familyBadge, confPill, apiUrl, lmRescan } from "./util.js";
 
-const o = { root: null, sections: new Set(["loras"]), mode: "loose", plan: null, busy: false, history: [], showUnknown: false };
-const d = { root: null, sections: new Set(["loras", "checkpoints", "diffusion_models"]), status: null, selected: new Set() };
+const o = { root: null, sections: new Set(["loras"]), mode: "loose", plan: null, busy: false, history: [], showUnknown: false, left: null };
+// keep: per group (its sha256), the copy chosen with "Keep this one instead"; off: the copies unticked.
+// Both belong to one scan's groups (scan) and are dropped when another scan's groups arrive.
+const d = { root: null, sections: new Set(["loras", "checkpoints", "diffusion_models"]), status: null, scan: null, keep: new Map(), off: new Set() };
 let dupTimer = null;
+
+// What a move left where it was, with the reason for each file: shown under the tab until the next action.
+// files: [{ name, reason }]
+function leftBehind(title, files, after = "") {
+  o.left = files.length ? { title, files, after } : null;
+}
+
+function leftPanel() {
+  const l = o.left;
+  if (!l) return null;
+  return h("div.smf-dupgroup",
+    h("div.smf-warnline", l.title),
+    l.files.slice(0, 50).map((f) => h("div.small", h("b", f.name || "(unknown file)"), h("span.smf-dim", " — " + f.reason))),
+    l.files.length > 50 ? h("div.smf-dim.small", `…and ${l.files.length - 50} more`) : null,
+    l.after ? h("div.smf-dim.small", l.after) : null);
+}
+
+// "a.safetensors (in use), b.safetensors (drive F: isn't connected) and 3 more"
+export function sayFiles(files, max = 3) {
+  const shown = files.slice(0, max).map((f) => `${f.name || "a file"} (${f.reason})`).join(", ");
+  return shown + (files.length > max ? ` and ${files.length - max} more` : "");
+}
 
 function sectionPicker(set, onchange) {
   const sections = ctx.status?.sections || {};
@@ -92,9 +116,10 @@ async function applyPlan() {
   renderOrganize();
   try {
     const r = await call("/organize/apply", { method: "POST", body: { items } });
-    toast(r.failed ? "warn" : "success", "Organized", `${r.moved} moved${r.failed ? `, ${r.failed} skipped` : ""}`, 6000);
-    const failed = r.results.filter((x) => !x.ok);
-    if (failed.length) console.warn("[Model Librarian] skipped:", failed);
+    const failed = r.results.filter((x) => !x.ok).map((x) => ({ name: x.name, reason: x.error }));
+    toast(failed.length ? "warn" : "success", r.moved ? "Organized" : "Nothing was moved",
+      `${r.moved} moved` + (failed.length ? `. ${failed.length} left where ${failed.length === 1 ? "it was" : "they were"}: ${sayFiles(failed)}` : ""), failed.length ? 10000 : 6000);
+    leftBehind(`${failed.length} model(s) weren't moved`, failed);
     o.lastResult = r;
     if (r.moved) lmRescan([...new Set(r.results.filter((x) => x.ok).map((x) => x.section))]);
     try { await ctx.app.refreshComboInNodes?.(); } catch {}
@@ -107,16 +132,46 @@ async function applyPlan() {
   await buildPlan();
 }
 
+// The question Undo asks, for one row of the history.
+export function undoQuestion(run) {
+  const when = new Date(run.time * 1000).toLocaleString();
+  const drives = run.kind === "archive" || run.kind === "restore";
+  return `Put ${run.count ? `${run.count} model(s)` : "this run's files"} back where they were before this run (${run.kind}, ${when})?` +
+    (run.unfinished ? "\n\nThis run was cut short. The files that had moved by then are put back." : "") +
+    (drives ? "\n\nThey are copied between the SSD and the archive drive, and each copy is checked before the other one is removed. This can take several minutes." : "");
+}
+
+// What to tell the user about an Undo's answer: { severity, title, text }.
+export function undoNotice(r) {
+  if (!r.failed) return { severity: "error", title: "Undo failed", text: r.error || "" };
+  const n = r.failed.length;
+  if (!n) return { severity: "success", title: "Undone", text: r.restored ? `${r.restored} file(s) put back.` : "Everything was already back." };
+  return {
+    severity: "warn", title: r.restored ? "Not everything was put back" : "Nothing was put back",
+    text: `${r.restored} file(s) put back. ${n} left where ${n === 1 ? "it is" : "they are"}: ${sayFiles(r.failed)}. ` +
+      "The run stays in the history, so you can try again.",
+  };
+}
+
 async function undo(runId) {
-  if (!confirm("Undo this run and move the files back?")) return;
+  if (o.busy) return;
+  const run = o.history.find((x) => x.id === runId);
+  if (!confirm(run ? undoQuestion(run) : "Undo this run and move the files back?")) return;
   let r;
+  o.busy = true; // (an Undo between drives copies every file back: minutes, so the buttons wait)
+  renderOrganize();
   try {
     r = await call("/organize/undo", { method: "POST", body: { run_id: runId } });
   } catch (e) {
+    o.busy = false;
+    renderOrganize();
     return toast("warn", "Undo not run", e.message, 6000);
   }
-  if (r.ok) toast("success", "Undone", `${r.restored} file(s) restored${r.failed.length ? `, ${r.failed.length} could not be restored` : ""}`);
-  else toast("error", "Undo failed", r.error);
+  o.busy = false;
+  const n = undoNotice(r);
+  toast(n.severity, n.title, n.text, r.failed?.length ? 12000 : 6000);
+  leftBehind(`Undo left ${r.failed?.length || 0} file(s) where they are`, r.failed || [],
+    "Nothing was lost. The run is still in History / undo below: use Undo again once the cause is gone (connect the drive, close what is using the file, free some space).");
   if (r.restored) lmRescan(); // the log doesn't record sections; rescan all LM types
   try { await ctx.app.refreshComboInNodes?.(); } catch {}
   if (r.restored) afterMoves();
@@ -200,20 +255,21 @@ function renderOrganize() {
       h("div.smf-dim.small", o.plan.unknown.map((u) => h("div", u.rel))))
     : null;
   const hist = o.history.length
-    ? h("details.smf-details", h("summary", "History / undo"),
+    ? h("details.smf-details", { open: !!o.left }, h("summary", "History / undo"),
       o.history.map((r) => h("div.smf-row",
         h("span", new Date(r.time * 1000).toLocaleString()), pill(r.kind, "dim"), h("span", `${r.count} model(s)`),
-        h("button.smf-btn.small", { onclick: () => undo(r.id) }, "Undo"))))
+        r.unfinished ? pill("cut short", "warn", "This run didn't finish (ComfyUI was closed, or it is still going). Undo puts back the files that had moved.") : null,
+        h("button.smf-btn.small", { disabled: o.busy, onclick: () => undo(r.id) }, "Undo"))))
     : null;
   clear(root,
     intro,
     h("div.smf-toolbar", sectionPicker(o.sections)),
     h("div.smf-toolbar", modeSel, h("span.smf-spacer"),
-      h("button.smf-btn.primary", { onclick: buildPlan, disabled: o.busy }, "Build plan")),
+      h("button.smf-btn.primary", { onclick: () => { o.left = null; buildPlan(); }, disabled: o.busy }, "Build plan")),
     o.history.length ? h("div.smf-toolbar", h("span.smf-dim.small", "Last run: " + new Date(o.history[0].time * 1000).toLocaleString()),
-      h("button.smf-btn.small", { onclick: () => undo(o.history[0].id) }, "Undo last run")) : null,
+      h("button.smf-btn.small", { disabled: o.busy, onclick: () => undo(o.history[0].id) }, "Undo last run")) : null,
     o.plan ? summaryEl : null,
-    h("div.smf-list", body, unknown, hist, workflowsPanel()));
+    h("div.smf-list", leftPanel(), body, unknown, hist, workflowsPanel()));
   renderSummary();
 }
 
@@ -236,47 +292,65 @@ async function scanDup() {
 async function pollDup() {
   clearTimeout(dupTimer);
   try {
-    const prev = d.status?.status;
     d.status = await call("/duplicates");
-    if (d.status.status === "done" && prev !== "done") {
-      d.selected = new Set(d.status.groups.flatMap((g) => g.duplicates.map((x) => x.id)));
+    if ((d.status.scan || null) !== d.scan) { // another scan's groups: the choices made for the last one don't apply
+      d.scan = d.status.scan || null;
+      d.keep = new Map();
+      d.off = new Set();
     }
     renderDup();
-    if (d.status.status === "running") dupTimer = setTimeout(pollDup, 1000);
+    // (only while the Duplicates tab is the one showing: coming back to it asks again)
+    if (d.status.status === "running" && d.root?.isConnected) dupTimer = setTimeout(pollDup, 1000);
   } catch {}
 }
 
+// The groups as the user arranged them, and what both buttons send. One list for the rows, the buttons'
+// numbers and the request, so a copy that isn't shown as ticked is never sent.
+//   keep: Map(group sha256 -> id of the copy chosen with "Keep this one instead"), off: Set(ids unticked)
+//   -> { groups (the chosen copy as keep), selected (the ticked duplicates), ids (theirs), keep (every group's kept id) }
+export function dupChoice(groups, keep = new Map(), off = new Set()) {
+  const shown = (groups || []).map((g) => {
+    const all = [g.keep, ...g.duplicates];
+    const k = all.find((x) => x.id === keep.get(g.sha256)) || g.keep;
+    return { ...g, keep: k, duplicates: all.filter((x) => x.id !== k.id) };
+  });
+  const selected = shown.flatMap((g) => g.duplicates).filter((x) => !off.has(x.id));
+  return { groups: shown, selected, ids: selected.map((x) => x.id), keep: shown.map((g) => g.keep.id) };
+}
+
 function swapKeep(g, dup) {
-  g.duplicates = g.duplicates.filter((x) => x.id !== dup.id).concat([g.keep]);
-  d.selected.delete(dup.id);
-  d.selected.add(g.keep.id);
-  g.keep = dup;
+  d.keep.set(g.sha256, dup.id);
+  d.off.delete(dup.id);
   renderDup();
 }
 
 async function quarantine() {
-  const ids = [...d.selected];
+  const { ids, keep } = dupChoice(d.status?.groups, d.keep, d.off);
   if (!ids.length) return;
   if (!confirm(`Move ${ids.length} duplicate file(s) to the _duplicates folder?\n\nNothing is deleted — check the folder and delete it yourself when you're happy. Undo is available in Organize → History.`)) return;
   let r;
   try {
-    r = await call("/duplicates/quarantine", { method: "POST", body: { ids } });
+    r = await call("/duplicates/quarantine", { method: "POST", body: { ids, keep } });
   } catch (e) {
     return toast("warn", "Nothing moved", e.message, 6000);
   }
-  toast("success", "Duplicates moved", `${r.moved} file(s) → ${r.quarantine || "_duplicates"}`, 8000);
+  const failed = r.results.filter((x) => !x.ok).map((x) => ({ name: x.name, reason: x.error }));
+  toast(failed.length ? "warn" : "success", r.moved ? "Duplicates moved" : "Nothing was moved",
+    (r.moved ? `${r.moved} file(s) → ${r.quarantine || "_duplicates"}` : "") +
+    (failed.length ? `${r.moved ? ". " : ""}${failed.length} left where ${failed.length === 1 ? "it is" : "they are"}: ${sayFiles(failed, 2)}` : ""),
+    failed.length ? 12000 : 8000);
   if (r.moved) lmRescan([...d.sections]);
   try { await ctx.app.refreshComboInNodes?.(); } catch {}
   scanDup();
 }
 
 async function hardlink() {
-  const ids = [...d.selected];
+  const { ids, keep } = dupChoice(d.status?.groups, d.keep, d.off);
   if (!ids.length) return;
   if (!confirm(`Replace ${ids.length} duplicate file(s) with hard links to the kept copy?\n\nEvery path keeps working and the space is freed. Files on a different drive are skipped. Linked copies show once in the Library.`)) return;
   let r;
   try {
-    r = await call("/duplicates/hardlink", { method: "POST", body: { ids } });
+    r = await call("/duplicates/hardlink", { method: "POST", body: { ids, keep } });
   } catch (e) {
     return toast("warn", "Nothing linked", e.message, 6000);
   }
@@ -299,7 +373,8 @@ function renderDup() {
   } else if (s.status === "done") {
     if (!s.groups.length) body = h("div.smf-empty", "No duplicates found 🎉");
     else {
-      const sel = s.groups.flatMap((g) => g.duplicates).filter((x) => d.selected.has(x.id));
+      const choice = dupChoice(s.groups, d.keep, d.off);
+      const sel = choice.selected;
       const freed = sel.reduce((a, x) => a + x.size, 0);
       body = h("div",
         h("div.smf-toolbar",
@@ -309,12 +384,12 @@ function renderDup() {
             title: "Each duplicate path becomes a hard link to the kept file: every path keeps working (workflows, LoRA Manager, Stability Matrix) and the bytes are stored once. Same drive only." },
           `Replace ${sel.length} with hard links`),
           h("button.smf-btn.primary", { disabled: !sel.length, onclick: quarantine }, `Move ${sel.length} to _duplicates (frees ${fmtSize(freed)})`)),
-        s.groups.map((g) => h("div.smf-dupgroup",
+        choice.groups.map((g) => h("div.smf-dupgroup",
           h("div.smf-dim.small", `${fmtSize(g.size)} · sha256 ${g.sha256.slice(0, 12)}…`),
           h("div.smf-duprow.keep", pill("KEEP", "ok"), h("span", g.keep.root_name + "/" + g.keep.rel),
             g.keep.title ? h("span.smf-dim.small", " — " + g.keep.title) : null),
           g.duplicates.map((x) => h("div.smf-duprow",
-            h("input", { type: "checkbox", checked: d.selected.has(x.id), onchange: (ev) => { ev.target.checked ? d.selected.add(x.id) : d.selected.delete(x.id); renderDup(); } }),
+            h("input", { type: "checkbox", checked: !d.off.has(x.id), onchange: (ev) => { ev.target.checked ? d.off.delete(x.id) : d.off.add(x.id); renderDup(); } }),
             h("span", x.root_name + "/" + x.rel),
             h("button.smf-btn.small.ghost", { onclick: () => swapKeep(g, x) }, "Keep this one instead"))))));
     }

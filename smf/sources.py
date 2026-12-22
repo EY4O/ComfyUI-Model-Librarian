@@ -8,6 +8,7 @@ from CivitAI).
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import difflib
 import glob
 import json
@@ -104,10 +105,22 @@ def _local_manager_lists() -> list[str]:
     return out
 
 
+# ----------------------------------------------------------- sources that couldn't be asked
+# A search that found nothing because a site didn't answer (offline, rate-limited, down) is not
+# "no source found". Each source notes its failure here, and resolve_report() hands the notes on.
+_unasked: contextvars.ContextVar = contextvars.ContextVar("smf_unasked", default=None)
+
+
+def _missed(site: str, ex: BaseException) -> None:
+    got = _unasked.get()
+    if got is not None and not isinstance(ex, asyncio.CancelledError):
+        got.setdefault(site, net.why(ex))
+
+
 async def _manager_index() -> dict:
     global _manager_cache, _manager_cache_t
-    if _manager_cache is not None and time.time() - _manager_cache_t < 24 * 3600:
-        return _manager_cache
+    if _manager_cache is not None and time.time() - _manager_cache_t < (24 * 3600 if _manager_cache else 600):
+        return _manager_cache  # (a list that came back empty is tried again after ten minutes, not kept for a day)
     models = []
     cached = config.read_json("manager_model_list.json", None)
     if cached and time.time() - cached.get("_fetched", 0) < 24 * 3600:
@@ -118,8 +131,10 @@ async def _manager_index() -> dict:
             if data and data.get("models"):
                 models = data["models"]
                 config.write_json("manager_model_list.json", {"_fetched": time.time(), "models": models})
-        except Exception:
-            models = (cached or {}).get("models", [])
+        except Exception as ex:
+            models = (cached or {}).get("models", [])  # the list from before, however old
+            if not models:
+                _missed("ComfyUI-Manager's list", ex)
     if not models:
         for p in _local_manager_lists():
             try:
@@ -157,7 +172,8 @@ async def hf_search(query: str, limit: int = 8) -> list[dict]:
                                  params={"search": query, "limit": str(limit), "sort": "downloads",
                                          "direction": "-1"})
         return res or []
-    except Exception:
+    except Exception as ex:
+        _missed("HuggingFace", ex)
         return []
 
 
@@ -170,7 +186,8 @@ async def hf_tree(repo: str) -> list[dict]:
     for _ in range(5):  # pagination guard
         try:
             data, nxt = await net.get_json_with_links(url, params=params)
-        except Exception:
+        except Exception as ex:
+            _missed("HuggingFace", ex)
             return files  # transient error (429 etc.): don't cache a partial listing
         files += [f for f in (data or []) if f.get("type") == "file"]
         if not nxt:
@@ -394,7 +411,8 @@ async def from_civitai(filename: str, folder: str | None) -> list[dict]:
         params += [("types", t) for t in CIVITAI_TYPES.get(canonical(folder) or "", [])]
         try:
             res = await net.get_json(f"{net.CIVITAI_BASE}/api/v1/models", params=params)
-        except Exception:
+        except Exception as ex:
+            _missed("CivitAI", ex)
             continue
         for m in (res or {}).get("items", []):
             for v in m.get("modelVersions", []):
@@ -478,7 +496,8 @@ async def from_civarchive(filename: str, folder: str | None, embedded: dict | No
     try:
         sha = (embedded or {}).get("hash") if ((embedded or {}).get("hash_type") or "sha256").lower() == "sha256" else None
         recs = [r for r in [await civarchive.by_hash(sha)] if r] if sha else await civarchive.by_name(filename)
-    except Exception:
+    except Exception as ex:
+        _missed("CivArchive", ex)
         return []
     out = []
     for rec in recs:
@@ -502,6 +521,17 @@ async def from_templates(filename: str) -> list[dict]:
     return [c]
 
 
+async def resolve_report(filename: str, folder: str | None, embedded: dict | None = None) -> tuple[list[dict], dict]:
+    """resolve(), and the sources that couldn't be asked this time: {site: why}. With that the panel can
+    tell "nothing found" from "CivitAI didn't answer"."""
+    token = _unasked.set({})
+    try:
+        cands = await resolve(filename, folder, embedded)
+        return cands, dict(_unasked.get() or {})
+    finally:
+        _unasked.reset(token)
+
+
 async def resolve(filename: str, folder: str | None, embedded: dict | None = None) -> list[dict]:
     cands: list[dict] = []
     embedded = embedded if isinstance(embedded, dict) else None
@@ -509,16 +539,22 @@ async def resolve(filename: str, folder: str | None, embedded: dict | None = Non
     # use (it is dropped), and its folder counts only when it names a model folder
     eurl = net.strip_token(embedded.get("url")) if embedded else None
     if isinstance(eurl, str) and eurl.startswith("https://"):
-        cands.append(_cand("workflow", eurl, basename(filename), confidence="high",
+        # the SHA256 the workflow gives beside its link goes with it, so that download is checked too
+        esha = embedded.get("hash") if str(embedded.get("hash_type") or "sha256").lower() == "sha256" else None
+        esha = esha.strip().lower() if isinstance(esha, str) and re.fullmatch(r"\s*[0-9a-fA-F]{64}\s*", esha) else None
+        cands.append(_cand("workflow", eurl, basename(filename), confidence="high", sha256=esha,
                            folder=model_folder(embedded.get("directory")) or folder))
-    if embedded and embedded.get("hash") and (embedded.get("hash_type") or "sha256").lower() == "sha256":
-        r = registry.lookup_hash(embedded["hash"])
+    ehash = embedded.get("hash") if embedded else None
+    ehash = ehash.strip() if isinstance(ehash, str) else ""  # (a workflow can hold anything there: only text is a hash)
+    if ehash and str(embedded.get("hash_type") or "sha256").lower() == "sha256":
+        r = registry.lookup_hash(ehash)
         if r:
             cands.append(_cand("registry", r["url"], r["filename"], confidence="high", sha256=r.get("sha256"),
                                size=r.get("size"), page_url=r.get("page_url"), title=r.get("title")))
         try:
-            c = await civitai_by_hash(embedded["hash"])
-        except Exception:
+            c = await civitai_by_hash(ehash)
+        except Exception as ex:
+            _missed("CivitAI", ex)
             c = None
         if c:
             c["source"] = "hash"

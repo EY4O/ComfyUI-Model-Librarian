@@ -67,10 +67,6 @@ def page_url(sha256: str) -> str:
     return f"{BASE}/sha256/{sha256.lower()}"
 
 
-def search_url(name: str) -> str:
-    return f"{BASE}/search?q={quote(_stem(name))}&rating=all&kind=file"
-
-
 def _stem(name: str) -> str:
     base = str(name).replace("\\", "/").rsplit("/", 1)[-1]
     return os.path.splitext(base)[0] if "." in base else base

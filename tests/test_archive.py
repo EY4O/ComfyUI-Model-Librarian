@@ -301,6 +301,22 @@ def main():
             check(False, "a missing folder is refused")
         except ValueError:
             check(True, "a missing folder is refused")
+        # no folder named: that isn't "the folder ComfyUI runs in" (the check stands in an empty folder, so nothing can be archived by it)
+        here, nowhere = os.getcwd(), tempfile.mkdtemp(prefix="smf_archive_")
+        os.chdir(nowhere)
+        try:
+            said = []
+            for fn, args in ((ar.start, ("",)), (ar.start, (None,)), (ar.start, (' "" ',)), (ar.start_move, ("", nowhere)), (ar.start_undo, (None, "20260101-000000.jsonl"))):
+                try:
+                    fn(*args)
+                    said.append("started")
+                    ar.cancel()
+                except ValueError as ex:
+                    said.append(str(ex))
+            check(all("Enter the folder" in s for s in said) and not os.listdir(nowhere), f"a request that names no folder is refused, with what to do ({said})")
+        finally:
+            os.chdir(here)
+            shutil.rmtree(nowhere, ignore_errors=True)
         ar.start(root, mode="similar")
         for _ in range(200):
             if ar.job_status()["status"] != "running":

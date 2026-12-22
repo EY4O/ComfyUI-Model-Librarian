@@ -54,7 +54,7 @@ understand when they rewrite a file.
 | `id` | string \| null | 12 lowercase hex characters once saved; `null` in a draft. |
 | `title` | string | Display name. |
 | `created`, `updated` | number | Unix time in seconds. |
-| `format` | string | Where the data came from: `comfyui`, `comfyui-workflow`, `a1111`, `civitai`, `novelai`, `invokeai`, `swarmui`, `fooocus`. |
+| `format` | string | Where the data came from: `comfyui`, `comfyui-workflow`, `a1111`, `civitai`, `novelai`, `invokeai`, `swarmui`, `fooocus`, and `lora-manager` for a recipe taken over from LoRA Manager. An image that also carries a Prompto share card gets the prefix `prompto+` (`prompto+comfyui`). Treat a value you don't know as "unknown source", not as an error. |
 | `source` | object | `url` (page the image came from), `site`, `filename` (dropped file), `image_id` (site's id). Any of them may be `null`. A recipe saved from a ComfyUI run adds `output`: `{filename, subfolder, type}`, the image in ComfyUI's `output` (or `temp`) folder. |
 | `image` | string | Optional. The full-size copy kept with the recipe (`<id>.png`, next to its JSON), when you chose to keep one. |
 | `prompt` | object | `positive` and `negative` text. LoRA tags (`<lora:…>`) are removed from the text and listed in `loras`; a tag takes one of the commas around it with it, so the tags on either side stay apart. NovelAI V4's character prompts follow the main prompt, one to a line. A prompt that isn't in the file (written by a captioner or an LLM when the image was made) is `""`. |
@@ -64,6 +64,8 @@ understand when they rewrite a file.
 | `loras` | ref[] | In the order they were applied. Each adds `weight` (model strength, may be negative) and `clip_weight` (`null` = same as `weight`). |
 | `base_model` | string \| null | CivitAI's base model label (`Illustrious`, `SDXL 1.0`, `Flux.1 D`…). |
 | `tags`, `notes`, `fav` | | User's own organisation. |
+| `media` | string | Optional. `"video"` for a recipe read from a video; left out for an image. |
+| `lm_id` | string \| null | Optional. The id of this recipe's copy in LoRA Manager, when Model Librarian also saved it there. |
 | `comfy` | object \| null | `prompt` (API graph) and/or `workflow` (UI graph) when the image was made in ComfyUI, so it can be reopened exactly. |
 
 ### Model references
@@ -83,10 +85,13 @@ understand when they rewrite a file.
 
 ## Finding the models
 
-Model Librarian resolves each reference in this order: the SHA256 index of
-local files → file stem under ComfyUI's model folders → CivitAI by version id →
-CivitAI by hash → name search (shown, but never bulk-downloaded). LoRAs are
-downloaded into the folder for their base model.
+Model Librarian resolves each reference in this order. On this PC first: a match
+LoRA Manager already made (for its own recipes) → the SHA256 index of local files →
+a file you linked to that name by hand → the file name under ComfyUI's model
+folders → the model's name → a similar name (case, punctuation and a version suffix
+ignored; shown as a similar name, because it can be another file). Then online:
+CivitAI by version id → CivitAI by hash → name search (shown, but never
+bulk-downloaded). LoRAs are downloaded into the folder for their base model.
 
 ## From another extension
 
@@ -128,6 +133,13 @@ All under ComfyUI's `/api/sm-fetcher`:
 | `POST /recipe/link` | `{"item": {…}, "file": "Illustrious/x.safetensors"}` → `{item}` matched to that installed file; remembered by the item's name and hash (`model_links.json`). `"file": null` forgets the link. |
 | `POST /recipe/link-url` | `{"item": {…}, "url": "https://…"}` → `{item}` with a planned download from that page or file link (CivitAI, HuggingFace or a direct link). |
 | `GET /recipes` | Summaries, newest first. |
-| `POST /recipes` | `{"recipe": {…}, "thumb": "data:image/webp;base64,…"}` → `{recipe}` with `id` and `created` set. |
+| `POST /recipes` | `{"recipe": {…}, "thumb": "data:image/webp;base64,…"}` → `{recipe}` with `id` and `created` set. With `"keep_image": true` and a recipe from a ComfyUI run (`source.output`), a full-size copy of the image is kept with it; the answer carries `warning` when that copy couldn't be made. |
+| `POST /recipe/from-lm` | `{"item": {…}}`, a LoRA Manager recipe as its `/api/lm/recipes` lists it → `{recipe}`. |
+| `GET /runs/images` | `?workflow_id=…` or `?node=…`, `?limit=` (1 to 48, 12 if left out) → `{images}`: the images ComfyUI's recent runs made, newest first. |
+| `POST /recipe/from-output` | `{"filename", "subfolder", "type", "prompt_id"}`, an image a run made (in ComfyUI's `output` or `temp` folder) → `{recipe, thumb, items}`, ready to save. 422 when the image is gone, or holds no generation data and its run has left ComfyUI's history. |
 | `GET` / `PATCH` / `DELETE /recipes/{id}` | Read; edit `title`, `tags`, `notes`, `fav`; delete (moved to `recipes/_deleted/`). |
 | `GET /recipes/{id}/thumb` | The WebP thumbnail. |
+| `GET /recipes/{id}/image` | The full-size image: the copy kept with the recipe, or the run's own image while it is still in ComfyUI's folder. 404 otherwise. |
+| `POST /recipes/{id}/picture` | No body. Fetches the recipe's picture again from the link it was saved from (`source.url`) → `{recipe}` (a summary). 422 when it wasn't saved from a link, or the picture can't be had. |
+
+A request has to pass Model Librarian's check of who is calling (see [DEVELOPMENT.md](DEVELOPMENT.md), "Who the routes answer"): a `POST` with a body is JSON (`Content-Type: application/json`), except the picture upload to `/recipe/analyze`.

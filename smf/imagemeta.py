@@ -16,6 +16,24 @@ import zlib
 
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 MAX_TEXT = 32 * 1024 * 1024  # a single metadata value; workflows can be large
+MAX_UNPACKED = 2 * MAX_TEXT  # all the compressed values of one picture together
+
+
+def _inflate(data: bytes, budget: list) -> bytes:
+    """A compressed value, unpacked: never more than MAX_TEXT bytes of it, nor more than is left of the
+    picture's budget (budget[0], charged for what this value took, kept or not). A value that would be
+    longer is dropped (ValueError): a few KB can be made to unpack to gigabytes."""
+    limit = min(MAX_TEXT, budget[0])
+    if limit <= 0:
+        raise ValueError("too much compressed metadata")
+    d = zlib.decompressobj()
+    out = d.decompress(data, limit)
+    budget[0] -= len(out)
+    if d.unconsumed_tail and d.decompress(d.unconsumed_tail, 1):
+        raise ValueError("metadata value too large")
+    if not d.eof:
+        raise zlib.error("incomplete or truncated stream")
+    return out
 
 
 def read(data: bytes) -> dict:
@@ -36,6 +54,7 @@ def _latin1(b: bytes) -> str:
 def _png(data: bytes) -> dict:
     out: dict[str, str] = {}
     pos = 8
+    budget = [MAX_UNPACKED]
     while pos + 8 <= len(data):
         length, ctype = struct.unpack(">I4s", data[pos:pos + 8])
         body = data[pos + 8:pos + 8 + length]
@@ -46,14 +65,17 @@ def _png(data: bytes) -> dict:
                 out.setdefault(_latin1(k), _latin1(v))
             elif ctype == b"zTXt":
                 k, _, rest = body.partition(b"\0")
-                out.setdefault(_latin1(k), _latin1(zlib.decompress(rest[1:], bufsize=MAX_TEXT)))
+                if _latin1(k) not in out:  # (the first value of a name counts: a repeat isn't unpacked)
+                    out[_latin1(k)] = _latin1(_inflate(rest[1:], budget))
             elif ctype == b"iTXt":
                 k, _, rest = body.partition(b"\0")
                 compressed, rest = rest[0], rest[2:]          # flag, method
                 _lang, _, rest = rest.partition(b"\0")
                 _tkey, _, text = rest.partition(b"\0")
+                if _latin1(k) in out:
+                    continue
                 if compressed:
-                    text = zlib.decompress(text, bufsize=MAX_TEXT)
+                    text = _inflate(text, budget)
                 out.setdefault(_latin1(k), text.decode("utf-8", "replace"))
             elif ctype == b"eXIf":
                 out.update({k: v for k, v in _exif(body).items() if k not in out})

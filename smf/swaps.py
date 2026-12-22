@@ -36,9 +36,40 @@ TE_SHARE = 0.5  # a text encoder over half the VRAM budget gets a suggestion
 GB = 1024 ** 3
 
 
+GUESS_GB = 12.0  # when no figure was typed in Settings and the GPU reports none
+
+
+def vram(cfg: dict | None = None) -> dict:
+    """The VRAM the advice is worked out for -> {gb, source, detected_gb, gpu}.
+
+    source: "settings", a figure typed in Settings, which wins; "gpu", what the GPU reports (as the
+    Library's fit advice reads it: ext.system); "guess", neither, so the 12 GB older versions assumed
+    for everyone."""
+    cfg = cfg or config.load()
+    found = name = None
+    try:
+        from . import ext  # late: ext imports the downloader and the rest
+        s = ext.system(cfg)
+        name = s.get("gpu")
+        found = s["vram_total"] / GB if s.get("vram_total") else None
+    except Exception:
+        pass
+    try:
+        typed = float(cfg.get("vram_gb") or 0)
+    except (TypeError, ValueError):
+        typed = 0.0
+    if cfg.get("vram_set") and typed > 0:
+        gb, source = typed, "settings"
+    elif found:
+        gb, source = found, "gpu"
+    else:
+        gb, source = typed or GUESS_GB, "guess"
+    return {"gb": gb, "source": source, "detected_gb": found, "gpu": name}
+
+
 def budget_bytes(cfg: dict | None = None) -> int:
     cfg = cfg or config.load()
-    return int(max(1.0, float(cfg["vram_gb"]) - float(cfg["headroom_gb"])) * GB)
+    return int(max(1.0, vram(cfg)["gb"] - float(cfg.get("headroom_gb") or 0)) * GB)
 
 
 def quant_label(name: str) -> str:

@@ -1,13 +1,16 @@
 """SSD/HDD storage tiers: usage tracking, archive suggestions, verified archive/restore, restore after use."""
 import asyncio
+import hashlib
 import json
 import os
 import shutil
 import sys
 import tempfile
 import time
+import types
 
 import test_shared as T
+from test_organize import damaged_copies, other_drive  # stand-ins: a second drive, a copy that arrives damaged
 
 check = T.check
 
@@ -255,6 +258,140 @@ def main():
     smf.organize.undo(rid)
     check(os.path.exists(idle) and not os.path.exists(arch), "Undo brings an archived model back")
 
+    # ---- The parts from here on each start from the same place (idle.safetensors on the SSD and nowhere
+    #      else), and one that stops with an error is one failed check: the others still run.
+    good = archived_bytes
+
+    def part(fn):
+        for p in (arch, os.path.splitext(arch)[0] + ".preview.png"):
+            if os.path.exists(p):
+                os.remove(p)
+        open(idle, "wb").write(good)
+        open(os.path.splitext(idle)[0] + ".preview.png", "wb").write(b"png")
+        try:
+            fn()
+        except Exception as ex:
+            check(False, f"{fn.__name__} stopped: {type(ex).__name__}: {ex}")
+
+    def newest(kind):
+        return next(r["id"] for r in smf.organize.history() if r["kind"] == kind)
+
+    def in_history(rid):
+        return any(r["id"] == rid for r in smf.organize.history())
+
+    # ---- Undo between two drives: the copy back is checked like the copy out
+    def undo_between_drives():
+        asyncio.run(run_job("archive", [lib_id(False)]))
+        rid = newest("archive")
+        with other_drive(hdd), damaged_copies():
+            u = smf.organize.undo(rid)
+        check(not u["ok"] and open(arch, "rb").read() == good and not os.path.exists(idle),
+              f"Undo of an archive run with a copy that arrives damaged: refused, the archive copy kept, nothing under the model's name on the SSD ({u.get('failed')})")
+        check(in_history(rid) and [x["name"] for x in smf.tiering.plan()["archived"]] == ["idle.safetensors"], "...the run stays in the history and the model stays archived")
+        with other_drive(hdd):
+            u = smf.organize.undo(rid)
+        check(u["ok"] and open(idle, "rb").read() == good and not os.path.exists(arch) and not in_history(rid)
+              and smf.hashing.cached(idle) == hashlib.sha256(good).hexdigest(), "with a sound copy the same Undo brings it back, and the hash on record is the one read back")
+        asyncio.run(run_job("archive", [lib_id(False)]))
+        j = asyncio.run(run_job("restore", [lib_id(True)]))
+        rid = newest("restore")
+        with other_drive(hdd), damaged_copies():
+            u = smf.organize.undo(rid)
+        check(j["ok"] == 1 and not u["ok"] and open(idle, "rb").read() == good and not os.path.exists(arch) and in_history(rid),
+              "Undo of a restore run with a damaged copy: refused, the model stays on the SSD, the run stays in the history")
+        with other_drive(hdd):
+            u = smf.organize.undo(rid)
+        check(u["ok"] and open(arch, "rb").read() == good and not os.path.exists(idle) and [x["name"] for x in smf.tiering.plan()["archived"]] == ["idle.safetensors"],
+              "with a sound copy it is in the archive again")
+    part(undo_between_drives)
+
+    # ---- bring-back when the SSD has no room: nothing is copied, it is said once, and it is looked at again after each prompt
+    def no_room_on_the_ssd():
+        def leftovers():
+            return [f for dp, _dn, fns in os.walk(T.LORA) for f in fns if f.endswith(".smf-copy")]
+
+        def use_it():
+            """A queued prompt loads the archived model. -> what the tiers then report about it."""
+            t0 = time.time()
+            smf.tiering._after_prompt([("loras", os.path.join("Illustrious", "idle.safetensors"))])
+            for _ in range(500):
+                if smf.tiering._worker is None and not smf.tiering._restore_q:
+                    break
+                time.sleep(0.02)
+            return [e for e in smf.tiering.events() if e["time"] >= t0 and e.get("name") == "idle.safetensors"]
+
+        asyncio.run(run_job("archive", [lib_id(False)]))
+        real_free, real_time = smf.tiering.free_bytes, smf.tiering.time
+        smf.tiering.free_bytes = lambda path: 100_000  # the SSD is nearly full
+        smf.tiering.time = types.SimpleNamespace(time=time.time, sleep=lambda s: time.sleep(0.02))  # (the worker waits 5 s before each pass)
+        try:
+            try:
+                smf.tiering._restore_path(arch)
+                check(False, "no room on the SSD: the copy isn't started")
+            except OSError as ex:
+                check("Not enough room" in str(ex) and "stays on the archive drive" in str(ex), f"no room on the SSD: the copy isn't started, and the message says where the model is ({ex})")
+            check(os.path.exists(arch) and not os.path.exists(idle) and not leftovers(), "...nothing was written to the SSD")
+            j = asyncio.run(run_job("restore", [lib_id(True)]))
+            check(j["failed"] == 1 and "Not enough room" in j["results"][0]["error"] and os.path.exists(arch), "Bring back to SSD says the same")
+            ev = use_it()
+            check([e["kind"] for e in ev] == ["error"] and ev[0].get("no_room") and "Not enough room" in ev[0]["error"]
+                  and os.path.exists(arch) and not os.path.exists(idle) and not leftovers(), "used while archived, SSD full: nothing copied, one notice")
+            check(smf.tiering.plan().get("no_room") == ["idle.safetensors"], "Storage shows it as waiting for room")
+            ev = use_it()
+            check(ev == [] and os.path.exists(arch) and not os.path.exists(idle), "used again, still no room: looked at again, no copy and no second notice")
+            smf.tiering.free_bytes = real_free
+            ev = use_it()
+            check([e["kind"] for e in ev] == ["restored"] and open(idle, "rb").read() == good and not os.path.exists(arch)
+                  and smf.tiering.plan().get("no_room") == [], "room again: it comes back after the next run that uses it")
+        finally:
+            smf.tiering.free_bytes, smf.tiering.time = real_free, real_time
+    part(no_room_on_the_ssd)
+
+    # ---- a model type with two folders on the SSD (Stability Matrix: Lora and LyCORIS are both "loras"):
+    #      a model returns to the folder it was archived from, not to the type's first folder
+    lyco_root = os.path.join(T.MODELS, "LyCORIS")
+    os.makedirs(lyco_root)
+    roots["loras"].insert(1, lyco_root)
+
+    def back_to_its_own_folder():
+        lyco = os.path.join(lyco_root, "Styles", "lyco.safetensors")
+        os.makedirs(os.path.dirname(lyco))
+        open(lyco, "wb").write(os.urandom(5000))
+        open(os.path.splitext(lyco)[0] + ".preview.png", "wb").write(b"png")
+        wrong = os.path.join(T.LORA, "Styles", "lyco.safetensors")
+        arch_l = os.path.join(hdd, "loras", "Styles", "lyco.safetensors")
+
+        def lyco_id(archived):
+            return next(e["id"] for e in smf.library.build("loras") if e["name"] == "lyco.safetensors" and smf.tiering.is_archived(e["path"]) == archived)
+
+        def there_and_back(prepare):
+            j1 = asyncio.run(run_job("archive", [lyco_id(False)]))
+            ok = j1["ok"] == 1 and os.path.isfile(arch_l) and not os.path.exists(lyco)
+            prepare()
+            j2 = asyncio.run(run_job("restore", [lyco_id(True)]))
+            ok = ok and j2["ok"] == 1 and os.path.isfile(lyco) and os.path.isfile(os.path.splitext(lyco)[0] + ".preview.png") \
+                and not os.path.exists(wrong) and not os.path.exists(arch_l)
+            if os.path.exists(wrong):  # (so the next try starts from the LyCORIS folder again)
+                shutil.rmtree(os.path.dirname(lyco), ignore_errors=True)
+                shutil.move(os.path.dirname(wrong), os.path.dirname(lyco))
+            return ok
+        check(there_and_back(lambda: os.rmdir(os.path.dirname(lyco))), "archived from the LyCORIS folder and brought back: it is in the LyCORIS folder again (its subfolder made anew)")
+        check(smf.config.read_json("tier_origins.json", {}) == {}, "...and the note of where it came from is dropped once it is back")
+
+        def forget_note():  # as if archived by a version that kept no note: the undo history still knows
+            smf.config.write_json("tier_origins.json", {})
+            os.rmdir(os.path.dirname(lyco))
+        check(there_and_back(forget_note), "without the note, the place is taken from the archive run in the undo history")
+
+        def forget_all():  # no note and no history: the folder that already has the model's subfolder
+            smf.config.write_json("tier_origins.json", {})
+            smf.config.write_json("organize_log.json", {"runs": []})
+        check(there_and_back(forget_all), "without note and history, the folder of its type that already has its subfolder")
+        asyncio.run(run_job("archive", [lyco_id(False)]))
+        u = smf.organize.undo(newest("archive"))
+        check(u["ok"] and os.path.isfile(lyco) and not os.path.exists(wrong), "Undo of the archive run puts it back in the LyCORIS folder too")
+    part(back_to_its_own_folder)
+
     # ---- an archive made the old way (Stability Matrix's folder names) keeps being used
     old = tempfile.mkdtemp(prefix="smf_hdd_old_")
     os.makedirs(os.path.join(old, "StableDiffusion"))
@@ -265,6 +402,62 @@ def main():
           "old SM-named archive folders still used; new types get ComfyUI's names")
     check(smf.tiering.archive_root("ultralytics_bbox") == os.path.join(old, "ultralytics", "bbox"), "ultralytics/bbox like ComfyUI")
     shutil.rmtree(old, ignore_errors=True)
+
+    # ---- ComfyUI is started without the archive drive, and the drive is plugged in afterwards
+    #      (last: each start here is a fresh load of the plugin)
+    smf.config.save({"archive_dir": hdd})
+    smf.tiering.reset_cache()
+    hdd_loras, away = os.path.join(hdd, "loras"), hdd + "-unplugged"
+    listed_name = os.path.join("Illustrious", "idle.safetensors")
+
+    def start_without_drive(watch_every):
+        """-> (the plugin after a restart of ComfyUI with the archive folder away, ComfyUI's folder lists)"""
+        os.rename(hdd, away)
+        s = T.load_smf(base, user)
+        r = {"loras": [T.LORA, lyco_root]}
+        install_folder_paths(r)
+        s.tiering._WATCH_EVERY = watch_every
+        s.tiering.connected = lambda: os.path.isdir(hdd)  # (the "drive" is a folder here: no folder, no drive letter)
+        s.tiering.register_folders()  # (what install() does at the start)
+        return s, r
+
+    def plug_in():
+        if os.path.isdir(away):
+            os.rename(away, hdd)
+
+    def sees_it(s, r):
+        return hdd_loras in r["loras"] and listed_name in sys.modules["folder_paths"].get_filename_list("loras")
+
+    def drive_plugged_in_later():
+        asyncio.run(run_job("archive", [lib_id(False)]))
+        check(os.path.isfile(arch), "(a model is in the archive)")
+        try:
+            s, r = start_without_drive(0.05)
+            p = s.tiering.plan()
+            check(not sees_it(s, r) and p["archived"] == [] and not p.get("caught_up"), "started without the drive: its folders aren't registered, nothing is listed as archived")
+            plug_in()
+            for _ in range(200):  # the watcher looks every few seconds (here: 0.05 s)
+                if sees_it(s, r):
+                    break
+                time.sleep(0.05)
+            check(sees_it(s, r), "the drive is plugged in: its folders are registered by themselves, ComfyUI lists the archived model, no restart")
+            check([e["kind"] for e in s.tiering.events()] == ["connected"], "...and the browser is told once, so it can refresh its lists")
+            check([x["name"] for x in s.tiering.plan()["archived"]] == ["idle.safetensors"], "...Storage lists the archived model")
+
+            s, r = start_without_drive(3600)  # (the watcher out of the way: the Storage tab gets there first)
+            plug_in()
+            p = s.tiering.plan()
+            check(p.get("caught_up") and [x["name"] for x in p["archived"]] == ["idle.safetensors"] and sees_it(s, r),
+                  "opening Storage after plugging the drive in registers its folders and lists the model")
+            check(not s.tiering.plan().get("caught_up"), "...once")
+
+            s, r = start_without_drive(3600)  # ...or a queued prompt does
+            plug_in()
+            s.tiering.on_prompt({"prompt": {}})
+            check(sees_it(s, r), "queueing a prompt after plugging the drive in registers its folders before ComfyUI checks the model names")
+        finally:
+            plug_in()
+    part(drive_plugged_in_later)
 
     print("\nFAILED: %d" % check.failed if check.failed else "\nALL PASSED")
     shutil.rmtree(T.ROOT, ignore_errors=True)

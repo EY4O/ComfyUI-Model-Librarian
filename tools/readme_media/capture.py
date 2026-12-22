@@ -476,8 +476,38 @@ async def scene_fast(b, base, out):
     print("  stills: fast-workflow, fast-drive")
 
 
+async def scene_tabs(b, base, out):
+    # No picture: a check for the UI smoke test. A tab whose answer arrives after you moved on must
+    # not draw over the tab you moved to (each visit to a tab gets an element of its own).
+    await b.goto(f"{base}/index.html?tab=workflow")
+    await b.wait_for("document.querySelector('.smf-body .smf-scope')")
+    await b.js("""const { api } = await import('./ext/scripts/api.js');
+      const real = api.fetchApi.bind(api);
+      api.fetchApi = async (path, opts) => {
+        if (path.startsWith('/sm-fetcher/library?')) await new Promise((r) => setTimeout(r, 1500));  // the Library answers late
+        return real(path, opts);
+      };
+      window.tabTo = (t) => [...document.querySelectorAll('.smf-tab')].find((x) => x.textContent === t).click();
+      tabTo('Library'); return true""")
+    await asyncio.sleep(0.2)
+    await b.js("tabTo('Workflow'); return true")
+    await b.wait_for("document.querySelector('.smf-body .smf-scope')")
+    await b.js("window.shownThen = document.querySelector('.smf-body'); return true")
+    await asyncio.sleep(2.2)  # the Library's answer has come by now
+    state = await b.js("""const body = document.querySelector('.smf-body');
+      return { tab: document.querySelector('.smf-header .smf-tab.sel').textContent, same: body === window.shownThen,
+               workflow: !!body.querySelector('.smf-scope'), library: !!body.querySelector('.smf-card, .smf-subtabs'),
+               bodies: document.querySelectorAll('.smf-body').length };""")
+    if state != {"tab": "Workflow", "same": True, "workflow": True, "library": False, "bodies": 1}:
+        raise RuntimeError(f"the Library drew over the Workflow tab when its answer came late: {state}")
+    # ...and going back to the Library still shows it
+    await b.js("tabTo('Library'); return true")
+    await b.wait_for("document.querySelector('.smf-body .smf-card')", 15)
+    print("  check: a late answer doesn't draw over another tab")
+
+
 SCENES = {"workflow": scene_workflow, "health": scene_health, "recipe": scene_recipe, "updates": scene_updates, "stills": scene_stills,
-          "more": scene_more, "archive": scene_archive, "fast": scene_fast}
+          "more": scene_more, "archive": scene_archive, "fast": scene_fast, "tabs": scene_tabs}
 
 
 async def main():

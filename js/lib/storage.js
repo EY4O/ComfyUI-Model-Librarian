@@ -22,6 +22,10 @@ async function load() {
     s.plan = await call("/tiering/plan");
     s.selReady = new Set(s.plan.ready.map((x) => x.id));
     s.selArchived = new Set();
+    if (s.plan.caught_up) { // the archive drive was plugged in after ComfyUI started: its models are listed again
+      lmRescan();
+      try { await ctx.app.refreshComboInNodes?.(); } catch {}
+    }
     s.job = await call("/tiering/job");
     if (s.job.status === "running") pollJob();
   } catch (e) {
@@ -143,6 +147,9 @@ function render() {
       h("span.smf-dim.small", ` · suggests models unused for ${p.after_days} days · `,
         p.restore_on_use ? "brings models back after use" : "automatic bring-back is off"),
       p.queued_restores ? pill(`${p.queued_restores} waiting to come back`, "warn", "Moves back to the SSD once the queue is idle") : null,
+      p.no_room?.length ? pill(`${p.no_room.length} waiting for room on the SSD`, "warn",
+        `Used while archived, but the SSD hasn't the space to take ${p.no_room.length === 1 ? "it" : "them"} back: ${p.no_room.join(", ")}. ` +
+        "They stay on the archive drive, where they still load, and come back after a run once there is room.") : null,
       h("span.smf-spacer"),
       h("button.smf-btn.small", { onclick: load, disabled: running }, "Refresh")),
     running ? h("div.smf-toolbar",
@@ -178,8 +185,30 @@ export function startEventPolling() {
         lmRescan([...new Set(restored.map((e) => e.section).filter(Boolean))]);
         toast("info", "Back on the SSD", restored.map((e) => e.name).join(", "), 6000);
       }
-      const errs = r.events.filter((e) => e.kind === "error" && /after use/.test(e.error || ""));
-      if (errs.length) toast("warn", "Couldn't bring back", `${errs[0].name}: ${errs[0].error}`, 8000);
+      const n = eventNotices(r.events);
+      n.forEach((x) => toast(x.severity, x.title, x.text, x.life));
+      if (r.events.some((e) => e.kind === "connected")) { // archive drive plugged in: its models are listed again
+        lmRescan();
+        try { await ctx.app.refreshComboInNodes?.(); } catch {}
+      }
     } catch {}
   }, 20000);
+}
+
+// The notices for what the storage tiers did in the background, apart from "Back on the SSD".
+export function eventNotices(events) {
+  const out = [];
+  const full = events.filter((e) => e.kind === "error" && e.no_room);
+  if (full.length) {
+    out.push({ severity: "warn", title: "No room on the SSD to bring a model back", life: 14000,
+      text: `${full.map((e) => e.name).join(", ")}: ${full[0].error}. Nothing was copied. ` +
+        "It comes back after a run once there is room: free some space, or archive other models in Library → Storage." });
+  }
+  const errs = events.filter((e) => e.kind === "error" && !e.no_room && (e.after_use || /after use/.test(e.error || "")));
+  if (errs.length) out.push({ severity: "warn", title: "Couldn't bring back", text: `${errs[0].name}: ${errs[0].error}`, life: 8000 });
+  if (events.some((e) => e.kind === "connected")) {
+    out.push({ severity: "info", title: "Archive drive connected", life: 7000,
+      text: "The models on it are listed again and workflows find them. No restart is needed." });
+  }
+  return out;
 }

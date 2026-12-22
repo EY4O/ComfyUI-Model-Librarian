@@ -89,14 +89,41 @@ def _has_civitai(cm: dict | None) -> bool:
     return bool(cm and (cm.get("ModelId") or cm.get("VersionId")))
 
 
+def _empty(v) -> bool:
+    return v is None or (not isinstance(v, bool) and v in ("", [], {}, 0))
+
+
+def _fill(cur, new):
+    """cur with what it lacks taken from new. Empty values are filled, lists of words (tags, trigger
+    words) gain the ones they don't have, dicts are filled key by key. Nothing cur holds is replaced
+    or taken away."""
+    if isinstance(cur, dict) and isinstance(new, dict):
+        return {**cur, **{k: _fill(cur.get(k), v) for k, v in new.items()}}
+    if isinstance(cur, list) and isinstance(new, list):
+        if any(isinstance(x, (dict, list)) for x in cur + new):
+            return cur or new  # (records, like files and pictures: taken over only where there are none)
+        return cur + [x for x in new if x not in cur]
+    return new if _empty(cur) else cur
+
+
+def _sidecars(p: str) -> tuple[dict | None, dict | None, bool, bool]:
+    """-> (Stability Matrix's file, LoRA Manager's file, SM's is there but can't be read, LM's likewise).
+    A file that can't be read (half-written, another encoding, not what it should be) is left alone:
+    nothing is written over it, and nothing is taken from it."""
+    cm, lm = smmeta.read_cm_info(p), smmeta.read_lm_metadata(p)
+    cm, lm = (cm if isinstance(cm, dict) else None), (lm if isinstance(lm, dict) else None)
+    return (cm, lm, cm is None and os.path.exists(smmeta.cm_info_path(p)),
+            lm is None and os.path.exists(smmeta.model_stem(p) + ".metadata.json"))
+
+
 def _actions(e: dict) -> tuple[list[str], str | None]:
     """-> (actions, why something was skipped)"""
     p = e["path"]
-    cm = smmeta.read_cm_info(p)
-    lm = smmeta.read_lm_metadata(p)
+    cm, lm, cm_bad, lm_bad = _sidecars(p)
     acts, skipped = [], None
-    lm_civ = (lm or {}).get("civitai") or {}
-    if lm and (lm_civ.get("id") or lm_civ.get("modelId")) and not cm:
+    lm_civ = (lm or {}).get("civitai")
+    lm_civ = lm_civ if isinstance(lm_civ, dict) else {}
+    if lm and (lm_civ.get("id") or lm_civ.get("modelId")) and not cm and not cm_bad:
         acts.append("to_sm")
     if cm and lm and not (cm.get("Hashes") or {}).get("SHA256") and lm.get("sha256"):
         acts.append("sha_to_sm")
@@ -107,7 +134,7 @@ def _actions(e: dict) -> tuple[list[str], str | None]:
         acts.append("to_lm")
     if cm and lm and bool(cm.get("ModelDescription")) != bool(lm.get("modelDescription")):
         acts.append("description")  # one side has the model's description, the other doesn't
-    if not lm and _has_civitai(cm) and e["section"] == "loras":
+    if not lm and not lm_bad and _has_civitai(cm) and e["section"] == "loras":
         cached = hashing.cached(p)
         cm_sha = ((cm.get("Hashes") or {}).get("SHA256") or "").lower()
         if cached and (not cm_sha or cm_sha == cached.lower()):
@@ -138,12 +165,11 @@ def plan(sections: list[str]) -> dict:
 def _apply_one(e: dict, acts: list[str]) -> list[str]:
     p = e["path"]
     done = []
-    lm = smmeta.read_lm_metadata(p)
-    cm = smmeta.read_cm_info(p)
+    cm, lm, _cm_bad, lm_bad = _sidecars(p)
     if "to_sm" in acts and lm:
-        smmeta.write_cm_info(p, cm_meta_from_lm(lm))
-        done.append("to_sm")
-        cm = smmeta.read_cm_info(p)
+        if smmeta.write_cm_info(p, cm_meta_from_lm(lm)):  # (never over a file that is already there)
+            done.append("to_sm")
+        cm = _sidecars(p)[0]
     if "sha_to_sm" in acts and cm and lm:
         cm.setdefault("Hashes", {})["SHA256"] = lm["sha256"].upper()
         _write(smmeta.cm_info_path(p), cm, indent=None)
@@ -159,14 +185,21 @@ def _apply_one(e: dict, acts: list[str]) -> list[str]:
             _write(smmeta.model_stem(p) + ".metadata.json", lm)
         elif lm.get("modelDescription") and not cm.get("ModelDescription"):
             smmeta.save_descriptions(p, lm["modelDescription"], (lm.get("civitai") or {}).get("description"))
-            cm = smmeta.read_cm_info(p)
+            cm = _sidecars(p)[0]
         done.append("description")
     if "to_lm" in acts and lm and _has_civitai(cm):
+        # only what LoRA Manager's file lacks is added: a name, base model, tag or trigger word set
+        # there stays as it is. What LoRA Manager puts in by itself for a model it knows nothing
+        # about (the file's name as the model's name, "Unknown" as the base model) counts as empty
         lm = dict(lm)
-        lm["civitai"] = {**(lm.get("civitai") or {}), **lm_civitai_from_cm(cm)}
-        lm["model_name"] = cm.get("ModelName") or lm.get("model_name")
-        lm["base_model"] = cm.get("BaseModel") or lm.get("base_model")
-        lm["tags"] = list(cm.get("Tags") or lm.get("tags") or [])
+        civ = lm.get("civitai")
+        lm["civitai"] = _fill(civ if isinstance(civ, dict) else {}, lm_civitai_from_cm(cm))
+        stem = os.path.splitext(os.path.basename(p))[0]
+        if _empty(lm.get("model_name")) or lm.get("model_name") in (stem, lm.get("file_name")):
+            lm["model_name"] = cm.get("ModelName") or lm.get("model_name")
+        if _empty(lm.get("base_model")) or str(lm.get("base_model")).strip().lower() == "unknown":
+            lm["base_model"] = cm.get("BaseModel") or lm.get("base_model")
+        lm["tags"] = _fill(lm["tags"] if isinstance(lm.get("tags"), list) else [], list(cm.get("Tags") or []))
         lm["from_civitai"] = True
         if not lm.get("preview_url"):
             prev = smmeta.find_preview(p)
@@ -174,7 +207,7 @@ def _apply_one(e: dict, acts: list[str]) -> list[str]:
                 lm["preview_url"] = prev.replace("\\", "/")
         _write(smmeta.model_stem(p) + ".metadata.json", lm)
         done.append("to_lm")
-    if "new_lm" in acts and not lm and _has_civitai(cm):
+    if "new_lm" in acts and not lm and not lm_bad and _has_civitai(cm):
         sha = hashing.cached(p)
         if sha:
             st = os.stat(p)

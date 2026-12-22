@@ -1,4 +1,5 @@
 """Behavioural tests for shared data + LoRA Manager matching (fake ComfyUI installs)."""
+import atexit
 import importlib
 import json
 import multiprocessing as mp
@@ -10,7 +11,30 @@ import time
 import types
 
 PLUGIN = os.environ.get("SMF_PLUGIN") or os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+# A suite run by itself keeps to the repository too (tests/run_all.py does this for a whole run):
+# throwaway folders go into tests/out (ignored by git) unless the temp folder already points
+# there, and a real API key in the environment never reaches a test.
+_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
+
+
+def _in_out(path: str) -> bool:
+    try:
+        return os.path.commonpath([os.path.abspath(path), _OUT]) == _OUT
+    except ValueError:  # another drive
+        return False
+
+
+if not _in_out(tempfile.gettempdir()):
+    tempfile.tempdir = os.path.join(_OUT, "tmp")
+    os.makedirs(tempfile.tempdir, exist_ok=True)
+    for _k in ("TEMP", "TMP", "TMPDIR"):  # (worker processes, and whatever the plugin itself puts in the temp folder)
+        os.environ[_k] = tempfile.tempdir
+for _k in ("CIVITAI_API_KEY", "HF_TOKEN", "SMF_ALLOWED_HOSTS"):
+    os.environ.pop(_k, None)
+
 ROOT = tempfile.mkdtemp(prefix="smf_test_")
+atexit.register(lambda: getattr(globals().get("check"), "failed", 1) or shutil.rmtree(ROOT, ignore_errors=True))  # kept after a failure, to look at
 MODELS = os.path.join(ROOT, "SM", "Data", "Models")
 LORA = os.path.join(MODELS, "Lora")
 
@@ -126,10 +150,10 @@ def main():
     check(json.load(open(os.path.join(shared, "config.json")))["vram_gb"] == 16.0, "save writes settings to shared")
     check(json.load(open(os.path.join(userB, "sm_model_fetcher", "config.json")))["civitai_token"] == "new-B", "save writes token locally")
     try:
-        smf.config.save({"vram_gb": ""})
-        check(False, "empty vram rejected")
+        smf.config.save({"vram_gb": "lots"})
+        check(False, "a VRAM that isn't a number rejected")
     except ValueError:
-        check(True, "empty vram -> ValueError (400), not a crash")
+        check(True, "a VRAM that isn't a number -> ValueError (400), not a crash")
 
     # ---- hash cache batching + rename
     smf.hashing.store(model, "cd" * 32)

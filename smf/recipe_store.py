@@ -25,6 +25,14 @@ _ID = re.compile(r"^[a-f0-9]{12}$")
 THUMB_PX = 512
 
 
+def _moved_words(names: list) -> str:
+    n = sum(1 for fn in names if fn.endswith(".json"))
+    return f"{n} recipe{'' if n == 1 else 's'}" if n else f"{len(names)} recipe picture{'' if len(names) == 1 else 's'}"
+
+
+config.register_folder("recipes", _moved_words)  # when the data folder changes, the recipes and their pictures go with it
+
+
 def folder() -> str:
     d = os.path.join(config.data_dir(), "recipes")
     os.makedirs(d, exist_ok=True)

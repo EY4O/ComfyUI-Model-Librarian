@@ -13,6 +13,21 @@ from urllib.parse import unquote
 from . import infer, paths, smmeta, swaps
 
 
+def _in_lora_folder(raw: str, inv: paths.Inventory) -> bool:
+    """Is this full path inside one of the LoRA folders ComfyUI lists? Worked out from the text alone:
+    the path comes from the workflow, and looking at a path on another machine (\\\\server\\share\\...)
+    makes Windows contact that server and offer it the user's sign-in."""
+    p = os.path.normcase(os.path.normpath(raw))
+    for f in inv._folders_for("loras"):
+        try:
+            dirs = paths.folder_paths.get_folder_paths(f)
+        except Exception:
+            continue
+        if any(p.startswith(os.path.normcase(os.path.normpath(d)).rstrip("\\/") + os.sep) for d in dirs):
+            return True
+    return False
+
+
 def lm_group(name: str, inv: paths.Inventory) -> dict:
     """Scan result for a LoRA Manager reference (a LoRA name without extension)."""
     raw = paths.strip_lm_ext(name.replace("\\", "/"))
@@ -22,8 +37,9 @@ def lm_group(name: str, inv: paths.Inventory) -> dict:
          "found_as": None, "found_folder": None,
          "search_name": name.rsplit("/", 1)[-1] + ".safetensors"}
     if raw.startswith("/") or re.match(r"^[a-zA-Z]:", raw):
-        # LoRA Manager accepts raw absolute paths that exist on disk
-        if any(os.path.isfile(raw + e) for e in ("",) + paths.LM_EXTS):
+        # LoRA Manager accepts raw absolute paths that exist on disk. The workflow names the path, so it
+        # is looked at only inside a LoRA folder; any other is taken by its file name alone
+        if _in_lora_folder(raw, inv) and any(os.path.isfile(raw + e) for e in ("",) + paths.LM_EXTS):
             g["status"] = "present"
             return g
         name = name.rsplit("/", 1)[-1]

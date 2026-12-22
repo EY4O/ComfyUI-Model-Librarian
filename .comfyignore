@@ -4,3 +4,7 @@ tools/
 docs/
 backups/
 .github/
+# design notes for the people who build it
+.impeccable/
+DESIGN.md
+PRODUCT.md

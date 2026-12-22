@@ -3,6 +3,7 @@
 Every key and token in this file is made up. civitai.com and its file host are stood in for by a
 local server: nothing here goes out to the internet."""
 import asyncio
+import hashlib
 import json
 import os
 import shutil
@@ -282,7 +283,8 @@ def main():
             seen.append({"host": "cdn", "token": request.query.get("token"), "auth": request.headers.get("Authorization"), "range": rng})
             head = {"Content-Type": "application/octet-stream"}
             if rng:
-                return web.Response(status=206, body=BODY[int(rng.split("=")[1].split("-")[0]):], headers=head)
+                at = int(rng.split("=")[1].split("-")[0])
+                return web.Response(status=206, body=BODY[at:], headers={**head, "Content-Range": f"bytes {at}-{len(BODY) - 1}/{len(BODY)}"})
             return web.Response(body=BODY, headers=head)
 
         app = web.Application()
@@ -392,8 +394,9 @@ def main():
             orphan = os.path.join(T.LORA, "orphan.safetensors.smf-part")
             open(orphan, "wb").write(b"x" * 10)
             json.dump({"url": old}, open(orphan + ".src", "w"))
+            # (its SHA256 is known, as for any CivitAI file: an older version's partial file goes on only with one to check the result by)
             json.dump([{"id": "old1", "url": old, "folder": "loras", "rel": "resume.safetensors", "dest": os.path.join(T.LORA, "resume.safetensors"),
-                        "shared": True, "sha256": None, "size": len(BODY), "source": "manual", "page_url": f"https://civitai.com/models/9?token={KEY}",
+                        "shared": True, "sha256": hashlib.sha256(BODY).hexdigest(), "size": len(BODY), "source": "manual", "page_url": f"https://civitai.com/models/9?token={KEY}",
                         "title": None, "meta": None, "status": "downloading", "done": 2000, "total": len(BODY), "error": None, "created": 1,
                         "finished": None, "auto_place": False}], open(d._state_path(), "w"))
             d._restored = False

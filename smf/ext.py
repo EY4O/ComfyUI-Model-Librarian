@@ -93,7 +93,12 @@ def system(cfg: dict | None = None) -> dict:
             _system = s
     s = dict(_system or {"gpu": None, "vram_total": None, "capability": None, "fast": {}, "formats": [], "loaders": {}})
     gb = 1024 ** 3
-    vram = s["vram_total"] / gb if s.get("vram_total") else 0 if s.get("cpu") else float(cfg.get("vram_gb") or 0)
+    try:
+        typed = float(cfg.get("vram_gb") or 0)
+    except (TypeError, ValueError):
+        typed = 0.0
+    # a figure typed in Settings wins (as swaps.vram has it); else what the GPU reports; else the saved number
+    vram = typed if cfg.get("vram_set") and typed > 0 else s["vram_total"] / gb if s.get("vram_total") else 0 if s.get("cpu") else typed
     s["budget"] = int(max(1.0, vram - float(cfg.get("headroom_gb") or 0)) * gb) if vram else None
     return s
 

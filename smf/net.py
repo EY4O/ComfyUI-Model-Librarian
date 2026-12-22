@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 from urllib.parse import unquote, urlparse
 
 import aiohttp
+import yarl
 
 from . import config
 
@@ -112,6 +114,56 @@ def auth_headers(url: str, cfg: dict | None = None) -> dict:
     return {}
 
 
+# ---------------------------------------------------------------- addresses taken on somebody else's word
+def public_https(url) -> bool:
+    """Is this a public https address? An address that comes out of a web page, CivitAI's data or a
+    redirect is fetched by this PC, so it must never be plain http, this PC itself or something on
+    the local network. `url` is a link or an already parsed one."""
+    try:
+        u = urlparse(url) if isinstance(url, str) else url
+        host = (u.hostname or "").lower()
+        scheme = u.scheme
+    except (ValueError, AttributeError):
+        return False
+    if scheme != "https" or not host or host == "localhost" or host.endswith((".local", ".localhost", ".internal")):
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+        return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast)
+    except ValueError:
+        return True  # a hostname
+
+
+async def fetch_image(url: str, limit: int) -> bytes | None:
+    """A picture, whole, or None: never more than `limit` bytes, and only what its server calls an image.
+    Redirects are followed by hand so each hop is checked too (a public link mustn't lead to this PC
+    or the local network). The link itself is the caller's to check with public_https."""
+    try:
+        for _hop in range(6):
+            async with session().get(url, allow_redirects=False) as r:
+                if r.status in (301, 302, 303, 307, 308) and r.headers.get("Location"):
+                    url = str(r.url.join(yarl.URL(r.headers["Location"])))
+                    if not public_https(url):
+                        return None
+                    continue
+                if r.status != 200 or not r.headers.get("Content-Type", "").startswith("image"):
+                    return None
+                # the whole body: read(n) returns as soon as some of it has arrived (a cut-off image
+                # decodes as a mostly grey picture in ComfyUI, which allows truncated images)
+                data = bytearray()
+                async for chunk in r.content.iter_chunked(1 << 16):
+                    data += chunk
+                    if len(data) > limit:
+                        return None
+                # Content-Length is the compressed size when the body was sent compressed
+                if r.content_length is not None and not r.headers.get("Content-Encoding") and len(data) != r.content_length:
+                    return None
+                return bytes(data)
+        return None
+    except Exception:
+        return None
+
+
 RETRY_STATUS = (429, 502, 503, 504)
 MAX_TRIES = 4
 
@@ -152,6 +204,24 @@ async def get_json(url: str, params: dict | None = None, timeout: float = 30):
 async def get_json_with_links(url: str, params: dict | None = None, timeout: float = 30):
     """Like get_json but also returns the rel=next URL (HF pagination)."""
     return await _fetch_json(url, params, timeout)
+
+
+def why(ex: BaseException) -> str:
+    """Why a request to a site failed, in words for a notice ("CivitAI wasn't asked: ..."). A lookup that
+    failed is not a "not found", so what the user reads has to say which of the two it was."""
+    if isinstance(ex, asyncio.TimeoutError):
+        return "no answer in time"
+    if isinstance(ex, aiohttp.ClientResponseError):
+        if ex.status == 429:
+            return "too many requests for now (429): try again in a while"
+        if ex.status in (401, 403):
+            return f"the request was refused ({ex.status}): check your API key in Settings"
+        if ex.status >= 500:
+            return f"the site has a problem at its end ({ex.status})"
+        return f"the site answered {ex.status}"
+    if isinstance(ex, (aiohttp.ClientConnectionError, ConnectionError)):
+        return "the site couldn't be reached: is this PC online?"
+    return str(ex) or type(ex).__name__
 
 
 async def close():

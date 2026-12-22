@@ -6,7 +6,7 @@ import { mountTray, poll } from "./lib/downloads.js";
 import * as wf from "./lib/workflow.js";
 import * as lib from "./lib/library.js";
 import { mountOrganize, mountDuplicates } from "./lib/organize.js";
-import { mountRegistry, mountSettings, checkLeftovers } from "./lib/settings.js";
+import { mountRegistry, mountSettings, checkLeftovers, tellNotices } from "./lib/settings.js";
 import * as rec from "./lib/recipes.js";
 import * as storage from "./lib/storage.js";
 import { runTidy, ARRANGE } from "./lib/tidyComfy.js";
@@ -229,16 +229,21 @@ export async function openFetcher(tab) {
   }
   closeOpen?.();
   notice(null);
-  const body = h("div.smf-body");
+  refreshStatus().then((s) => tellNotices(s.notices)).catch(() => {}); // (what happened to the data files since the page loaded)
+  let body = h("div.smf-body");
   const tray = h("div.smf-tray");
   const tabsEl = h("div.smf-row");
+  // Each visit to a tab gets an element of its own. A tab that is still loading or polling when
+  // you move on keeps the element it was given, so what it draws late lands off the page, not
+  // over the tab you're looking at (and not over what you were typing there).
   const show = (key) => {
     current = key;
     const t = TABS.find((x) => x[0] === key);
-    body.className = "smf-body" + (t[3] ? " " + t[3] : "");
+    const pane = h("div.smf-body" + (t[3] ? "." + t[3] : ""));
+    body.replaceWith(pane);
+    body = pane;
     clear(tabsEl, TABS.map(([k, label]) => h("button.smf-tab" + (k === key ? ".sel" : ""), { onclick: () => show(k) }, label)));
-    clear(body);
-    Promise.resolve(t[2](body)).catch((e) => clear(body, h("div.smf-empty.err", String(e.message || e))));
+    Promise.resolve(t[2](pane)).catch((e) => clear(pane, h("div.smf-empty.err", String(e.message || e))));
   };
   // Drops on our window import a recipe. Capture on window so ComfyUI's own
   // drop handler (which would load the image's workflow over the open graph)
@@ -432,7 +437,7 @@ app.registerExtension({
         toast("error", "Couldn't open it", String(ex?.message || ex), 6000);
       }
     });
-    refreshStatus().catch(() => {});
+    refreshStatus().then((s) => tellNotices(s.notices)).catch(() => {}); // (a data file put aside because it couldn't be read; the data folder having changed)
     storage.startEventPolling();
     setTimeout(() => lib.autoCheckUpdates(), 60000); // newer CivitAI versions, once a day: only when that's ticked in Settings
     setTimeout(() => storage.checkGoal(), 45000); // SSD free-space goal, once a session

@@ -6,7 +6,7 @@ import hashlib
 import os
 import time
 
-from . import basemodel, busy, civarchive, config, hashing, hfmeta, paths, registry, smmeta, sources
+from . import basemodel, busy, civarchive, config, hashing, hfmeta, net, paths, registry, smmeta, sources
 
 try:
     import folder_paths
@@ -164,6 +164,7 @@ def public(e: dict) -> dict:
 
 
 # ------------------------------------------------------------ identify job
+GIVE_UP_AFTER = 5  # stop when this many models in a row couldn't be looked up and none has been yet
 _job: dict = {"status": "idle"}
 
 
@@ -253,12 +254,17 @@ async def _identify(sections: list[str], force: bool, ids: list[str] | None = No
                 raise
             except Exception as ex:
                 _job["errors"] += 1
+                _job["why"] = net.why(ex)  # the last reason, for the notice: a failure isn't "not on CivitAI"
                 _job["log"].append({"name": e["name"], "ok": False, "title": f"Error: {ex}"})
             _job["done"] += 1
             _job["log"] = _job["log"][-200:]
-        # models from HuggingFace: license, tags and model card (not on CivitAI, so the loop above skips them)
-        pool = [e for e in everything if ids is None or e["id"] in ids]
-        _job["hf"] = await hfmeta.fetch_missing(pool, progress=lambda repo: _job.__setitem__("current", f"HuggingFace: {repo}"))
+            if _job["errors"] == _job["done"] >= GIVE_UP_AFTER:  # nothing has been looked up yet: offline, or CivitAI is down
+                _job["stopped_early"] = True
+                break
+        if not _job.get("stopped_early"):
+            # models from HuggingFace: license, tags and model card (not on CivitAI, so the loop above skips them)
+            pool = [e for e in everything if ids is None or e["id"] in ids]
+            _job["hf"] = await hfmeta.fetch_missing(pool, progress=lambda repo: _job.__setitem__("current", f"HuggingFace: {repo}"))
         _job["status"] = "done"
     except asyncio.CancelledError:
         _job["status"] = "cancelled"

@@ -14,8 +14,6 @@ import os
 import re
 from urllib.parse import urlparse
 
-import yarl
-
 from . import basemodel, hashing, library, links, net, organize, paths, recipe_parse, recipe_store, sources
 
 _LOOKUPS = asyncio.Semaphore(4)  # be polite to the CivitAI API
@@ -282,31 +280,8 @@ async def _civitai_images(base: str, query: str) -> list[dict]:
 
 async def _fetch_image(url: str) -> bytes | None:
     """A public https image, whole. Redirects are followed by hand so each hop is checked too (a public
-    link mustn't lead to this PC or the local network)."""
-    try:
-        for _hop in range(6):
-            async with net.session().get(url, allow_redirects=False) as r:
-                if r.status in (301, 302, 303, 307, 308) and r.headers.get("Location"):
-                    url = str(r.url.join(yarl.URL(r.headers["Location"])))
-                    if not _public_https(urlparse(url)):
-                        return None
-                    continue
-                if r.status != 200 or not r.headers.get("Content-Type", "").startswith("image"):
-                    return None
-                # the whole body: read(n) returns as soon as some of it has arrived (a cut-off image
-                # decodes as a mostly grey picture in ComfyUI, which allows truncated images)
-                data = bytearray()
-                async for chunk in r.content.iter_chunked(1 << 16):
-                    data += chunk
-                    if len(data) > MAX_IMAGE:
-                        return None
-                # Content-Length is the compressed size when the body was sent compressed
-                if r.content_length is not None and not r.headers.get("Content-Encoding") and len(data) != r.content_length:
-                    return None
-                return bytes(data)
-        return None
-    except Exception:
-        return None
+    link mustn't lead to this PC or the local network). The same rule fetches a model's preview picture."""
+    return await net.fetch_image(url, MAX_IMAGE)
 
 
 async def analyze_video(path: str, filename: str | None = None) -> dict:
@@ -321,7 +296,8 @@ def civitai_still(url: str, width: int = 512) -> str:
 
 
 async def _civitai_picture(item: dict) -> bytes | None:
-    img = await _fetch_image(civitai_still(item.get("url"))) if item.get("url") else None
+    url = civitai_still(item["url"]) if isinstance(item.get("url"), str) else ""
+    img = await _fetch_image(url) if net.public_https(url) else None  # (the address is CivitAI's data, not the user's link)
     return await asyncio.to_thread(recipe_store.make_thumbnail, img) if img else None
 
 
@@ -347,15 +323,7 @@ async def analyze_image(data: bytes, filename: str | None = None) -> dict:
 
 def _public_https(u) -> bool:
     """Only fetch public https URLs (the server fetches them, so no LAN/loopback)."""
-    import ipaddress
-    host = (u.hostname or "").lower()
-    if u.scheme != "https" or not host or host == "localhost" or host.endswith((".local", ".localhost", ".internal")):
-        return False
-    try:
-        ip = ipaddress.ip_address(host)
-        return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast)
-    except ValueError:
-        return True  # a hostname
+    return net.public_https(u)
 
 
 async def analyze_url(url: str) -> dict:

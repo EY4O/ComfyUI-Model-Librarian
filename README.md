@@ -22,17 +22,17 @@ A model manager for ComfyUI built around a **shared models folder** — Stabilit
 
 ## ✨ Key Features
 
-- 🔍 **Missing-model finder** — scans the open workflow (subgraphs, rgthree and LoRA Manager nodes included) and finds sources in order of trust: links embedded in the workflow → your download history → the official links in ComfyUI's own workflow templates → ComfyUI-Manager's list → HuggingFace → CivitAI → [CivArchive](https://civarchive.com) (only for files CivitAI doesn't have). Downloads are SHA256-verified, resume after interruptions and survive restarts.
+- 🔍 **Missing-model finder** — scans the open workflow (subgraphs, rgthree and LoRA Manager nodes included) and finds sources in order of trust: links embedded in the workflow → your download history → the official links in ComfyUI's own workflow templates → ComfyUI-Manager's list → HuggingFace → CivitAI → [CivArchive](https://civarchive.com) (only for files CivitAI doesn't have). Downloads are checked against the source's SHA256 where the source gives one, go on after an interruption and survive restarts.
 - 📤 **Share a workflow with its models** — every model gets its download link and SHA256: embed them in the workflow (ComfyUI's own missing-models dialog offers them too), save a copy with them, or copy a ready-to-post model list.
 - 🩺 **Workflow health** — checks every saved workflow (and subgraph blueprint) at once: which ones are missing models, which models moved, and one click to find and download them all. Saved files keep working without edits.
-- 🖼️ **Library** — a gallery of your models with CivitAI previews, base-model badges, trigger words, search, size per base model and an **Unused** filter. Sort by **most used** or recently used, rate models, and keep your own notes and tags on them. Models from HuggingFace show their license, tags and model card.
+- 🖼️ **Library** — a gallery of your models with CivitAI previews, base-model badges, trigger words, search, size per base model and an **Unused** filter (models that no workflow saved in this ComfyUI, and no LoRA Manager recipe, refers to; it doesn't look at other installs' workflows or at how often a model has run, so check **most used** before deleting). Sort by **most used** or recently used, rate models, and keep your own notes and tags on them. Models from HuggingFace show their license, tags and model card.
 - ⬆️ **Update alerts** — a check for newer CivitAI versions of every model type, when you ask or once a day if you turn that on, with a badge on the card, an **Updates only** filter and **Download all updates**. Compare a new version with yours first (changelog, size, trigger words, sample images); the old versions are kept, or moved to the archive drive in one click.
 - 🗄️ **Removed models** — the same check notices models taken down from CivitAI (or HuggingFace) and marks them, since your copy may be the only one left. Their details are looked up on CivArchive, which also knows of surviving copies to share or download.
-- 🗂️ **Base-model organizer** — sorts models into `Illustrious/`, `Pony/`, `Flux/`, `Qwen/` … using CivitAI data, LoRA training metadata and the tensor layout itself. Preview first, undo anytime, and saved workflows are repointed automatically.
+- 🗂️ **Base-model organizer** — sorts models into `Illustrious/`, `Pony/`, `Flux/`, `Qwen/` … using CivitAI data, LoRA training metadata and the tensor layout itself. Preview first, undo any of the last 20 runs, and saved workflows are repointed automatically.
 - 🧬 **Recipes from images and videos** — drop an image or a ComfyUI video (MP4 / WebM), or paste a link (CivitAI image, video or post, or any image file) to see its prompt, settings, checkpoint and LoRAs with their strengths. After a run, save what made your own image as a recipe from the node's right-click menu or the Workflow tab. Save it to your recipe library, download everything you're missing (a model you have under another name is matched, or linked by hand once), then fill the open workflow with it or open it as a new one. Reads ComfyUI, A1111/Forge, CivitAI, Fooocus, InvokeAI, SwarmUI and NovelAI images; no LoRA Manager needed (with LM installed, recipes are saved there too).
 - 🗃️ **Archive a folder of images** — keep what made every image without keeping the images: point it at a folder (subfolders included) and get a report grouped by prompt, where prompts that differ by a few words become variants of one family, plus a CSV, every recipe, one workflow per prompt variant and small WebP thumbnails that carry their image's workflow — drop one onto ComfyUI to get that exact image back, or click one to open it as a recipe. Re-runs only read new images, and the originals can then move to another drive (logged, undoable) while staying in the archive.
 - 🔗 **Stability Matrix ↔ LoRA Manager** — understands LM's loader nodes, writes SM's own metadata so models show as *connected*, syncs metadata between the two offline, and tells LM to rescan after every change.
-- 💾 **SSD / HDD storage tiers** — models unused for a while are suggested for an archive drive, stay usable under the same names, and come back to the SSD after a workflow uses them. Set a free-space goal and the least recently used models are suggested whenever the SSD runs low; a history chart shows free space on each drive over time.
+- 💾 **SSD / HDD storage tiers** — models unused for a while are suggested for an archive drive, stay usable under the same names, and come back to the SSD after a workflow uses them (while the SSD has room). Set a free-space goal and the least recently used models are suggested whenever the SSD runs low; a history chart shows free space on each drive over time.
 - ⚡ **Fast drive** — for a library kept on a portable drive or an HDD: one click copies the models the open workflow uses to a folder on your fastest drive, every copy SHA256-verified, and ComfyUI loads them from there. The originals never move, so taking a model off the fast drive again loses nothing.
 - ♻️ **Duplicates and leftovers** — finds byte-identical copies under any name (quarantine them or replace them with hard links so every path keeps working), plus unfinished downloads from any app and model files that were cut short.
 - 🧹 **Arrange** — right-click the canvas for **Arrange workflow** (or **Arrange N selected nodes**): **Tidy in place** lines up a crowded, spread-out workflow (columns aligned, overlaps and big gaps gone, wires straightened, groups kept, pinned nodes left alone); **Rebuild from connections** lays it out again from its wires, left to right, and shows you the new layout before anything moves. Ctrl+Z undoes either.
@@ -40,7 +40,7 @@ A model manager for ComfyUI built around a **shared models folder** — Stabilit
 - 🏷️ **Gallery Info node** — tags what a workflow makes for [Model Librarian Gallery](https://github.com/EY4O/Model-Librarian-Gallery): albums, tags, characters, a project, a rating and a note go into every image and video the save node writes, and a folder pattern (`{project}/{character}/{date}/`) can save each file straight into its folder.
 - 👤 **Character Select node** — pick one of your characters (the ones the [Model Librarian Chrome extension](https://chromewebstore.google.com/detail/model-librarian/dnopofnpaeindcbbgfhfjkbnjmmjjkcc) adds from Danbooru and other boorus) from a searchable list with their pictures, choose an outfit and click any tag to leave it out: out comes the prompt, the name for Gallery Info, and the character's LoRA when you wire the model through.
 - 📚 **Example workflows** — four ready-made workflows in ComfyUI's **Templates** browser, under **comfyui-model-librarian**: **Character Portrait**, **Random Character Batch**, **Hires Character Portrait** and **Gallery Info Starter**, built for Illustrious XL v2.0. Their models carry download links, so a fresh install fetches what they need in one click.
-- 🎛️ **VRAM advice** — models too big for your GPU get fp8 and GGUF alternatives, with one-click download and swap.
+- 🎛️ **VRAM advice** — models too big for your GPU get fp8 and GGUF alternatives, with one-click download and swap. It goes by the VRAM your GPU reports, unless you type a figure in Settings.
 - 🤝 **Shared across installs** — every ComfyUI using the same models folder (Stability Matrix packages, Comfy Desktop, a standalone ComfyUI) shares one registry, hash cache, history and usage data.
 
 ## 🎬 See it in action
@@ -168,9 +168,9 @@ Models already in a matching family folder are left alone, and custom sub-folder
 <summary><b>💾 SSD / HDD storage tiers</b></summary>
 
 - **Usage tracking** — every queued prompt records which models it loads. Models never seen in a run count from when they were first seen, so nothing is suggested on day one.
-- **Archiving (you approve)** — the Storage tab lists models unused for N days (60 by default). Each is copied to `<archive>/<SM folder>/<same path>`, the copy's SHA256 is verified, sidecars move with it, and only then is the SSD file removed. Runs can be undone from Organize → History.
-- **Still usable** — archive folders are registered with ComfyUI, so archived models keep their exact names; workflows don't change, they just load more slowly. Use **Settings → Add archive folders to LoRA Manager** once so LM's loaders see them.
-- **Coming back** — after a prompt uses an archived model, it's copied back to the SSD once the queue is idle. A different file is never deleted.
+- **Archiving (you approve)** — the Storage tab lists models unused for N days (60 by default). Each is copied to `<archive>/<ComfyUI folder>/<same path>` (for example `loras/Illustrious/x.safetensors`; an archive made before 1.11 keeps Stability Matrix's folder names), the copy's SHA256 is verified, sidecars move with it, and only then is the SSD file removed. Runs can be undone from Organize → History.
+- **Still usable** — archive folders are registered with ComfyUI, so archived models keep their exact names; workflows don't change, they just load more slowly. ComfyUI knows those folders only while Model Librarian is installed (see **Uninstalling** below). Use **Settings → Add archive folders to LoRA Manager** once so LM's loaders see them.
+- **Coming back** — after a prompt uses an archived model, it's copied back to the SSD once the queue is idle, into the folder it was archived from. If the SSD has no room for it, nothing is copied: the model stays on the archive drive, where it still loads, and a notice says so. A different file is never deleted. An archive drive connected after ComfyUI started is picked up without a restart.
 - **Free-space goal** — **Settings → Storage tiers → Keep free on the SSD**: when the drive holding your models has less free space than that, the Storage tab also suggests the least recently used models (oldest first) until archiving them would meet the goal, marked *for free-space goal*. Models used in the last 14 days (adjustable) are never suggested. If the goal can't be reached that way, it says so. You get one notice per session while the SSD is below the goal.
 </details>
 
@@ -247,7 +247,7 @@ Clicking the ⬆ chip compares the newer version with yours, side by side: dates
 
 The first run reads every file (four at a time); later runs only read new or changed files and drop the thumbnails of deleted ones, so you can archive a folder you keep adding to. A cancelled run carries on where it stopped.
 
-**Move the originals to another drive…** (under the results) frees the space the images take while keeping them: archived files move to the folder you choose (it starts as `<archive drive>\outputs\<folder name>` when an archive drive is set in **Settings**), keeping their subfolders and dates. **Check** shows what would move first; files changed since the archive was written, changed in the last 10 minutes (ComfyUI may still be writing them) or already at the destination stay where they are. Across drives each file is copied, its size checked, and only then removed. Moved files stay in the archive with their thumbnails, and later runs don't read them again. Every move is logged in `_ml_archive/moves/`, and **Undo** puts the files back.
+**Move the originals to another drive…** (under the results) frees the space the images take while keeping them: archived files move to the folder you choose (it starts as `<archive drive>\outputs\<folder name>` when an archive drive is set in **Settings**), keeping their subfolders and dates. **Check** shows what would move first; files changed since the archive was written, changed in the last 10 minutes (ComfyUI may still be writing them) or already at the destination stay where they are. Across drives each file is copied, its size checked, and only then removed. Moved files stay in the archive with their thumbnails, and later runs don't read them again. Every move is logged in `_ml_archive/moves/`, and **Undo** puts the files back, into the folder it is run for. A folder on another machine (`\\server\share\…`) is only contacted once you have given it yourself: by archiving it, by typing it as the destination and pressing **Check**, or as the archive folder in **Settings**. So after an update, a network folder archived earlier shows its archive again once you press **Archive** for it, and an Undo of a move to a network folder may ask you to **Check** that folder first.
 
 ![Moving the originals](docs/images/archive-move.png)
 </details>
@@ -360,10 +360,13 @@ On current ComfyUI frontends, a workflow with one of ComfyUI-Impact-Pack's switc
 <details>
 <summary><b>🛡️ Safety</b></summary>
 
-- Downloads are verified against the source's SHA256 and resume after interruptions; credentials only go to their own service, never to CDN redirect hosts.
-- Moves never overwrite; a model ComfyUI has loaded is skipped; every run can be undone; moves never run alongside metadata fetches or duplicate scans.
-- Duplicates are quarantined or hard-linked, never deleted — hard links only when size, timestamp and sampled bytes still match.
+- A download is compared with the source's SHA256 when the source gives one: CivitAI and CivArchive files, HuggingFace's large files, anything in your download history with a hash, and a workflow's own link when the workflow names the SHA256. A pasted link, an entry of ComfyUI-Manager's list and a small HuggingFace file come with none, so there is nothing to compare; the file's SHA256 is still worked out and recorded. Every finished file must have the size its server announced.
+- An interrupted download goes on from the part it has only while that part can be checked against the file at the link (the server's own mark for the file, or a known SHA256). Otherwise it starts again and says so: two halves of different files are never joined.
+- Credentials only go to their own service, never to CDN redirect hosts. A download link has to be https. Where a link passes the download on (a redirect), and for preview pictures, only public https addresses are followed: never plain http, this PC or your local network.
+- Moves never overwrite; a model ComfyUI has loaded is skipped; a move to another drive is a copy that is read back and compared (SHA256) before the original is removed. The last 20 runs can be undone, one that was cut short (ComfyUI closed mid-run) included: each run is written to the history before its first file moves. An Undo that can't put every file back keeps the run and says why for each file, so it can be tried again. Moves never run alongside metadata fetches or duplicate scans.
+- Duplicates are quarantined or hard-linked, never deleted, and never the last copy: a file is moved only while another unchanged copy from the same scan stays in your model folders. Hard links only when size, timestamp and sampled bytes still match.
 - Saved workflows are backed up before they're repointed. API keys stay in each install's user folder, never in the shared data folder.
+- Model Librarian answers ComfyUI's own page, the Model Librarian extension, the Gallery and programs on your PC. A page on another website that your browser has open can't reach it, also when ComfyUI is opened to your network. ComfyUI opened over plain http by a public name needs that name added once in **Settings → Other addresses for this ComfyUI**; over https (a tunnel, a proxy) nothing needs setting up.
 </details>
 
 <details>
@@ -371,9 +374,10 @@ On current ComfyUI frontends, a workflow with one of ComfyUI-Impact-Pack's switc
 
 So you know exactly what you're installing:
 
-- **Online:** it talks to CivitAI and HuggingFace (model details, previews, downloads, update checks), reads ComfyUI-Manager's public model list from GitHub, and asks CivArchive about files CivitAI doesn't have (can be turned off). Downloads only start when you click, and so does the update check, unless you turn on the once-a-day check in **Settings** (it's off until you do). API keys are only sent to the service they belong to.
+- **Online:** it talks to CivitAI and HuggingFace (model details, previews, downloads, update checks), reads ComfyUI-Manager's public model list from GitHub, and asks CivArchive about files CivitAI doesn't have (can be turned off). A download or a pasted picture link is fetched from whatever https site it points to: a link in a workflow, in ComfyUI's templates or in Manager's list can lead to any site. Downloads only start when you click, and so does the update check, unless you turn on the once-a-day check in **Settings** (it's off until you do). API keys are only sent to the service they belong to.
 - **On disk:** it writes models into your model folders, moves files when you run Organize or the storage tiers, copies models into the fast drive folder when you ask (with its list of them, `fast-drive.json`; only files on that list are ever deleted from it), and keeps its own data (registry, hash cache, recipes, notes, settings) in the shared data folder. Duplicate copies are hard-linked only when you click **Replace with hard links** and confirm, and leftover downloads are deleted only when you tick them and confirm.
-- **Never:** it doesn't run downloaded code, install packages, execute other programs or send your files or library anywhere. Everything is plain Python and JavaScript in this repository.
+- **What a lookup tells a site:** which models you ask about. **Check for updates** sends CivitAI the ids of your CivitAI models, and **Fetch metadata** sends the SHA256 of each model it can't identify to CivitAI, then to CivArchive (unless that's turned off). Finding a source for a missing model sends its file name or hash the same way.
+- **Never:** it doesn't run downloaded code, install packages, execute other programs or upload your model files, pictures or workflows anywhere. Everything is plain Python and JavaScript in this repository.
 </details>
 
 <details>
@@ -381,7 +385,27 @@ So you know exactly what you're installing:
 
 With a shared models folder found (Stability Matrix's or Comfy Desktop's), the registry, hash cache, undo history, usage data, recipes and settings live in `.sm_model_fetcher/` inside it, shared by every ComfyUI that uses that folder (several can run at once). Turn it off in **Settings → Shared models and data**.
 
+Settings are shared too, so changing the archive folder or the fast drive folder in one ComfyUI changes it in all of them. Four things stay with each install, in ComfyUI's `user/sm_model_fetcher/` folder: your API keys, the sharing switch, the models folder set by hand and the other addresses this ComfyUI is opened by. The download queue, the backups of repointed workflows (`workflow_backups/`) and the list of network machines you gave the image archive a folder on (`archive_places.json`) are kept there as well. The keys are plain text in `config.json` in that folder (and in `config.json.bak`, its copy from before the last change), so leave the folder out of anything you share or publish.
+
+When the data folder changes (sharing turned on or off, another models folder), your lists, recipes and character pictures are brought along to the new place, and nothing is removed where they were. Each data file keeps a copy from before its last change as `<name>.bak`. A file that can't be read (cut short by a crash or a full disk, say) is never taken for an empty one: it is put aside as `<name>.unreadable-<time>`, the `.bak` copy takes its place, and the panel tells you.
+
 *Formerly **SM Model Fetcher** — internal names are unchanged, so existing data carries over.*
+</details>
+
+<details>
+<summary><b>🧹 Uninstalling</b></summary>
+
+Removing the node pack deletes none of your models, but do two things first:
+
+- **Archived models:** ComfyUI finds the archive folders only while Model Librarian is installed. Without it, workflows report those models missing although the files are still on the archive drive. Bring them back in the **Storage** tab first, or add the archive folder to ComfyUI's `extra_model_paths.yaml` yourself.
+- **Fast drive:** take the copies off (**Storage → On the fast drive → Take off**) to get the space back. The originals were never moved.
+
+What stays on disk afterwards, for you to keep or delete:
+
+- `.sm_model_fetcher/` in your shared models folder: recipes, notes, ratings, the download history and settings, used by every ComfyUI on that folder.
+- `sm_model_fetcher/` in ComfyUI's `user` folder: your API keys (plain text in `config.json` and `config.json.bak`), the download queue, the backups of repointed workflows and the names of network machines used for the image archive.
+- `_duplicates/` folders in your models folder, if you moved duplicates aside: look inside before deleting them.
+- The small files beside each model (`.cm-info.json`, previews), which Stability Matrix reads too, and `_ml_archive/` inside any image folder you archived.
 </details>
 
 ---
