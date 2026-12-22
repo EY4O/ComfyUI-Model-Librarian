@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="site/site.css">
 </head>
 <body>
+<a class="skip" href="#content">Skip to content</a>
 <header class="bar">
   <a class="brand" href="./" aria-label="Model Librarian home"><img src="site/icon-64.png" alt="" width="26" height="26"><span>Model Librarian</span></a>
   <nav aria-label="Site">
@@ -19,12 +20,12 @@
       <li class="t-spare"><a href="./#gallery">Gallery</a></li>
       <li><a href="./#install">Install</a></li>
       <li><a href="privacy.html" aria-current="page">Privacy</a></li>
-      <li><a href="https://github.com/EY4O/ComfyUI-Model-Librarian" target="_blank" rel="noopener">GitHub<span class="sr"> (opens in a new tab)</span></a></li>
+      <li><a href="https://github.com/EY4O/ComfyUI-Model-Librarian" target="_blank" rel="noopener"><span class="sr">Model Librarian on </span>GitHub<span class="sr"> (opens in a new tab)</span></a></li>
     </ul>
   </nav>
 </header>
 
-<main class="doc">
+<main class="doc" id="content" tabindex="-1">
   <article class="node note">
     <header class="node-head"><span class="dot"></span><span class="title">Note</span></header>
     <div class="node-body">
@@ -32,7 +33,7 @@
       <p class="meta">Model Librarian, Model Librarian for Chrome and Model Librarian Gallery<br>Effective 21 December 2026</p>
 
       <div class="summary">
-        <strong>In short</strong>
+        <h2>In short</h2>
         <ul>
           <li>Everything runs on your own computer. The developer has no server and receives none of your data.</li>
           <li>There are no accounts, analytics, ads or tracking in any part of the suite.</li>
@@ -59,11 +60,11 @@
       <h3>Where it sends things</h3>
       <div class="table" role="region" aria-label="Where the extension sends data" tabindex="0">
         <table>
-          <tr><th>Your ComfyUI</th><td>Download requests, the ids of the CivitAI models on the pages you view, the addresses of CivitAI images you open its panel on, and the recipes and characters you save go to Model Librarian in your own ComfyUI: on this computer (127.0.0.1 or localhost), or at an address you set yourself, such as another of your PCs. Send to Prompto hands a recipe to Prompto in that same ComfyUI, if you have it. About every 30 seconds the extension checks whether that ComfyUI is running.</td></tr>
-          <tr><th>CivitAI</th><td>The ids of the models you open, and of those in a collection you download, sent to its public API without your cookies.</td></tr>
-          <tr><th>The picture sites</th><td>Requests for the post or picture you save or add a character from, and, to Danbooru, the names of that post's characters.</td></tr>
-          <tr><th>Your Downloads folder</th><td>Pictures you save go to Downloads\Model Librarian Gallery, each with a small note of its page address, artist, title, description, tags and characters, for Model Librarian Gallery to file. While ComfyUI isn't running, characters you add and CivitAI images you save for the Gallery are left there too, as small files the Gallery picks up.</td></tr>
-          <tr><th>The developer</th><td>Nothing. The extension has no server of its own and sends no analytics.</td></tr>
+          <tr><th scope="row">Your ComfyUI</th><td>Download requests, the ids of the CivitAI models on the pages you view, the addresses of CivitAI images you open its panel on, and the recipes and characters you save go to Model Librarian in your own ComfyUI: on this computer (127.0.0.1 or localhost), or at an address you set yourself, such as another of your PCs. Send to Prompto hands a recipe to Prompto in that same ComfyUI, if you have it. About every 30 seconds the extension checks whether that ComfyUI is running.</td></tr>
+          <tr><th scope="row">CivitAI</th><td>The ids of the models you open, and of those in a collection you download, sent to its public API without your cookies.</td></tr>
+          <tr><th scope="row">The picture sites</th><td>Requests for the post or picture you save or add a character from, and, to Danbooru, the names of that post's characters.</td></tr>
+          <tr><th scope="row">Your Downloads folder</th><td>Pictures you save go to Downloads\Model Librarian Gallery, each with a small note of its page address, artist, title, description, tags and characters, for Model Librarian Gallery to file. While ComfyUI isn't running, characters you add and CivitAI images you save for the Gallery are left there too, as small files the Gallery picks up.</td></tr>
+          <tr><th scope="row">The developer</th><td>Nothing. The extension has no server of its own and sends no analytics.</td></tr>
         </table>
       </div>
       <p>The extension changes request headers only on its own requests: it removes the Origin header on requests to your local ComfyUI, which otherwise refuses them, and sets Pixiv's referrer on requests for Pixiv pictures, which Pixiv requires. It asks for access to another address only when you add a ComfyUI on another machine, and only for that address.</p>

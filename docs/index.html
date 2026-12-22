@@ -17,8 +17,11 @@
 <meta name="theme-color" content="#161616">
 <link rel="icon" href="site/icon-64.png">
 <link rel="stylesheet" href="site/site.css">
+<!-- without scripts: the buttons only a script can answer go, the sample picture simply shows, and the recordings keep their own controls -->
+<noscript><style>[data-copy], #run, .ml-foot .status, #ks-picture { display: none; } .preview noscript { display: contents; }</style></noscript>
 </head>
 <body>
+<a class="skip" href="#top">Skip to content</a>
 <svg class="sprite" width="0" height="0" aria-hidden="true">
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
@@ -36,7 +39,7 @@
       <li><a href="#gallery">Gallery</a></li>
       <li><a href="#install">Install</a></li>
       <li class="t-spare"><a href="privacy.html">Privacy</a></li>
-      <li><a href="https://github.com/EY4O/ComfyUI-Model-Librarian" target="_blank" rel="noopener">GitHub<span class="sr"> (opens in a new tab)</span></a></li>
+      <li><a href="https://github.com/EY4O/ComfyUI-Model-Librarian" target="_blank" rel="noopener"><span class="sr">Model Librarian on </span>GitHub<span class="sr"> (opens in a new tab)</span></a></li>
     </ul>
   </nav>
   <div class="bar-end">
@@ -45,22 +48,22 @@
   </div>
 </header>
 
-<main id="top">
+<main id="top" tabindex="-1">
   <svg class="wires" aria-hidden="true"></svg>
 
   <section class="hero" aria-labelledby="hero-title">
-    <article class="node note">
+    <div class="node note">
       <header class="node-head"><span class="dot"></span><span class="title">Note</span></header>
       <div class="node-body">
         <h1 id="hero-title">Every model in its place.</h1>
         <p class="lead">Model Librarian finds what a ComfyUI workflow is missing, downloads it into the right folder, and keeps your library in order. Free and open source.</p>
         <div class="cmd">
           <code id="cmd-hero">comfy node install comfyui-model-librarian</code>
-          <button class="btn small" type="button" data-copy="cmd-hero"><svg class="i"><use href="#i-copy"/></svg>Copy</button>
+          <button class="btn small" type="button" data-copy="cmd-hero"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span class="swap"><span>Copy<span class="sr"> the install command</span></span><span>Copied</span></span></button>
         </div>
         <div class="hero-actions">
           <a class="btn primary" href="#install">Install the suite</a>
-          <a class="btn" href="#workflow">See how it works <svg class="i"><use href="#i-down"/></svg></a>
+          <a class="btn" href="#workflow">See how it works <svg class="i" aria-hidden="true"><use href="#i-down"/></svg></a>
         </div>
         <ul class="parts" aria-label="The suite">
           <li><b>Model Librarian</b> in ComfyUI</li>
@@ -68,10 +71,10 @@
           <li><b>Model Librarian Gallery</b> on Windows</li>
         </ul>
       </div>
-    </article>
+    </div>
 
     <div class="graph" id="graph" role="group" aria-label="Sample workflow with two missing models">
-      <article class="node g-ckpt is-missing" id="n-ckpt" data-missing>
+      <div class="node g-ckpt is-missing" id="n-ckpt" data-missing>
         <header class="node-head"><span class="dot"></span><span class="title">Load Checkpoint</span><span class="tag pill missing" data-pill>Missing</span></header>
         <div class="node-body">
           <div class="ports"><div class="col in"></div><div class="col out">
@@ -81,9 +84,9 @@
           </div></div>
           <div class="widget"><span class="k">ckpt_name</span><span class="v">lumen_xl_v3.safetensors</span></div>
         </div>
-      </article>
+      </div>
 
-      <article class="node g-lora is-missing" id="n-lora" data-missing>
+      <div class="node g-lora is-missing" id="n-lora" data-missing>
         <header class="node-head"><span class="dot"></span><span class="title">LoRA Loader</span><span class="tag pill missing" data-pill>Missing</span></header>
         <div class="node-body">
           <div class="ports"><div class="col in">
@@ -94,9 +97,9 @@
           <div class="widget"><span class="k">lora_name</span><span class="v">harbor_lights.safetensors</span></div>
           <div class="widget"><span class="k">strength</span><span class="v">0.80</span></div>
         </div>
-      </article>
+      </div>
 
-      <article class="node g-ks">
+      <div class="node g-ks">
         <header class="node-head"><span class="dot"></span><span class="title">KSampler</span></header>
         <div class="node-body">
           <div class="ports"><div class="col in">
@@ -108,9 +111,9 @@
           <div class="widget"><span class="k">steps · cfg</span><span class="v">8 · 1.0</span></div>
           <div class="ks-progress" aria-hidden="true"><span id="ks-bar"></span></div>
         </div>
-      </article>
+      </div>
 
-      <article class="node g-dec">
+      <div class="node g-dec">
         <header class="node-head"><span class="dot"></span><span class="title">VAE Decode</span></header>
         <div class="node-body">
           <div class="ports"><div class="col in">
@@ -120,19 +123,19 @@
             <span class="port t-image">IMAGE<span class="pin" id="p-dec-out"></span></span>
           </div></div>
         </div>
-      </article>
+      </div>
 
-      <article class="node g-save">
+      <div class="node g-save">
         <header class="node-head"><span class="dot"></span><span class="title">Save Image</span></header>
         <div class="node-body">
           <div class="ports"><div class="col in">
             <span class="port t-image"><span class="pin" id="p-save-in"></span>images</span>
           </div><div class="col out"></div></div>
-          <div class="preview"><span>Waiting for its models</span><img id="ks-picture" src="site/hero/krea2-01.webp" alt="The picture this workflow makes: a grumpy sunflower holding an umbrella in the rain." width="384" height="384"></div>
+          <div class="preview"><span>Waiting for its models</span><img id="ks-picture" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" width="384" height="384"><noscript><img src="site/hero/krea2-01.webp" alt="The picture this workflow makes: a grumpy sunflower holding an umbrella in the rain." width="384" height="384"></noscript></div>
         </div>
-      </article>
+      </div>
 
-      <article class="node ml-panel g-panel">
+      <div class="node ml-panel g-panel">
         <header class="node-head"><img src="site/icon-64.png" alt="" width="18" height="18"><span class="title">Model Librarian · Workflow</span><span class="tag" id="ml-count">2 missing</span></header>
         <div class="node-body">
           <div class="ml-rows">
@@ -148,103 +151,103 @@
             </div>
           </div>
           <div class="ml-foot">
-            <button class="btn primary" type="button" id="run"><svg class="i"><use href="#i-resume"/></svg><span class="swap"><span>Watch it fetch them</span><span>Run again</span></span></button>
+            <button class="btn primary" type="button" id="run"><svg class="i" aria-hidden="true"><use href="#i-resume"/></svg><span class="swap"><span>Watch it fetch them</span><span>Run again</span></span></button>
             <span class="status"><span id="run-status" role="status">Try it: this workflow is missing two models.</span><span aria-hidden="true">Downloading from CivitAI into checkpoints and loras…</span><span aria-hidden="true">Both in place and checked. Queueing the workflow…</span><span aria-hidden="true">Done: the workflow runs.</span></span>
             <span class="port panel-out t-model">MODEL<span class="pin" id="p-panel-out"></span></span>
           </div>
         </div>
-      </article>
+      </div>
       <p class="caption">Sample workflow with made-up models. The picture is a real Krea2 image, a different one each run.</p>
     </div>
   </section>
 
   <section class="step" id="workflow" aria-labelledby="h-workflow">
-    <article class="node">
+    <div class="node">
       <header class="node-head"><span class="dot"></span><span class="title">Model Librarian · Workflow tab</span><span class="tag">ComfyUI</span></header>
-      <div class="ports edge"><div class="col in"><span class="port t-model"><span class="pin" id="p-wf-in"></span>model</span></div><div class="col out"><span class="port t-model">MODEL<span class="pin" id="p-wf-out"></span></span></div></div>
-      <div class="shot has-toggle"><video poster="site/workflow-wide-poster.webp" data-poster-narrow="site/workflow-narrow-poster.webp" data-narrow-size="800x662" width="1184" height="662" muted loop playsinline preload="none" data-autoplay aria-label="In the Workflow tab, Find all sources finds a CivitAI source for each of the two missing models, then Download all fetches both into the right folders, checked by SHA256, and they turn OK."><source src="site/workflow-narrow.mp4" type="video/mp4" media="(max-width: 720px)"><source src="site/workflow-wide.mp4" type="video/mp4"></video><button class="media-toggle" type="button" aria-pressed="false" hidden><svg class="i"><use href="#i-pause"/></svg><span>Pause</span></button></div>
-    </article>
+      <div class="ports edge" aria-hidden="true"><div class="col in"><span class="port t-model"><span class="pin" id="p-wf-in"></span>model</span></div><div class="col out"><span class="port t-model">MODEL<span class="pin" id="p-wf-out"></span></span></div></div>
+      <div class="shot has-toggle"><picture><source media="(max-width: 720px)" srcset="site/workflow-narrow-poster.webp" width="800" height="662"><img src="site/workflow-wide-poster.webp" alt="A recording of the Workflow tab: Find all sources finds a CivitAI source for each of the two missing models, then Download all fetches both into the right folders, checked by SHA256, and they turn OK." width="1184" height="662" loading="lazy"></picture><video muted loop playsinline controls preload="none" data-autoplay aria-label="The recording of the Workflow tab, without sound"><source src="site/workflow-narrow.mp4" type="video/mp4" media="(max-width: 720px)"><source src="site/workflow-wide.mp4" type="video/mp4"></video><button class="media-toggle" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg><span>Pause</span><span class="sr"> the recording of the Workflow tab</span></button></div>
+    </div>
     <div class="step-text">
       <h2 id="h-workflow">Missing models, found and fetched</h2>
       <p>Open anyone's workflow and Model Librarian lists every model it can't find, with a source for each. Downloads land in the right folder, checked against their SHA256, and pick up where they stopped.</p>
       <ul class="hue-model">
-        <li><svg class="i"><use href="#i-check"/></svg><span>Looks in the workflow's own links, ComfyUI's templates, HuggingFace, CivitAI and CivArchive.</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span><b>All saved workflows</b> checked at once, and moved models repointed.</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span><b>Share</b> a workflow with every model's download link built in.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Looks in the workflow's own links, ComfyUI's templates, HuggingFace, CivitAI and CivArchive.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span><b>All saved workflows</b> checked at once, and moved models repointed.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span><b>Share</b> a workflow with every model's download link built in.</span></li>
       </ul>
     </div>
   </section>
 
   <section class="step flip" aria-labelledby="h-ext">
-    <article class="node">
+    <div class="node">
       <header class="node-head"><span class="dot"></span><span class="title">CivitAI · Model Librarian for Chrome</span><span class="tag">Chrome and Edge</span></header>
-      <div class="ports edge"><div class="col in"><span class="port t-model"><span class="pin" id="p-ext-in"></span>model</span></div><div class="col out"><span class="port t-model">MODEL<span class="pin" id="p-ext-out"></span></span></div></div>
-      <div class="shot panel-shot has-toggle"><video poster="site/extension-panel-poster.webp" data-poster-narrow="site/extension-panel-narrow-poster.webp" data-narrow-size="700x910" width="1160" height="910" muted loop playsinline preload="none" data-autoplay aria-label="On a CivitAI model page, the Model Librarian button opens the panel on the LoRA's best file for an RTX 4070; Download fetches it and it is marked Downloaded."><source src="site/extension-panel-narrow.mp4" type="video/mp4" media="(max-width: 720px)"><source src="site/extension-panel.mp4" type="video/mp4"></video><button class="media-toggle" type="button" aria-pressed="false" hidden><svg class="i"><use href="#i-pause"/></svg><span>Pause</span></button></div>
-    </article>
+      <div class="ports edge" aria-hidden="true"><div class="col in"><span class="port t-model"><span class="pin" id="p-ext-in"></span>model</span></div><div class="col out"><span class="port t-model">MODEL<span class="pin" id="p-ext-out"></span></span></div></div>
+      <div class="shot panel-shot has-toggle"><picture><source media="(max-width: 720px)" srcset="site/extension-panel-narrow-poster.webp" width="700" height="910"><img src="site/extension-panel-poster.webp" alt="A recording of the extension on a CivitAI model page: the Model Librarian button opens the panel on the LoRA's best file for an RTX 4070; Download fetches it and it is marked Downloaded." width="1160" height="910" loading="lazy"></picture><video muted loop playsinline controls preload="none" data-autoplay aria-label="The recording of the extension's panel, without sound"><source src="site/extension-panel-narrow.mp4" type="video/mp4" media="(max-width: 720px)"><source src="site/extension-panel.mp4" type="video/mp4"></video><button class="media-toggle" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg><span>Pause</span><span class="sr"> the recording of the extension's panel</span></button></div>
+    </div>
     <div class="step-text">
       <h2 id="h-ext">One click on CivitAI</h2>
       <p>The browser extension puts a panel on every CivitAI model page. It picks the file that fits your GPU and VRAM, adds the text encoder and VAE it needs, and hands the download to Model Librarian.</p>
       <ul class="hue-model">
-        <li><svg class="i"><use href="#i-check"/></svg><span><b>Have</b> and <b>Update</b> badges on CivitAI's model cards.</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span>Every model a CivitAI image used, saved as a recipe in one click.</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span>ComfyUI can be closed: clicks wait and start when it's back.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span><b>Have</b> and <b>Update</b> badges on CivitAI's model cards.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Every model a CivitAI image used, saved as a recipe in one click.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>ComfyUI can be closed: clicks wait and start when it's back.</span></li>
       </ul>
       <p class="aside">On the <a href="https://chromewebstore.google.com/detail/model-librarian/dnopofnpaeindcbbgfhfjkbnjmmjjkcc">Chrome Web Store</a>, for Chrome and Edge (see Install).</p>
     </div>
   </section>
 
   <section class="step" aria-labelledby="h-lib">
-    <article class="node n-lib">
+    <div class="node n-lib">
       <header class="node-head"><span class="dot"></span><span class="title">Model Librarian · Library</span><span class="tag">ComfyUI</span></header>
-      <div class="ports edge"><div class="col in"><span class="port t-model"><span class="pin" id="p-lib-in"></span>model</span></div><div class="col out"><span class="port t-library">LIBRARY<span class="pin" id="p-lib-out"></span></span></div></div>
+      <div class="ports edge" aria-hidden="true"><div class="col in"><span class="port t-model"><span class="pin" id="p-lib-in"></span>model</span></div><div class="col out"><span class="port t-library">LIBRARY<span class="pin" id="p-lib-out"></span></span></div></div>
       <div class="shot"><picture><source media="(max-width: 720px)" srcset="site/library-narrow.webp" width="500" height="595"><img src="site/library-wide.webp" alt="The Library: LoRAs with previews, filtered by folder, source and base model, with Illustrious, Pony, Flux, Qwen and Wan badges." width="1204" height="720" loading="lazy"></picture></div>
-    </article>
+    </div>
     <div class="step-text">
       <h2 id="h-lib">Sorted by base model</h2>
       <p>Your models in one gallery with CivitAI previews, trigger words and base-model badges. The organizer files them into Illustrious, Pony, Flux and the rest, and repoints your saved workflows to match.</p>
       <ul class="hue-library">
-        <li><svg class="i"><use href="#i-check"/></svg><span><b>Update alerts</b> for newer CivitAI versions, compared before you download.</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span>Models taken down from CivitAI are flagged, since yours may be the last copy.</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span>Duplicates under any name, and downloads that never finished.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span><b>Update alerts</b> for newer CivitAI versions, compared before you download.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Models taken down from CivitAI are flagged, since yours may be the last copy.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Duplicates under any name, and downloads that never finished.</span></li>
       </ul>
     </div>
   </section>
 
   <section class="step flip" aria-labelledby="h-store">
-    <article class="node n-store">
+    <div class="node n-store">
       <header class="node-head"><span class="dot"></span><span class="title">Model Librarian · Storage</span><span class="tag">ComfyUI</span></header>
-      <div class="ports edge"><div class="col in"><span class="port t-library"><span class="pin" id="p-st-in"></span>library</span></div><div class="col out"><span class="port t-library">LIBRARY<span class="pin" id="p-st-out"></span></span></div></div>
+      <div class="ports edge" aria-hidden="true"><div class="col in"><span class="port t-library"><span class="pin" id="p-st-in"></span>library</span></div><div class="col out"><span class="port t-library">LIBRARY<span class="pin" id="p-st-out"></span></span></div></div>
       <div class="shot"><picture><source media="(max-width: 720px)" srcset="site/storage-narrow.webp" width="500" height="325"><img src="site/storage-wide.webp" alt="The Storage tab suggesting unused models to move to an archive drive, with a free-space goal for the SSD." width="1075" height="330" loading="lazy"></picture></div>
-    </article>
+    </div>
     <div class="step-text">
       <h2 id="h-store">The SSD keeps what you use</h2>
       <p>Models you haven't touched in a while move to an archive drive and keep working under the same names. The moment a workflow needs one again, it comes back to the SSD.</p>
       <ul class="hue-library">
-        <li><svg class="i"><use href="#i-check"/></svg><span>Set a free-space goal; the least recently used models are suggested first.</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span>Every ComfyUI on the same models folder shares one library.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Set a free-space goal; the least recently used models are suggested first.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Every ComfyUI on the same models folder shares one library.</span></li>
       </ul>
     </div>
   </section>
 
   <section class="step" aria-labelledby="h-recipe">
-    <article class="node n-recipe">
+    <div class="node n-recipe">
       <header class="node-head"><span class="dot"></span><span class="title">Load Image · Recipe</span><span class="tag">ComfyUI</span></header>
-      <div class="ports edge"><div class="col in"><span class="port t-library"><span class="pin" id="p-rec-in"></span>library</span></div><div class="col out"><span class="port t-image">IMAGE<span class="pin" id="p-rec-out"></span></span></div></div>
-      <div class="shot has-toggle"><video poster="site/recipe-wide-poster.webp" data-poster-narrow="site/recipe-narrow-poster.webp" data-narrow-size="620x654" width="1204" height="654" muted loop playsinline preload="none" data-autoplay aria-label="An image dropped into Recipes shows its prompt, settings, checkpoint and LoRAs; the missing ones download."><source src="site/recipe-narrow.mp4" type="video/mp4" media="(max-width: 720px)"><source src="site/recipe-wide.mp4" type="video/mp4"></video><button class="media-toggle" type="button" aria-pressed="false" hidden><svg class="i"><use href="#i-pause"/></svg><span>Pause</span></button></div>
-    </article>
+      <div class="ports edge" aria-hidden="true"><div class="col in"><span class="port t-library"><span class="pin" id="p-rec-in"></span>library</span></div><div class="col out"><span class="port t-image">IMAGE<span class="pin" id="p-rec-out"></span></span></div></div>
+      <div class="shot has-toggle"><picture><source media="(max-width: 720px)" srcset="site/recipe-narrow-poster.webp" width="620" height="654"><img src="site/recipe-wide-poster.webp" alt="A recording of Recipes: an image dropped in shows its prompt, settings, checkpoint and LoRAs; the missing ones download." width="1204" height="654" loading="lazy"></picture><video muted loop playsinline controls preload="none" data-autoplay aria-label="The recording of Recipes, without sound"><source src="site/recipe-narrow.mp4" type="video/mp4" media="(max-width: 720px)"><source src="site/recipe-wide.mp4" type="video/mp4"></video><button class="media-toggle" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg><span>Pause</span><span class="sr"> the recording of Recipes</span></button></div>
+    </div>
     <div class="step-text">
       <h2 id="h-recipe">Any image becomes a recipe</h2>
       <p>Drop in an image or a ComfyUI video, or paste a CivitAI link. You get its prompt, settings, checkpoint and every LoRA with its strength, then download what you're missing and load it into the workflow.</p>
       <ul class="hue-image">
-        <li><svg class="i"><use href="#i-check"/></svg><span>Reads ComfyUI, A1111 and Forge, CivitAI, Fooocus, InvokeAI, SwarmUI and NovelAI images.</span></li>
-        <li><svg class="i"><use href="#i-check"/></svg><span>Save what made your own image as a recipe after a run.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Reads ComfyUI, A1111 and Forge, CivitAI, Fooocus, InvokeAI, SwarmUI and NovelAI images.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Save what made your own image as a recipe after a run.</span></li>
       </ul>
     </div>
   </section>
 
   <section class="step single" id="gallery" aria-labelledby="h-gal">
     <div class="pair">
-      <article class="node n-info">
+      <div class="node n-info">
         <header class="node-head"><span class="dot"></span><span class="title">Gallery Info (Model Librarian)</span></header>
         <div class="node-body">
           <div class="ports"><div class="col in"><span class="port t-image"><span class="pin" id="p-info-in"></span>images</span></div><div class="col out"><span class="port t-image">IMAGE<span class="pin" id="p-info-out"></span></span></div></div>
@@ -253,22 +256,22 @@
           <div class="widget"><span class="k">rating</span><span class="v stars" role="img" aria-label="4 of 5 stars"><svg class="i star"><use href="#i-star"/></svg><svg class="i star"><use href="#i-star"/></svg><svg class="i star"><use href="#i-star"/></svg><svg class="i star"><use href="#i-star"/></svg></span></div>
           <div class="widget"><span class="k">folder</span><span class="v">{project}/{character}/{date}/</span></div>
         </div>
-      </article>
-      <article class="node n-gallery">
+      </div>
+      <div class="node n-gallery">
         <header class="node-head"><span class="dot"></span><span class="title">Model Librarian Gallery</span><span class="tag">Windows</span></header>
-        <div class="ports edge"><div class="col in"><span class="port t-image"><span class="pin" id="p-gal-in"></span>images</span></div><div class="col out"></div></div>
+        <div class="ports edge" aria-hidden="true"><div class="col in"><span class="port t-image"><span class="pin" id="p-gal-in"></span>images</span></div><div class="col out"></div></div>
         <div class="shot"><img src="site/gallery-viewer.webp" alt="The Gallery's viewer: a generated picture beside its tags, albums, prompt, settings and the checkpoint that made it." width="1440" height="900" loading="lazy"></div>
-      </article>
+      </div>
     </div>
     <div class="step-text gal-text">
       <h2 id="h-gal">Every picture remembers what made it</h2>
       <div>
         <p>Model Librarian Gallery is a fast Windows app for your AI generations, photos and illustrations. It reads the prompt, settings, models and workflow saved in each file, and the Gallery Info node files new images as they're made.</p>
         <ul class="hue-image">
-          <li><svg class="i"><use href="#i-check"/></svg><span>Search with <b>lora:</b>, <b>model:</b>, <b>character:</b> and more; statistics on what you make with.</span></li>
-          <li><svg class="i"><use href="#i-check"/></svg><span><b>Open in ComfyUI</b> sends any picture's workflow back to a new tab.</span></li>
-          <li><svg class="i"><use href="#i-check"/></svg><span>With Model Librarian, each checkpoint and LoRA a picture used is ticked if you have it, or marked <b>Missing</b>.</span></li>
-          <li><svg class="i"><use href="#i-check"/></svg><span>Indexes your folders where they are. Nothing is copied, and nothing leaves your PC.</span></li>
+          <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Search with <b>lora:</b>, <b>model:</b>, <b>character:</b> and more; statistics on what you make with.</span></li>
+          <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span><b>Open in ComfyUI</b> sends any picture's workflow back to a new tab.</span></li>
+          <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>With Model Librarian, each checkpoint and LoRA a picture used is ticked if you have it, or marked <b>Missing</b>.</span></li>
+          <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Indexes your folders where they are. Nothing is copied, and nothing leaves your PC.</span></li>
         </ul>
       </div>
     </div>
@@ -310,9 +313,9 @@
       </article>
     </div>
     <ul class="also hue-image">
-      <li><svg class="i"><use href="#i-check"/></svg><span><b>Stack batches</b>: what one run made is one tile, with a count of what's in it.</span></li>
-      <li><svg class="i"><use href="#i-check"/></svg><span><b>Pick and reject</b> with the arrow keys in the viewer, then delete the rejects in one go.</span></li>
-      <li><svg class="i"><use href="#i-check"/></svg><span><b>Export</b> copies as JPEG, PNG or WebP, smaller if you like, with the prompt and workflow kept or taken out.</span></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span><b>Stack batches</b>: what one run made is one tile, with a count of what's in it.</span></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span><b>Pick and reject</b> with the arrow keys in the viewer, then delete the rejects in one go.</span></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span><b>Export</b> copies as JPEG, PNG or WebP, smaller if you like, with the prompt and workflow kept or taken out.</span></li>
     </ul>
   </section>
 
@@ -323,13 +326,13 @@
       <section class="group g-ml" aria-labelledby="g1">
         <header><h3 id="g1">Model Librarian</h3><span>ComfyUI custom nodes · v1.29</span></header>
         <div class="body">
-          <div class="cmd"><code id="cmd-ml">comfy node install comfyui-model-librarian</code><button class="btn small" type="button" data-copy="cmd-ml"><svg class="i"><use href="#i-copy"/></svg>Copy</button></div>
+          <div class="cmd"><code id="cmd-ml">comfy node install comfyui-model-librarian</code><button class="btn small" type="button" data-copy="cmd-ml"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span class="swap"><span>Copy<span class="sr"> the install command</span></span><span>Copied</span></span></button></div>
           <ol>
             <li>Or search <b>Model Librarian</b> in ComfyUI-Manager.</li>
             <li>Restart ComfyUI and open <b>Library</b> in the toolbar.</li>
             <li>Add your CivitAI API key in <b>Settings</b> for CivitAI downloads.</li>
           </ol>
-          <div class="links"><a class="btn small primary" href="https://registry.comfy.org/nodes/comfyui-model-librarian">Comfy Registry</a><a class="btn small" href="https://github.com/EY4O/ComfyUI-Model-Librarian">GitHub</a></div>
+          <div class="links"><a class="btn small primary" href="https://registry.comfy.org/nodes/comfyui-model-librarian">Comfy Registry</a><a class="btn small" href="https://github.com/EY4O/ComfyUI-Model-Librarian">GitHub<span class="sr">: Model Librarian</span></a></div>
         </div>
       </section>
       <section class="group g-ext" aria-labelledby="g2">
@@ -341,7 +344,7 @@
             <li>Pin <b>Model Librarian</b> to the toolbar.</li>
           </ol>
           <p class="needs">Needs Model Librarian 1.15 or newer. It updates by itself.</p>
-          <div class="links"><a class="btn small primary" href="https://chromewebstore.google.com/detail/model-librarian/dnopofnpaeindcbbgfhfjkbnjmmjjkcc">Chrome Web Store</a><a class="btn small" href="https://github.com/EY4O/Chrome-Model-Librarian">GitHub</a></div>
+          <div class="links"><a class="btn small primary" href="https://chromewebstore.google.com/detail/model-librarian/dnopofnpaeindcbbgfhfjkbnjmmjjkcc">Chrome Web Store</a><a class="btn small" href="https://github.com/EY4O/Chrome-Model-Librarian">GitHub<span class="sr">: Model Librarian for Chrome</span></a></div>
         </div>
       </section>
       <section class="group g-gal" aria-labelledby="g3">
@@ -353,7 +356,7 @@
             <li>Choose <b>Install</b>. It needs no administrator, and adds the Gallery to the Start menu.</li>
           </ol>
           <p class="needs">A portable ZIP is on the same page. Turn on Updates in Settings and either one keeps itself up to date.</p>
-          <div class="links"><a class="btn small primary" href="https://github.com/EY4O/Model-Librarian-Gallery/releases/latest">Latest release</a><a class="btn small" href="https://github.com/EY4O/Model-Librarian-Gallery">GitHub</a></div>
+          <div class="links"><a class="btn small primary" href="https://github.com/EY4O/Model-Librarian-Gallery/releases/latest">Latest release</a><a class="btn small" href="https://github.com/EY4O/Model-Librarian-Gallery">GitHub<span class="sr">: Model Librarian Gallery</span></a></div>
         </div>
       </section>
     </div>

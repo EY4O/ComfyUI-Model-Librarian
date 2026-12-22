@@ -73,6 +73,10 @@ html { scrollbar-color: var(--scroll) var(--canvas); }
 ::-webkit-scrollbar-track { background: var(--canvas); }
 ::-webkit-scrollbar-thumb { background: var(--scroll); border: 3px solid var(--canvas); border-radius: var(--r-control); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* the first tab stop: past the bar to the content. Off screen until it has the focus */
+.skip { position: fixed; left: 8px; top: -64px; z-index: 30; padding: 10px 14px; border-radius: var(--r-control); background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+.skip:focus { top: 8px; color: var(--on-accent); }
+main:focus { outline: none; }
 svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* ---------------------------------------------------------------- top bar, like the app's tab strip */
@@ -158,7 +162,7 @@ main > :not(.wires) { position: relative; z-index: 1; }
 /* ---------------------------------------------------------------- hero */
 .hero {
   display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center;
-  max-width: 1320px; min-height: calc(100vh - 52px); min-height: calc(100svh - 52px); margin: 0 auto; padding: 40px 32px 64px;
+  max-width: 1320px; min-height: calc(100vh - 52px); min-height: calc(100svh - 52px); margin: 0 auto; padding: 24px 32px 64px;
 }
 .note { --hue: var(--note); }
 .note .node-body { padding: 22px 24px 24px; }
@@ -170,8 +174,11 @@ main > :not(.wires) { position: relative; z-index: 1; }
   display: flex; align-items: center; gap: 10px; margin-top: 24px; padding: 6px 6px 6px 14px; background: var(--panel);
   border: 1px solid var(--line-2); border-radius: var(--r-inset);
 }
-.cmd code { flex: 1; min-width: 0; overflow-x: auto; font: 500 0.8125rem/1.4 var(--mono); color: var(--text); white-space: nowrap; scrollbar-width: none; }
+/* the command wraps where it has to: all of it is always there to read */
+.cmd code { flex: 1; min-width: 0; font: 500 0.8125rem/1.4 var(--mono); color: var(--text); overflow-wrap: anywhere; }
 .cmd .btn { flex: none; }
+/* Copy and Copied are stacked in one cell, so the button keeps its width when it answers */
+[data-copy]:not(.copied) .swap > :last-child, [data-copy].copied .swap > :first-child { visibility: hidden; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .parts { margin: 20px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 0.9375rem; color: var(--text-2); }
 .parts li { display: flex; gap: 10px; align-items: baseline; }
@@ -195,11 +202,16 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .ml-panel .node-head { background: var(--panel-head); }
 .ml-panel .node-head img { width: 18px; height: 18px; border-radius: var(--r-code); }
 .ml-rows { display: grid; gap: 8px; }
-.ml-row { display: grid; grid-template-columns: 4.25rem minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 9px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-control); }
-.ml-row .name { font-weight: 600; font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ml-row .meta { grid-column: 2 / 4; display: flex; gap: 8px; align-items: center; font-size: 0.8125rem; color: var(--dim); }
-.ml-row .size { min-width: 6.25rem; text-align: right; font-size: 0.8125rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+/* a row of the panel: the status and the file's name, where it goes, then its source and how far it has got above the bar.
+   The name has the row to itself beside the pill, since which file is missing is the point, and it wraps before it is cut */
+.ml-row { display: grid; grid-template-columns: 4.25rem minmax(0, 1fr) auto; align-items: center; gap: 3px 12px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-control); }
+.ml-row .name { grid-column: 2 / -1; font-weight: 600; font-size: 0.9375rem; overflow-wrap: anywhere; }
+.ml-row .meta { display: contents; font-size: 0.8125rem; color: var(--dim); }
+.ml-row .meta .swap { grid-area: 2 / 1 / auto / -1; min-width: 0; line-height: 1.35; }
+.ml-row .meta .pill { grid-area: 3 / 1 / auto / 3; justify-self: start; }
+.ml-row .size { grid-area: 3 / 3; min-width: 6.25rem; text-align: right; font-size: 0.8125rem; color: var(--dim); font-variant-numeric: tabular-nums; }
 .bar-track { grid-column: 1 / -1; height: 4px; border-radius: var(--r-pill); background: var(--track); overflow: hidden; }
+.ml-row .bar-track { grid-row: 4; }
 .bar-fill { display: block; height: 100%; transform: scaleX(0); transform-origin: left; background: var(--accent); border-radius: var(--r-pill); }
 .ml-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 12px; }
 /* the demo changes words but never sizes: the status cell holds every message (only one visible),
@@ -215,10 +227,10 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .ml-row.verifying .swap > :last-child { color: var(--text-2); }
 #run .swap { justify-items: start; }
 #run:not(.ran) .swap > :last-child, #run.ran .swap > :first-child { visibility: hidden; }
-/* a glow on the button when the panel is in view, to say it can be pressed: again and again until it's first
+/* a glow on the button when the panel is in view, to say it can be pressed: twice, then it rests, until it's first
    played in this browser (.beckon), once on a visit after that (.nudge) */
 #run.nudge::after, #run.beckon::after { content: ""; position: absolute; inset: -5px; border: 2px solid var(--accent); border-radius: calc(var(--r-control) + 4px); opacity: 0; pointer-events: none; animation: nudge 1400ms var(--ease-out); }
-#run.beckon::after { animation: beckon 2400ms var(--ease-out) infinite; }
+#run.beckon::after { animation: beckon 2400ms var(--ease-out) 2; }
 @keyframes nudge { 0% { opacity: 0; transform: scale(0.94); } 30% { opacity: 0.9; } 100% { opacity: 0; transform: scale(1.08); } }
 @keyframes beckon { 0% { opacity: 0; transform: scale(0.94); } 17% { opacity: 0.9; } 58% { opacity: 0; transform: scale(1.08); } 100% { opacity: 0; transform: scale(1.08); } }
 .ml-row > .pill:first-child { justify-self: start; }
@@ -268,6 +280,8 @@ main > :not(.wires) { position: relative; z-index: 1; }
 /* the extension's Download button is bottom-right in its clip: the pause button goes top-right instead */
 .node .shot.panel-shot .media-toggle { top: 12px; bottom: auto; }
 .node .shot.has-toggle { position: relative; }
+/* a recording lies over its still picture, which loads only as the reader nears it and gives the box its shape */
+.node .shot.has-toggle video { position: absolute; inset: 0; width: 100%; height: 100%; }
 .media-toggle { position: absolute; right: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r-control); background: var(--panel-glass); color: var(--text); font: 500 0.8125rem/1 var(--sans); cursor: pointer; }
 .media-toggle:hover { background: var(--control); }
 .n-store { --hue: var(--w-library); }
@@ -313,7 +327,6 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .group .body { flex: 1; display: flex; flex-direction: column; padding: 16px; }
 .group ol { margin: 0; padding-left: 1.25rem; display: grid; gap: 8px; color: var(--text-2); font-size: 0.9375rem; }
 .group .cmd { margin-top: 0; margin-bottom: 14px; }
-.group .cmd code { font-size: 0.8125rem; white-space: normal; overflow-wrap: anywhere; }
 .group .needs { margin: 14px 0 0; font-size: 0.875rem; color: var(--dim); }
 .group .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 16px; }
 .g-ml { --hue: var(--w-model); }
@@ -337,6 +350,7 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .doc strong { color: var(--text); }
 .doc code { font: 500 0.875em var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-code); padding: 1px 5px; }
 .doc .summary { margin-top: 24px; padding: 16px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-inset); }
+.doc .summary h2 { margin: 0; font: 600 1rem/1.55 var(--sans); letter-spacing: 0; color: var(--text); }
 .doc .summary ul { margin: 8px 0 0; padding-left: 1.2rem; }
 .doc .table { overflow-x: auto; margin: 12px 0; padding: 4px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-inset); }
 .doc .table table { margin: 0; }
@@ -347,10 +361,13 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .doc th { color: var(--text); font-weight: 600; width: 34%; }
 
 /* ---------------------------------------------------------------- narrow screens */
+/* the sample workflow goes under the note before its panel gets too narrow for the file names */
+@media (max-width: 1180px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 36px; min-height: 0; padding-top: 28px; }
+}
 @media (max-width: 960px) {
-  .hero, .step, .step.flip { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .step, .step.flip { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .step.flip > .node { order: 0; }
-  .hero { min-height: 0; padding-top: 28px; }
   .step { padding: 56px 20px; }
   .groups { grid-template-columns: minmax(0, 1fr); }
   .pair { grid-template-columns: minmax(0, 1fr); gap: 28px; }
@@ -377,10 +394,9 @@ main > :not(.wires) { position: relative; z-index: 1; }
   .graph { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ckpt" "lora" "panel" "ks" "dec" "save"; gap: 22px; padding: 0 12px; }
   .graph .caption { position: static; margin-top: 4px; }
   .step .node-head .tag { display: none; }
-  .cmd code { white-space: normal; overflow-wrap: anywhere; }
   /* keep the Missing nodes inside the first screen */
   .note .node-body { padding: 18px 18px 20px; }
-  .note h1 { font-size: 2.375rem; }
+  .hero .note h1 { font-size: 2.375rem; }
   .note .lead { margin-top: 12px; font-size: 1.0625rem; }
   .cmd { margin-top: 16px; }
   .hero-actions .btn:not(.primary), .parts { display: none; }

@@ -329,7 +329,7 @@ Pages are a column of steps on the canvas, max 1320px wide with 32px side paddin
 
 Spacing steps observed: 6, 8, 12, 16, 24, 32, 56, 72px; node bodies pad 10-12px, widget rows 5px 10px with 6px between rows.
 
-Responsive: at 960px steps, hero and install collapse to one column (node first) at 36px gap; at 720px the bar hides button text and the brand name, node tags hide, the hero graph stacks into a single chain, and wires tighten their curve. Where a single column puts text between two wired nodes, the wire is masked around the text rather than crossing it. Wide screenshots swap to purpose-made narrow crops below 720px (`picture` with a media-matched source; the recipe video swaps its source and poster the same way).
+Responsive: at 1180px the hero collapses to one column, the sample workflow under the note, so the panel's file names always fit; at 960px steps and install collapse to one column (node first) at 36px gap; at 720px the bar hides button text and the brand name, node tags hide, the hero graph stacks into a single chain, and wires tighten their curve. Where a single column puts text between two wired nodes, the wire is masked around the text rather than crossing it. Wide screenshots swap to purpose-made narrow crops below 720px (`picture` with a media-matched source; a recording swaps its source and its still picture the same way).
 
 **The Touch Target Rule.** Below 720px every button (small ones included), the media toggle, each top-bar tab, the brand link and each footer link is at least 44px tall. On desktop buttons stay 40px and small buttons 32px.
 
@@ -377,14 +377,14 @@ Gently rounded on a closed, named scale, and nothing outside it: code chips and 
 - **Panel shot:** a screenshot that is itself a panel sits inset in the node (max 500px, 10px corners) with no Shot Black behind it, so its own edges show.
 
 ### Media toggle
-A Pause / Play control over a looping video, bottom-right 12px in from the corner: 36px tall (44px on phones), 8px corners, Strong Hairline border, Panel Glass fill (Control on hover), Label type with a 16px icon. It reports its state with `aria-pressed`. It stays hidden where the video isn't autoplaying: with reduced motion the video shows native controls instead.
+A Pause / Play control over a looping video, bottom-right 12px in from the corner: 36px tall (44px on phones), 8px corners, Strong Hairline border, Panel Glass fill (Control on hover), Label type with a 16px icon. Its label and icon say what the video is doing (Pause while it plays, Play while it doesn't), taken from the video's own play and pause events, with the recording's name added for screen readers. It stays hidden where the video isn't autoplaying: with reduced motion, or without scripts, the video shows native controls instead. A recording lies over its still picture (a lazy `picture` with the narrow crop as a media-matched source), which gives the box its shape and carries the description as its alt text.
 
 ### Progress bars
 A 4px track in Track grey, fully round, with a fully round fill: Librarian Blue for downloads, LATENT Pink for the sampler.
 
 ### Inputs / Fields: widget rows and commands
 - **Widget row:** Inset background, Hairline border, 7px corners, 30px min height; key in Dim on the left, value in Ink at weight 500 on the right, truncated with an ellipsis.
-- **Command field:** Inset background, Strong Hairline border, 9px corners; the command in Mono with a small Copy button at the right that reads "Copied" (or "Selected" when the clipboard is refused) for 1.6s. A visually hidden status region announces the same result to screen readers.
+- **Command field:** Inset background, Strong Hairline border, 9px corners; the command in Mono, wrapping where it has to and never cut, with a small Copy button at the right that reads "Copied" (or "Selected" when the clipboard is refused) for 1.6s. Both labels are stacked in one cell, so the button keeps its width. A visually hidden status region announces the same result to screen readers, and is emptied afterwards so a second copy is announced too.
 
 ### Navigation
 - **Bar:** sticky, 52px, Canvas Glass with an 8px backdrop blur and a Hairline bottom border; brand (26px icon, weight 600) then tabs, with Support on Ko-fi (Ko-fi Orange) and the primary action at the far right. Below 860px the Ko-fi button goes and the footer's Ko-fi link stands in.

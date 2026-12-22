@@ -136,9 +136,9 @@
         requestAnimationFrame(() => { p.style.strokeDashoffset = 0; });
       }
     }
-    // the sample workflow waits for the reader; when the panel is on screen its button glows, again and again until
-    // it's first played in this browser, once on a visit after that
-    if (state === "missing" && !nudged && onScreen(panel, 0.8)) {
+    // the sample workflow waits for the reader; when its button is on screen it glows: twice until it's first
+    // played in this browser, once on a visit after that
+    if (state === "missing" && !nudged && onScreen(runBtn, 0.92)) {
       nudged = true;
       setTimeout(() => { if (state === "missing") runBtn.classList.add(played() ? "nudge" : "beckon"); }, 900);
     }
@@ -160,7 +160,6 @@
 
   // ---------------------------------------------------------------- the sample workflow
   const graph = document.getElementById("graph");
-  const panel = graph.querySelector(".g-panel"); // watched instead of the whole graph: stacked on a phone it is taller than the screen
   const runBtn = document.getElementById("run");
   const status = document.getElementById("run-status");
   const count = document.getElementById("ml-count");
@@ -168,7 +167,8 @@
   let state = "missing"; // missing | running | done
   graph.classList.add("armed"); // without this script the sample picture simply shows
   // what the workflow makes: one of these at random, and another each time it runs again (site/hero, krea2-01 to -11),
-  // with a seed of its own (always 10 digits, so the KSampler node keeps its width)
+  // with a seed of its own (always 10 digits, so the KSampler node keeps its width). The page's own <img> holds an
+  // empty picture until here, so the one picked is the only one fetched; without scripts a <noscript> shows the first
   const PICTURES = ["a grumpy sunflower holding an umbrella in the rain", "a frog in a raincoat photographing dragonflies in the rain",
     "a Siamese cat in a yellow raincoat pruning tulips", "a fairy holding an armful of dandelions", "a skeleton in a polka-dot dress with a pink ice cream and umbrella",
     "a lion cub in purple sunglasses lounging on a turtle", "a green goblin grinning up through wild pale hair", "a steam train pushing through a blizzard",
@@ -275,40 +275,55 @@
   runBtn.addEventListener("click", run);
 
   // ---------------------------------------------------------------- copy buttons
+  // (the button holds both its labels in one cell, so it keeps its width; the status line is emptied each time, or a
+  // second copy would say the same words and not be read out)
+  const say = document.getElementById("copy-status");
   document.querySelectorAll("[data-copy]").forEach((btn) => {
+    const answer = btn.querySelector(".swap > :last-child");
+    let back = 0;
     btn.addEventListener("click", async () => {
       const code = document.getElementById(btn.dataset.copy);
-      const label = btn.lastChild;
-      const say = document.getElementById("copy-status");
-      try { await navigator.clipboard.writeText(code.textContent); label.textContent = "Copied"; if (say) say.textContent = "Install command copied"; }
-      catch { getSelection().selectAllChildren(code); label.textContent = "Selected"; if (say) say.textContent = "Install command selected; press Ctrl+C to copy"; }
-      setTimeout(() => { label.textContent = "Copy"; }, 1600);
+      let done = "Copied", said = "Install command copied";
+      try { await navigator.clipboard.writeText(code.textContent); }
+      catch { getSelection().selectAllChildren(code); done = "Selected"; said = "Install command selected; press Ctrl+C to copy"; }
+      answer.textContent = done;
+      btn.classList.add("copied");
+      say.textContent = "";
+      setTimeout(() => { say.textContent = said; }, 60);
+      clearTimeout(back);
+      back = setTimeout(() => { btn.classList.remove("copied"); answer.textContent = "Copied"; say.textContent = ""; }, 1600);
     });
   });
 
   // ---------------------------------------------------------------- videos play only while visible
+  // (each lies over its still picture and carries its own controls in the markup, for a browser without scripts)
   document.querySelectorAll("video[data-autoplay]").forEach((v) => {
-    if (v.dataset.posterNarrow && matchMedia("(max-width: 720px)").matches) {
-      v.poster = v.dataset.posterNarrow;
-      [v.width, v.height] = v.dataset.narrowSize.split("x").map(Number);
-    }
-    if (reduce || !("IntersectionObserver" in window)) { v.controls = true; v.preload = "metadata"; return; }
-    // a loop longer than five seconds needs a way to stop it (WCAG 2.2.2)
     const toggle = v.parentElement.querySelector(".media-toggle");
-    let held = false;
+    if (reduce || !toggle || !("IntersectionObserver" in window)) { v.preload = "metadata"; return; }  // (its own controls stay)
+    v.controls = false;
+    // a loop longer than five seconds needs a way to stop it (WCAG 2.2.2). The button says what the video is doing,
+    // whoever paused or started it
+    let held = false;   // the reader pressed Pause: it waits for their Play
+    let asked = false;  // the reader pressed Play with less than 40% of it on screen: it plays until it has left the screen
+    let ratio = 0;
     const show = () => {
-      toggle.setAttribute("aria-pressed", String(held));
-      toggle.querySelector("use").setAttribute("href", held ? "#i-resume" : "#i-pause");
-      toggle.querySelector("span").textContent = held ? "Play" : "Pause";
+      toggle.querySelector("use").setAttribute("href", v.paused ? "#i-resume" : "#i-pause");
+      toggle.querySelector("span").textContent = v.paused ? "Play" : "Pause";
     };
-    if (toggle) {
-      toggle.hidden = false;
-      toggle.addEventListener("click", () => { held = !held; held ? v.pause() : v.play().catch(() => {}); show(); });
-    }
-    new IntersectionObserver(([e]) => {
-      if (e.isIntersecting && !held) v.play().catch(() => { v.controls = true; });
-      else v.pause();
-    }, { threshold: 0.4 }).observe(v);
+    v.addEventListener("play", show);
+    v.addEventListener("pause", show);
+    toggle.hidden = false;
+    toggle.addEventListener("click", () => {
+      if (v.paused) { held = false; asked = ratio < 0.4; v.play().catch(() => { v.controls = true; }); }
+      else { held = true; asked = false; v.pause(); }
+    });
+    new IntersectionObserver((entries) => {
+      ratio = entries[entries.length - 1].intersectionRatio;
+      if (ratio <= 0) { asked = false; v.pause(); }
+      else if (ratio >= 0.4) { if (!held) v.play().catch(() => { v.controls = true; }); }
+      else if (!asked) v.pause();
+    }, { threshold: [0, 0.4] }).observe(v);
+    show();
   });
 
   // ---------------------------------------------------------------- keep the wires on their pins
