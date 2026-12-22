@@ -289,6 +289,11 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .card .node-body { padding: 14px 16px 18px; }
 .card p { margin: 0; color: var(--text-2); font-size: 0.9375rem; text-wrap: pretty; }
 .card p b { color: var(--text); font-weight: 600; }
+/* what else the Gallery does, under the cards: a ticked list like a step's, three across */
+.also { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; margin: 32px 0 0; padding: 0; list-style: none; }
+.also li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; color: var(--text-2); font-size: 1rem; text-wrap: pretty; }
+.also li svg { margin-top: 4px; color: var(--hue, var(--dim)); }
+.also li b { color: var(--text); font-weight: 600; }
 
 /* ---------------------------------------------------------------- install: group frames */
 .install { max-width: 1320px; margin: 0 auto; padding: 88px 32px 96px; }
@@ -347,6 +352,7 @@ main > :not(.wires) { position: relative; z-index: 1; }
   .gal-text ul { grid-column: 1; grid-row: auto; margin-top: 18px; }
   .more { padding: 8px 20px 56px; }
   .cards { grid-template-columns: minmax(0, 1fr); max-width: 600px; }
+  .also { grid-template-columns: minmax(0, 1fr); max-width: 600px; margin-top: 24px; }
 }
 @media (max-width: 720px) {
   .bar { padding: 0 8px; }

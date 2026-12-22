@@ -29,15 +29,15 @@ A model manager built around a shared models folder that works alongside LoRA Ma
 
 ## Operating Context
 
-- **Model Librarian** (ComfyUI custom nodes, EY4O/ComfyUI-Model-Librarian, v1.23.0): opened from **Library** in the ComfyUI toolbar. Installed from the Comfy Registry (`comfy node install comfyui-model-librarian`) or ComfyUI-Manager. CivitAI downloads need the user's CivitAI API key, stored in Model Librarian's Settings.
-- **Model Librarian for Chrome** (Chrome/Edge extension, EY4O/Chrome-Model-Librarian, v0.9.1): a panel on CivitAI, HuggingFace and CivArchive pages, Save for the Gallery, and + Character on the boorus; needs Model Librarian 1.15+ in the ComfyUI it downloads into. On the Chrome Web Store (https://chromewebstore.google.com/detail/model-librarian/dnopofnpaeindcbbgfhfjkbnjmmjjkcc, also installable in Edge) since 28 Oct 2026; Load unpacked for builds ahead of the store's review. The suite launches publicly on 3 Nov 2026.
-- **Model Librarian Gallery** (Windows app, EY4O/Model-Librarian-Gallery, v1.8.1): a portable folder from GitHub Releases; indexes AI generations, photos and illustrations where they are. Its exe is unsigned, so Windows SmartScreen warns on first run.
+- **Model Librarian** (ComfyUI custom nodes, EY4O/ComfyUI-Model-Librarian, v1.29.0 on the Registry as of 21 Dec 2026): opened from **Library** in the ComfyUI toolbar. Installed from the Comfy Registry (`comfy node install comfyui-model-librarian`) or ComfyUI-Manager. CivitAI downloads need the user's CivitAI API key, stored in Model Librarian's Settings.
+- **Model Librarian for Chrome** (Chrome/Edge extension, EY4O/Chrome-Model-Librarian, v0.10.0 on the store as of 21 Dec 2026): a panel on CivitAI, HuggingFace and CivArchive pages, Save for the Gallery, and + Character on the boorus; needs Model Librarian 1.15+ in the ComfyUI it downloads into. On the Chrome Web Store (https://chromewebstore.google.com/detail/model-librarian/dnopofnpaeindcbbgfhfjkbnjmmjjkcc, also installable in Edge) since 28 Oct 2026; Load unpacked for builds ahead of the store's review. The suite launches publicly on 3 Nov 2026.
+- **Model Librarian Gallery** (Windows app, EY4O/Model-Librarian-Gallery, v1.35.1 as of 21 Dec 2026): an installer (`setup.exe`, since 1.35.0; no administrator needed) or a portable ZIP, both from GitHub Releases; indexes AI generations, photos and illustrations where they are. Neither is signed, so Windows SmartScreen warns on first run.
 - How they connect: the Gallery Info node (ML 1.22) tags images as they're made; Open in ComfyUI (ML 1.23) sends a Gallery file's workflow back; Save as recipe puts it in Model Librarian's recipes; the extension (0.6) saves pictures from art sites into the Gallery's New downloads.
 
 ## Capabilities and Constraints
 
 - Everything runs on the user's computer. The extension talks only to the user's own ComfyUI (127.0.0.1/localhost, or an address they set) and to CivitAI's public API without cookies; nothing goes to the developer. No analytics anywhere.
-- Every Comfy Registry version of Model Librarian is currently marked "Flagged" (reason unknown, as of 2026-10-26). Don't promise Registry or ComfyUI-Manager installs beyond what works.
+- Every Comfy Registry version of Model Librarian is currently marked "Flagged" (reason unknown, as of 2026-10-26; 1.29.0 still is on 2026-12-21). Don't promise Registry or ComfyUI-Manager installs beyond what works.
 - Site scope (user's choice, 2026-10-26): one suite page plus `privacy.html`. The READMEs remain the detailed documentation.
 - Contact: iamlooneth@gmail.com (business email) and GitHub issues/Discussions. The user's personal email must never appear.
 

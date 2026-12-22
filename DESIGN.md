@@ -377,6 +377,9 @@ A 4px track in Track grey, fully round, with a fully round fill: Librarian Blue 
 ### Group frame
 ComfyUI's group, coloured by the Derived Group Rule: 12px corners, a 1px border, a tinted body and a deeper-tinted header with the name in weight 600 and a 0.8125rem Soft Ink subtitle. Holds a command, an ordered list and small buttons pinned to the bottom.
 
+### Feature list
+A ticked list: an 18px column for a 16px check in the list's hue class, then Soft Ink copy at 1rem with the feature's name in Ink at weight 600. Beside a node it is one column (max 46ch, 10px between rows). Under the Gallery's cards (`.also`) it runs three across with a 12px by 24px gap, 32px below the cards, and collapses to one column (max 600px, like the cards) at 960px. It holds what has no screenshot on the page yet; a feature that gets one moves into a card.
+
 ### Wire
 SVG paths, 2.5px round-capped stroke at 85% opacity, slot-coloured, a cubic bezier with horizontal tangents (out to the right, in from the left). Wires feeding a broken graph sit at 35% until it is fixed. Wires further down draw themselves (stroke-dashoffset, 1.1s, cubic-bezier(0.16, 1, 0.3, 1)) when their target node rises into view.
 

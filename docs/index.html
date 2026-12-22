@@ -267,6 +267,7 @@
         <ul class="hue-image">
           <li><svg class="i"><use href="#i-check"/></svg><span>Search with <b>lora:</b>, <b>model:</b>, <b>character:</b> and more; statistics on what you make with.</span></li>
           <li><svg class="i"><use href="#i-check"/></svg><span><b>Open in ComfyUI</b> sends any picture's workflow back to a new tab.</span></li>
+          <li><svg class="i"><use href="#i-check"/></svg><span>With Model Librarian, each checkpoint and LoRA a picture used is ticked if you have it, or marked <b>Missing</b>.</span></li>
           <li><svg class="i"><use href="#i-check"/></svg><span>Indexes your folders where they are. Nothing is copied, and nothing leaves your PC.</span></li>
         </ul>
       </div>
@@ -293,6 +294,14 @@
         <div class="node-body"><p>Go through a day's batch one image at a time: left to delete, right to keep, up to favourite, a star to rate it or an album to file it. Your place is remembered for next time.</p></div>
       </article>
     </div>
+    <ul class="also hue-image">
+      <li><svg class="i"><use href="#i-check"/></svg><span><b>Compare</b> two to eight pictures side by side, zoomed together, each showing only what made it different.</span></li>
+      <li><svg class="i"><use href="#i-check"/></svg><span><b>Find similar</b> lists the pictures that look most like one, most alike first.</span></li>
+      <li><svg class="i"><use href="#i-check"/></svg><span><b>Stack batches</b>: what one run made is one tile, with a count of what's in it.</span></li>
+      <li><svg class="i"><use href="#i-check"/></svg><span><b>Pick and reject</b> with the arrow keys in the viewer, then delete the rejects in one go.</span></li>
+      <li><svg class="i"><use href="#i-check"/></svg><span><b>Group</b> the grid by checkpoint, LoRA, character or folder instead of by day.</span></li>
+      <li><svg class="i"><use href="#i-check"/></svg><span><b>Export</b> copies as JPEG, PNG or WebP, smaller if you like, with the prompt and workflow kept or taken out.</span></li>
+    </ul>
   </section>
 
   <section class="install" id="install" aria-labelledby="h-install">
@@ -300,7 +309,7 @@
     <p>Each part works on its own; together they hand work to each other. Start with Model Librarian in ComfyUI.</p>
     <div class="groups">
       <section class="group g-ml" aria-labelledby="g1">
-        <header><h3 id="g1">Model Librarian</h3><span>ComfyUI custom nodes · v1.27</span></header>
+        <header><h3 id="g1">Model Librarian</h3><span>ComfyUI custom nodes · v1.29</span></header>
         <div class="body">
           <div class="cmd"><code id="cmd-ml">comfy node install comfyui-model-librarian</code><button class="btn small" type="button" data-copy="cmd-ml"><svg class="i"><use href="#i-copy"/></svg>Copy</button></div>
           <ol>
@@ -312,7 +321,7 @@
         </div>
       </section>
       <section class="group g-ext" aria-labelledby="g2">
-        <header><h3 id="g2">Model Librarian for Chrome</h3><span>Chrome and Edge extension · v0.9</span></header>
+        <header><h3 id="g2">Model Librarian for Chrome</h3><span>Chrome and Edge extension · v0.10</span></header>
         <div class="body">
           <ol>
             <li>Open it on the Chrome Web Store and choose <b>Add to Chrome</b>.</li>
@@ -324,13 +333,14 @@
         </div>
       </section>
       <section class="group g-gal" aria-labelledby="g3">
-        <header><h3 id="g3">Model Librarian Gallery</h3><span>Windows app · portable</span></header>
+        <header><h3 id="g3">Model Librarian Gallery</h3><span>Windows app · v1.35</span></header>
         <div class="body">
           <ol>
-            <li>Download the portable ZIP from the latest release.</li>
-            <li>Unzip it outside OneDrive, for example into %LOCALAPPDATA%\Programs.</li>
-            <li>Start <b>Model Librarian Gallery.exe</b>. It isn't signed yet, so Windows SmartScreen may ask first: choose More info, then Run anyway.</li>
+            <li>Download the installer (<b>setup.exe</b>) from the latest release.</li>
+            <li>Run it. It isn't signed yet, so Windows SmartScreen may ask first: choose More info, then Run anyway.</li>
+            <li>Choose <b>Install</b>. It needs no administrator, and adds the Gallery to the Start menu.</li>
           </ol>
+          <p class="needs">A portable ZIP is on the same page. Turn on Updates in Settings and either one keeps itself up to date.</p>
           <div class="links"><a class="btn small primary" href="https://github.com/EY4O/Model-Librarian-Gallery/releases/latest">Latest release</a><a class="btn small" href="https://github.com/EY4O/Model-Librarian-Gallery">GitHub</a></div>
         </div>
       </section>
