@@ -226,6 +226,28 @@ def main():
     r = P({**sdxl, "6": N("CLIPTextEncode", text=["20", 0], clip=["4", 1]), "7": N("CLIPTextEncode", text=["20", 1], clip=["4", 1]),
            "20": N("SDXLPromptStyler", text_positive="a fox", text_negative="blurry", style="base"), "3": ks()})
     check(both(r) == ("a fox", "blurry"), f"SDXLPromptStyler: each output is its own text ({both(r)})")
+    r = P({**sdxl, "6": N("CLIPTextEncode", text=["20", 2], clip=["4", 1]), "7": N("CLIPTextEncode", text=["20", 5], clip=["4", 1]),
+           "20": N("SDXLPromptStylerAdvanced", text_positive_g="a boat at dawn", text_positive_l="a boat", text_negative="text, watermark", style="base",
+                   negative_prompt_to="Both"), "3": ks()})
+    check(both(r) == ("a boat at dawn", "text, watermark"), f"SDXLPromptStylerAdvanced: its positive is text_positive_g, and each prompt is its own ({both(r)})")
+    r = P({**sdxl, "6": N("CLIPTextEncode", text=["20", 0], clip=["4", 1]), "7": N("CLIPTextEncode", text=["20", 1], clip=["4", 1]),
+           "20": N("NegativeOnlyStyler", text_negative="text, watermark", style="base"), "3": ks()})
+    check(both(r) == ("", "text, watermark"), f"a node that holds only a negative: that text isn't given as the positive ({both(r)})")
+    r = P({**sdxl, "6": N("CLIPTextEncode", text=["19", 0], clip=["4", 1]), "7": N("CLIPTextEncode", text=["20", 1], clip=["4", 1]),
+           "19": N("StringConcatenate", string_a=["20", 0], string_b="masterpiece", delimiter=", "),
+           "20": N("SDXLPromptStyler", text_positive="a fox", text_negative="blurry", style="base"), "3": ks()})
+    check(both(r) == ("a fox, masterpiece", "blurry"), f"...also when the prompt passes through a node that joins strings ({both(r)})")
+
+    # ---- a loader in the middle of the chain names something else: AnimateDiff's motion module isn't the model
+    got = []
+    for ct in ("ADE_AnimateDiffLoaderGen1", "ADE_AnimateDiffLoaderWithContext", "AnimateDiffLoaderV1"):
+        r = P({**sdxl, **enc, "8": N("LoraLoader", model=["4", 0], clip=["4", 1], lora_name="ink.safetensors", strength_model=0.7, strength_clip=0.7),
+               "9": N(ct, model=["8", 0], model_name="mm_sd_v15_v2.ckpt", beta_schedule="sqrt_linear (AnimateDiff)"), "3": ks(model=["9", 0])})
+        got.append((r["model"]["file"], r["model"]["type"], bool(lora(r, "ink.safetensors"))))
+    check(got == [("sdxl.safetensors", "checkpoint", True)] * 3, f"AnimateDiff Gen1 loaders: the model is the checkpoint behind them, not the motion module ({got})")
+    r = P({**sdxl, **enc, "9": N("ADE_AnimateDiffLoaderGen1", model=["4", 0], model_name="mm_sd_v15_v2.ckpt"),
+           "10": N("ModelSamplingDiscrete", model=["9", 0], sampling="lcm", zsnr=False), "3": ks(model=["10", 0])})
+    check(r["model"]["file"] == "sdxl.safetensors" and r["model"]["type"] == "checkpoint", f"...also with a node between it and the sampler ({r['model']})")
 
     r = P({**sdxl, **enc, "3": ks(steps=8, denoise=0.35, seed=1, latent_image=["30", 0]), "30": N("LatentUpscaleBy", samples=["31", 0], scale_by=1.5), "31": ks(steps=30, seed=999)})
     check(sets(r, "seed", "steps", "denoise") == (999, 30, 1.0), f"two samplers: the main pass, though the upscale pass has the lower id ({r['settings']})")

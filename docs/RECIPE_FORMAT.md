@@ -95,7 +95,8 @@ Model Librarian's Recipes tab, ready to download what's missing and fill the wor
 optional image (a `data:image/…` URL is also saved with the recipe). Partial recipes are fine:
 missing keys are filled in. A field of the wrong type is dropped or read as its type (a number where
 text belongs becomes text, `"28"` steps become 28, `loras` that isn't a list becomes none), so a
-malformed recipe opens with what could be read; keys the format doesn't name are kept.
+malformed recipe opens with what could be read. Keys the format doesn't name are kept inside `prompt`,
+`settings`, `source` and a model or LoRA object; at the top level they are dropped.
 
 ```js
 if (window.ModelLibrarian?.openRecipe) {

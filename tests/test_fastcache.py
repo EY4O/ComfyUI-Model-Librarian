@@ -200,6 +200,28 @@ def main():
     fc._unlink = real_unlink
     check(fc.sweep() == 1 and not os.path.exists(copy) and key not in fc._read(fastdir), "...and is deleted once ComfyUI lets go of it")
 
+    # ---- the original goes while its copy waits to be deleted: the copy may be the only one now, so it's kept
+    add("loras", name)
+    fc._unlink = held
+    run("remove", [key])
+    away = os.path.join(T.LORA, "Illustrious-away")
+    os.rename(os.path.dirname(style), away)
+    fc._unlink = real_unlink
+    check(fc.sweep() == 0 and state(key) == "offline" and os.path.exists(copy), "waiting to be deleted when the original's drive goes: kept until it's back")
+    fc._unlink = held
+    os.rename(away, os.path.dirname(style))
+    check(state(key) == "removing" and os.path.exists(copy), "...the drive is back with the original on it: waiting to be deleted again")
+    data, mtime = read(style), os.stat(style).st_mtime
+    os.remove(style)
+    fc._unlink = real_unlink
+    check(fc.sweep() == 0 and state(key) == "orphan" and os.path.exists(copy),
+          "waiting to be deleted when the original is deleted: kept, and shown as possibly the only copy")
+    put(T.LORA, "Illustrious/style.safetensors", os.urandom(300_002))
+    check(fc.sweep() == 0 and state(key) == "stale" and read(copy) == data, "...or when the original becomes another file: kept too")
+    put(T.LORA, "Illustrious/style.safetensors", data)
+    os.utime(style, (mtime, mtime))
+    check(state(key) is None and not os.path.exists(copy) and read(style) == data, "...and it goes once the original is there again as it was")
+
     # ---- the original is gone: the copy may be the only one, so it's never deleted without being told to
     add("loras", name)
     data = read(style)
@@ -271,6 +293,22 @@ def main():
     j = add("loras", name)
     check("models folder" in (fc.status()["problem"] or "") and j["failed"] == 1 and not os.path.exists(inside),
           "a folder inside a models folder is refused (every copy would be listed as a second model)")
+    plain = os.path.join(nvme, "ComfyUI", "models")  # (a plain ComfyUI's own models folder: its type folders are in it)
+    fp.models_dir = plain
+    for bad, what in ((T.MODELS, "the shared models folder itself"), (os.path.dirname(T.MODELS), "a folder with the shared models folder inside it"),
+                      (plain, "ComfyUI's own models folder"), (os.path.dirname(plain), "a folder with ComfyUI's own models folder inside it")):
+        smf.config.save({"fast_dir": bad})
+        fc.reset()
+        j = add("loras", name)
+        its = scan_items()
+        info = fc.annotate(its)
+        check("models folder" in (fc.status()["problem"] or "") and j["failed"] == 1 and "models folder" in j["results"][0]["error"]
+              and not info["connected"] and "fast" not in its[0] and not os.path.exists(os.path.join(bad, "fast-drive.json"))
+              and not os.path.exists(os.path.join(bad, "loras")), f"{what} is refused: copies would land where ComfyUI lists models")
+    del fp.models_dir
+    drive = os.path.splitdrive(nvme)[0] + os.sep  # ("E:\\": a whole drive as the fast folder, or as a models folder)
+    check(fc._under(nvme, drive) and fc._under(drive, drive) and fc._within(os.path.join(drive, "loras", "x.safetensors"), drive)
+          and not fc._under(drive, nvme) and not fc._under(nvme + "2", nvme), "inside a folder: a whole drive counts as a folder too, a name that only starts the same doesn't")
     smf.config.save({"fast_dir": "cache"})
     fc.reset()
     st = fc.status()
@@ -284,6 +322,83 @@ def main():
           and "fast" not in its[0] and fp.get_full_path("loras", name) == style, "fast drive not connected: nothing offered, models load from the originals")
     smf.config.save({"fast_dir": fastdir})
     fc.reset()
+
+    # ---- a file that's already where a copy would go isn't the fast drive's: never replaced, so never deleted
+    mine = put(fastdir, "loras/Illustrious/style.safetensors", b"my own file")
+    j = add("loras", name)
+    check(j["failed"] == 1 and "isn't one of the fast drive's copies" in j["results"][0]["error"] and read(mine) == b"my own file"
+          and key not in fc._read(fastdir) and fp.get_full_path("loras", name) == style and os.listdir(os.path.dirname(mine)) == ["style.safetensors"],
+          f"a file of that name was in the fast folder already: not replaced, not listed, the original stays in use ({j.get('results')})")
+    os.remove(mine)
+    theirs = put(fastdir, "text_encoders/qwen/" + os.path.basename(proj), b"another projector")
+    j = add("text_encoders", encname)
+    check(j["failed"] == 1 and read(theirs) == b"another projector" and not os.path.exists(ecopy) and ekey not in fc._read(fastdir),
+          "...the same for the file that goes beside a model: nothing is copied over it, and the model isn't copied either")
+    try:
+        fc._copy_verified(style, theirs)
+        check(False, "the copy routine refuses a file that's there")
+    except FileExistsError:
+        check(read(theirs) == b"another projector" and not os.path.exists(theirs + ".smf-copy"),
+              "the copy routine itself keeps a file that's there, unless it's told the file is the fast drive's own")
+    os.remove(theirs)
+
+    # ---- the list is believed only where it stays inside the fast folder: it may not be this ComfyUI's own
+    #      (a drive from another PC, a hand edit), and what it names gets deleted
+    thesis = put(nvme, "thesis.safetensors", b"not a copy")
+    listed = put(fastdir, "loras/listed.safetensors", read(style))
+    shutil.copystat(style, listed)
+    so = os.stat(style)
+    row = {"source": style, "size": so.st_size, "mtime": so.st_mtime, "sha256": "", "removing": True}  # (as if waiting to be deleted)
+    smf.config._write_path(fc._manifest(fastdir), {"version": 1, "entries": {
+        "../thesis.safetensors": dict(row), "loras/../../thesis.safetensors": dict(row), "loras\\..\\..\\thesis.safetensors": dict(row),
+        thesis.replace("\\", "/"): dict(row), "/thesis.safetensors": dict(row), "loras/relative.safetensors": dict(row, source="thesis.safetensors"),
+        "loras/listed.safetensors": dict(row, extras=["..\\..\\thesis.safetensors", "../../thesis.safetensors", "fine.gguf"])}})
+    fc.reset()
+    got = fc._read(fastdir)
+    check(list(got) == ["loras/listed.safetensors"] and got["loras/listed.safetensors"]["extras"] == ["fine.gguf"],
+          f"a list from elsewhere: entries that lead out of the folder, and paths where a file name belongs, are left out ({list(got)})")
+    check(fc.sweep() == 1 and not os.path.exists(listed) and read(thesis) == b"not a copy" and not fc._read(fastdir),
+          "...so tidying up deletes the copy in the folder, and nothing outside it")
+    try:
+        fc._key_for("..", "x.safetensors")
+        check(False, "'..' isn't a model folder")
+    except ValueError:
+        check(True, "'..' isn't a model folder")
+    elsewhere = os.path.join(nvme, "elsewhere")
+    os.makedirs(elsewhere)
+    lonely = put(fastdir, "loras/lonely.safetensors", b"the only copy")
+    lkey = "loras/lonely.safetensors"
+    smf.config._write_path(fc._manifest(fastdir), {"version": 1, "entries": {
+        lkey: {"source": os.path.join(elsewhere, "__init__.py"), "size": 13, "mtime": 1.0, "sha256": ""}}})
+    fc.reset()
+    j = run("remove", [lkey], "put_back")
+    check(state(lkey) == "orphan" and j["failed"] == 1 and "aren't listed" in j["results"][0]["error"] and os.listdir(elsewhere) == [] and os.path.exists(lonely),
+          f"Put back writes only where models are listed from, whatever the list says ({j.get('results')})")
+    j = run("remove", [lkey], "delete")
+    check(j["ok"] == 1 and not os.path.exists(lonely) and not fc._read(fastdir), "...and such a copy can still be deleted")
+
+    # ---- a link inside the fast folder that leads out of it: nothing is copied through it, nothing deleted behind it
+    linked = put(T.LORA, "Linked/z.safetensors", os.urandom(700))
+    out_dir = os.path.join(nvme, "out")
+    os.makedirs(out_dir)
+    link = os.path.join(fastdir, "loras", "Linked")
+    os.makedirs(os.path.dirname(link), exist_ok=True)
+    if sys.platform == "win32":
+        import _winapi
+        _winapi.CreateJunction(out_dir, link)
+    else:
+        os.symlink(out_dir, link)
+    j = add("loras", os.path.join("Linked", "z.safetensors"))
+    check(j["failed"] == 1 and "leads out" in j["results"][0]["error"] and os.listdir(out_dir) == [], f"a copy isn't made through a link that leads out of the fast folder ({j.get('results')})")
+    behind = put(out_dir, "z.safetensors", b"someone's file")
+    zkey = "loras/Linked/z.safetensors"
+    smf.config._write_path(fc._manifest(fastdir), {"version": 1, "entries": {zkey: {"source": linked, "size": 700, "mtime": os.stat(linked).st_mtime, "sha256": ""}}})
+    fc.reset()
+    check(fc._delete_copy(fastdir, zkey) and read(behind) == b"someone's file" and os.path.isdir(link) and not fc._read(fastdir),
+          "...and a file behind such a link isn't deleted: it's only taken off the list")
+    os.remove(behind)
+    os.rmdir(link) if sys.platform == "win32" else os.remove(link)
+    shutil.rmtree(os.path.dirname(linked))
 
     # ---- HTTP
     from aiohttp import web, ClientSession

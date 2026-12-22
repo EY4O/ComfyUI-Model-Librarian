@@ -17,7 +17,8 @@ are copied to a folder on a fast one (an NVMe SSD), and ComfyUI loads them from 
   returned. In every other case, and on any error, ComfyUI's own answer is. Model Librarian itself works on
   the originals (`paths.full_path`, which turns a copy's path back into its original's).
 * What's on the fast drive is listed in `<folder>/fast-drive.json`. Only files listed there are ever
-  deleted, so the folder can hold other things.
+  replaced or deleted, so the folder can hold other things: a copy isn't made where another file is. The
+  list is believed only where it stays inside the folder (its keys are checked when it's read).
 """
 from __future__ import annotations
 
@@ -128,24 +129,55 @@ def _norm(p: str) -> str:
 
 
 def _under(p: str, root: str) -> bool:
-    return (_norm(p) + os.sep).startswith(_norm(root) + os.sep)
+    """p is root or inside it (root may be a drive: "D:\\\\" ends with the separator already)."""
+    r = _norm(root)
+    return (_norm(p) + os.sep).startswith(r if r.endswith(os.sep) else r + os.sep)
+
+
+def _within(p: str, d: str) -> bool:
+    """p really is inside the folder d: nothing on the way (a junction, a link) leads out of it."""
+    try:
+        return _under(os.path.realpath(p), os.path.realpath(d))
+    except (OSError, ValueError):
+        return False
+
+
+def _model_folders() -> list[str]:
+    """Every folder models are listed from: ComfyUI's own models folder and each folder of each type, the
+    shared models folder, the archive."""
+    roots: list = []
+
+    def take(get):
+        try:
+            v = get()
+        except Exception:
+            return
+        roots.extend(v if isinstance(v, (list, tuple)) else [v])
+
+    def archive():
+        from . import tiering  # late import: tiering imports the library
+        return tiering.archive_dir()
+    take(lambda: paths.sm_info().get("models_root"))
+    take(lambda: getattr(folder_paths, "models_dir", None))
+    take(archive)
+    try:
+        folders = paths._folders()
+    except Exception:
+        folders = []
+    for f in folders:
+        take(lambda f=f: list(folder_paths.get_folder_paths(f)))
+    return [r for r in roots if isinstance(r, str) and r]
 
 
 def misplaced(d: str) -> str | None:
-    """Why this folder can't be the fast drive: it's inside a folder ComfyUI lists models from (every copy
-    would be listed as a second model), or inside the archive."""
-    roots = []
-    try:
-        roots.append(paths.sm_info().get("models_root"))
-        for f in paths._folders():
-            roots += list(folder_paths.get_folder_paths(f))
-        from . import tiering  # late import: tiering imports the library
-        roots.append(tiering.archive_dir())
-    except Exception:
-        pass
-    for r in roots:
-        if r and _under(d, r):
+    """Why this folder can't be the fast drive: it's inside a folder models are listed from, or one of those
+    is inside it. Either way a copy can land where ComfyUI lists models: it would be listed as a second
+    model, and ComfyUI would find it by itself, without asking whether its original is still the same file."""
+    for r in _model_folders():
+        if _under(d, r):
             return f"The fast drive folder is inside a models folder ({r}): give it a folder of its own."
+        if _under(r, d):
+            return f"The fast drive folder has a models folder inside it ({r}): give it a folder of its own."
     return None
 
 
@@ -154,9 +186,39 @@ def _manifest(d: str) -> str:
     return os.path.join(d, _MANIFEST)
 
 
+def _safe_key(key) -> bool:
+    """A key as _key_for makes them: <ComfyUI folder>/<path below it>, with nothing in it that leads out of
+    the fast folder."""
+    if not isinstance(key, str) or "/" not in key:
+        return False
+    section, rel = key.split("/", 1)
+    if not _SECTION.match(section) or not section.strip("."):
+        return False
+    try:
+        return paths.safe_rel_path(rel) == rel
+    except ValueError:
+        return False
+
+
+def _bare(name) -> bool:
+    """A file name and nothing else: no folder, no drive."""
+    return isinstance(name, str) and bool(name.strip(". ")) and not re.search(r'[\\/:]', name)
+
+
 def _entries(data) -> dict:
+    """The list as read, less what this code never writes: a key that leads out of the fast folder, an
+    original without a full path, a path where a file name belongs. The file may not be this ComfyUI's own
+    (a drive carried over from another PC, a hand edit), and what it names gets deleted."""
     entries = data.get("entries") if isinstance(data, dict) else None
-    return {k: e for k, e in (entries or {}).items() if isinstance(e, dict) and e.get("source")}
+    out = {}
+    for k, e in (entries.items() if isinstance(entries, dict) else ()):
+        if not (_safe_key(k) and isinstance(e, dict) and isinstance(e.get("source"), str) and os.path.isabs(e["source"])):
+            continue
+        extras = e.get("extras") or []
+        if not (isinstance(extras, list) and all(_bare(x) for x in extras)):
+            e = dict(e, extras=[x for x in extras if _bare(x)] if isinstance(extras, list) else [])
+        out[k] = e
+    return out
 
 
 def _read(d: str) -> dict:
@@ -179,6 +241,17 @@ def _update(d: str, fn) -> dict:
 
 def _copy_path(d: str, key: str) -> str:
     return os.path.join(d, *key.split("/"))
+
+
+def _listed(d: str, entries: dict) -> set[str]:
+    """Every file the list names: each copy, and what was copied beside it. Only these are the fast drive's
+    to replace or delete."""
+    out = set()
+    for k, e in entries.items():
+        c = _copy_path(d, k)
+        out.add(_norm(c))
+        out.update(_norm(os.path.join(os.path.dirname(c), x)) for x in e.get("extras") or [])
+    return out
 
 
 def _same_time(a: float, b: float) -> bool:
@@ -282,10 +355,15 @@ def _sha256(path: str, cancelled=None) -> str:
     return h.hexdigest()
 
 
-def _copy_verified(src: str, dst: str, progress=None, cancelled=None, known: str | None = None) -> tuple[str, os.stat_result]:
+def _copy_verified(src: str, dst: str, progress=None, cancelled=None, known: str | None = None,
+                   replace: bool = False) -> tuple[str, os.stat_result]:
     """Copy src to dst through a temp file and verify it: hashed as it's read, then read back from the
     target drive and hashed again; `known`, the file's SHA256 from before, must match too. The modified
-    time is kept. -> (sha256, src's stat). Anything wrong raises and leaves nothing behind; src is only read."""
+    time is kept. -> (sha256, src's stat). Anything wrong raises and leaves nothing behind; src is only read.
+    A file that's at dst already is kept and nothing is copied, unless `replace` says it's the fast drive's
+    own (a copy on its list)."""
+    if not replace and os.path.lexists(dst):
+        raise FileExistsError(f"{dst} is there already: nothing copied")
     st = os.stat(src)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     tmp = dst + _TMP
@@ -313,6 +391,8 @@ def _copy_verified(src: str, dst: str, progress=None, cancelled=None, known: str
         if _sha256(tmp, cancelled) != sha:  # reread from the target drive, not the write buffer
             raise OSError("copy verification failed (SHA256 mismatch): nothing copied")
         shutil.copystat(src, tmp)
+        if not replace and os.path.lexists(dst):  # (it appeared while this was copying)
+            raise FileExistsError(f"{dst} is there already: nothing copied")
         os.replace(tmp, dst)
     except BaseException:
         try:
@@ -352,7 +432,7 @@ def _gb(n: float) -> str:
 
 def _key_for(folder: str, name: str) -> str:
     section = paths.canonical(folder) or str(folder or "")
-    if not _SECTION.match(section):
+    if not _SECTION.match(section) or not section.strip("."):
         raise ValueError(f"Not a model folder: {folder!r}")
     return f"{section}/{paths.safe_rel_path(name)}"
 
@@ -372,7 +452,10 @@ def _add_one(folder: str, name: str, progress=None) -> dict:
     if not src or not os.path.isfile(src):
         raise OSError("ComfyUI can't find this model")
     dst = _copy_path(d, key)
-    old = _read(d).get(key)
+    if not _within(dst, d):
+        raise OSError(f"a link inside the fast drive folder leads out of it (on the way to {dst}): nothing copied")
+    entries = _read(d)
+    old = entries.get(key)
     if old and os.path.isfile(dst) and _state(dict(old, removing=False), dst, d) in LONE:
         raise OSError("the copy on the fast drive is of another file that had this name, and may be the only one left: "
                       "see Storage → On the fast drive")
@@ -381,6 +464,11 @@ def _add_one(folder: str, name: str, progress=None) -> dict:
 
     def beside(x):
         return os.path.join(os.path.dirname(dst), os.path.basename(x))
+    ours = _listed(d, entries)
+    for p in [dst] + [beside(x) for x in extras]:
+        if os.path.lexists(p) and _norm(p) not in ours:  # (it would be replaced now, and deleted with the copy later)
+            raise OSError(f"a file that isn't one of the fast drive's copies is already at {p}: move it away, "
+                          "or give the fast drive a folder of its own")
     todo = [x for x in extras if not _same_file(x, beside(x))]
     if have and not todo and not old.get("removing"):
         return {"skipped": True, "size": old.get("size") or 0}
@@ -396,7 +484,7 @@ def _add_one(folder: str, name: str, progress=None) -> dict:
             entry = {k: v for k, v in old.items() if k != "removing"}
         else:
             known = hashing.cached_strict(src)
-            sha, st = _copy_verified(src, dst, progress, _cancel.is_set, known)
+            sha, st = _copy_verified(src, dst, progress, _cancel.is_set, known, replace=_norm(dst) in ours)
             made.append(dst)
             if not known:
                 try:
@@ -406,7 +494,7 @@ def _add_one(folder: str, name: str, progress=None) -> dict:
             entry = {"section": key.split("/", 1)[0], "name": key.split("/", 1)[1], "source": src, "size": st.st_size,
                      "mtime": st.st_mtime, "sha256": sha, "copied": time.time()}
         for x in todo:
-            _copy_verified(x, beside(x), progress, _cancel.is_set, hashing.cached_strict(x))
+            _copy_verified(x, beside(x), progress, _cancel.is_set, hashing.cached_strict(x), replace=_norm(beside(x)) in ours)
             made.append(beside(x))
     except BaseException:
         for p in made:
@@ -452,10 +540,13 @@ def _state(e: dict, cpath: str, d: str) -> str:
              be the only one of what was there before
     orphan   the original is gone and its folder is there: the copy may be the only one
     offline  the original's folder isn't there (its drive isn't connected)
-    removing waiting to be deleted: ComfyUI had the copy open
+    removing waiting to be deleted: ComfyUI had the copy open. Only while nothing is lost with it (it would
+             be ok or moved): if the original has gone or changed since, it's stale, orphan or offline again,
+             and kept
     gone     the copy isn't there any more"""
     if e.get("removing"):
-        return "removing"
+        real = _state(dict(e, removing=False), cpath, d)
+        return "removing" if real in ("ok", "moved") else real
     if not os.path.isfile(cpath):
         return "gone"
     there = os.path.isfile(e["source"])
@@ -469,8 +560,8 @@ def _state(e: dict, cpath: str, d: str) -> str:
 
 
 def _prune(folder: str, d: str) -> None:
-    """Remove the folders a deleted copy leaves empty (never the fast folder itself)."""
-    while _under(folder, d) and _norm(folder) != _norm(d):
+    """Remove the folders a deleted copy leaves empty (never the fast folder itself, nor a link out of it)."""
+    while _under(folder, d) and _norm(folder) != _norm(d) and _within(folder, d):
         try:
             os.rmdir(folder)
         except OSError:
@@ -491,6 +582,8 @@ def _delete_copy(d: str, key: str) -> bool:
               for x in o.get("extras") or []}
     left = False
     for p in [cpath] + [os.path.join(folder, x) for x in e.get("extras") or [] if x not in shared]:
+        if not _within(p, d):  # (a link in the fast folder leads out of it: what's there isn't the fast drive's)
+            continue
         try:
             _unlink(p)
         except FileNotFoundError:
@@ -510,6 +603,9 @@ def _put_back(d: str, key: str, e: dict, progress=None) -> None:
     src = e["source"]
     if os.path.exists(src):
         raise FileExistsError(f"{os.path.basename(src)} is there again")
+    if not any(_under(src, r) for r in _model_folders()):  # (the list says where to write: only where models live)
+        raise OSError(f"its original was in a folder that models aren't listed from any more ({os.path.dirname(src)}): "
+                      f"copy it from the fast drive by hand ({cpath})")
     sha, _st = _copy_verified(cpath, src, progress, _cancel.is_set, e.get("sha256"))
     try:
         hashing.store(src, sha)

@@ -299,7 +299,7 @@ def parse_a1111(text: str, pair: bool = True) -> dict:
 _TEXT_KEYS = ("text", "text_g", "prompt", "positive", "t5xxl", "clip_l", "text_l", "string", "value", "wildcard_text", "populated_text")
 _COND_KEYS = ("conditioning", "conditioning_1", "conditioning_to", "conditioning_from", "conditioning_2", "text_embeds", "original_text_embeds")
 # A node that holds both prompts says which is which (Efficient Loader, Easy-Use and ttN loaders, WanVideoTextEncode, stylers)
-_ROLE_KEYS = {"positive": ("positive_prompt", "text_positive", "positive"), "negative": ("negative_prompt", "text_negative", "negative")}
+_ROLE_KEYS = {"positive": ("positive_prompt", "text_positive", "text_positive_g", "positive"), "negative": ("negative_prompt", "text_negative", "negative")}
 _SAMPLER_RE = re.compile(r"KSampler|SamplerCustom|Sampler \(|sampler", re.I)
 _PIPE_KEYS = ("pipe", "basic_pipe")  # Easy-Use, tinyterraNodes, Impact Pack: the loader's settings travel in one link
 _NOT_A_FILE = ("", "none", "baked vae")
@@ -345,9 +345,10 @@ def _scalar(g: dict, v, keys=("value", "seed", "noise_seed", "int", "number", "f
 _PART_KEY = re.compile(r"^(?:string|text)_?(?:[a-z]|\d+)$")
 
 
-def _text_value(g: dict, v, depth=0) -> str | None:
+def _text_value(g: dict, v, depth=0, role: str | None = None) -> str | None:
     """A string input's value, following links through text and string-building
-    nodes (StringConcatenate's string_a + string_b, text_a/text_b, text1/text2…)."""
+    nodes (StringConcatenate's string_a + string_b, text_a/text_b, text1/text2…).
+    `role`: the prompt being traced ("positive" / "negative"), when the caller knows it."""
     if isinstance(v, str):
         return v
     if not _is_link(v) or depth > 8:
@@ -363,16 +364,18 @@ def _text_value(g: dict, v, depth=0) -> str | None:
     if parts:
         sep = inp.get("delimiter", inp.get("separator", " "))
         sep = sep if isinstance(sep, str) else " "
-        vals = [t for t in (_text_value(g, inp[k], depth + 1) for k in parts) if t]
+        vals = [t for t in (_text_value(g, inp[k], depth + 1, role) for k in parts) if t]
         return sep.join(vals) if vals else None
     # a node named for the prompt it holds (easy positive / easy negative), or holding both (SDXLPromptStyler:
     # the positive leaves by its first output, the negative by its second)
-    pos, neg = (next((inp[k] for k in _ROLE_KEYS[role] if isinstance(inp.get(k), str)), None) for role in ("positive", "negative"))
+    pos, neg = (next((inp[k] for k in _ROLE_KEYS[r] if isinstance(inp.get(k), str)), None) for r in ("positive", "negative"))
     if pos is not None or neg is not None:
+        if role:  # whoever traces a prompt gets that prompt's text, never the other one's
+            return pos if role == "positive" else neg
         return neg if neg is not None and (pos is None or v[1] == 1) else pos
     for k in ("populated_text", "text", "string", "value", "prompt"):
         if _is_link(inp.get(k)):
-            t = _text_value(g, inp[k], depth + 1)
+            t = _text_value(g, inp[k], depth + 1, role)
             if t is not None:
                 return t
     return None
@@ -400,7 +403,7 @@ def _trace_text(g: dict, ref, role: str, depth=0) -> tuple[str | None, tuple | N
             return v, (nid, k)
         # a linked "positive" is conditioning passing through (Wan, ControlNet), not text
         if _is_link(v) and k in _TEXT_KEYS[:7] and k != "positive":
-            t = _text_value(g, v)
+            t = _text_value(g, v, role=role)
             if isinstance(t, str):
                 return t, (nid, k)
             unread = unread or (nid, k)
@@ -464,9 +467,12 @@ def _with_pipe(g: dict, node: dict | None) -> dict:
 
 def _model_file(n: dict) -> str | None:
     """The model file a loader node names: ckpt_name / unet_name, Nunchaku's model_path, and the `model` or
-    `model_name` of a node that calls itself a loader (WanVideoModelLoader, Nunchaku's Qwen loader)."""
+    `model_name` of a node that calls itself a loader (WanVideoModelLoader, Nunchaku's Qwen loader). Only of
+    a loader the chain starts at: one with a MODEL coming in (AnimateDiff's Gen1 loaders) names something
+    else there, its motion module, and the model is further up."""
     inp = n.get("inputs") or {}
-    keys = ("ckpt_name", "unet_name", "model_path") + (("model", "model_name") if "loader" in str(n.get("class_type", "")).lower() else ())
+    first = "loader" in str(n.get("class_type", "")).lower() and not any(_is_link(inp.get(k)) for k in ("model", "unet", "model1"))
+    keys = ("ckpt_name", "unet_name", "model_path") + (("model", "model_name") if first else ())
     return next((inp[k] for k in keys if isinstance(inp.get(k), str) and inp[k].strip().lower() not in _NOT_A_FILE), None)
 
 

@@ -118,7 +118,7 @@ function fastSection(c, f) {
     h("h3", "Fast drive"),
     h("div.smf-dim.small", "For a library on a slow drive (a portable drive, an HDD): a folder on your fastest drive for copies of the models a workflow uses. ",
       "⚡ Copy to the fast drive on the Workflow tab fills it, each copy verified, and ComfyUI loads those models from there. ",
-      "The originals never move; the Storage tab takes the copies off again. Give it a folder of its own, not one inside your models folder. Leave empty to turn this off."),
+      "The originals never move; the Storage tab takes the copies off again. Give it a folder of its own: not a models folder, nor a folder inside one or with one inside it. Leave empty to turn this off."),
     h("div.smf-row.top", field("Fast drive folder", f.fast_dir),
       field("Always leave free on it (GB)", f.fast_keep_free_gb, "Copying stops short of this")));
 }
