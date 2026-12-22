@@ -38,7 +38,7 @@ A model manager built around a shared models folder that works alongside LoRA Ma
 
 - Everything runs on the user's computer. The extension talks to the user's own ComfyUI (127.0.0.1/localhost, or an address they set), to CivitAI's public API without cookies, to the picture sites the user saves from, and to Danbooru's public API for a character's usual tags; nothing goes to the developer. `docs/privacy.html` lists every contact each part makes and was checked against the three codebases on 2026-12-21: recheck it when a part gains a feature that goes online. No analytics anywhere.
 - Every Comfy Registry version of Model Librarian is currently marked "Flagged" (reason unknown, as of 2026-10-26; 1.29.0 still is on 2026-12-21). Don't promise Registry or ComfyUI-Manager installs beyond what works.
-- Site scope (user's choice, 2026-10-26): one suite page plus `privacy.html`. The READMEs remain the detailed documentation.
+- Site scope (user's choice, 2026-10-26): one suite page plus `privacy.html`. Since 2026-12-22 also `changelog.html`: released versions only, added by hand when users can get them, small releases inside their version's entry. The READMEs remain the detailed documentation.
 - Contact: iamlooneth@gmail.com (business email) and GitHub issues/Discussions. The user's personal email must never appear.
 
 ## Brand Commitments

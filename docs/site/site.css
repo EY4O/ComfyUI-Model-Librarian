@@ -354,6 +354,33 @@ main > :not(.wires) { position: relative; z-index: 1; }
 /* the 404 page: one short node, so the footer keeps to the lower part of the screen */
 .doc.lost { min-height: 62vh; }
 
+/* ---------------------------------------------------------------- changelog: a node for each part, a row for each version */
+.changes { max-width: 1000px; margin: 0 auto; padding: 48px 24px 88px; }
+.log-top h1 { margin: 0; font-family: var(--display); font-weight: 650; font-size: clamp(2rem, 4vw, 2.75rem); line-height: 1.08; letter-spacing: -0.025em; }
+.log-top p { margin: 14px 0 0; max-width: 60ch; font-size: 1.0625rem; color: var(--text-2); text-wrap: pretty; }
+.log-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 24px; }
+.log-tools nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.log-show { display: flex; gap: 6px; margin-left: auto; }
+.log-show[hidden] { display: none; }
+.log-show [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.log { margin-top: 32px; }
+.log-ml { --hue: var(--w-model); }
+.log-ext { --hue: var(--w-image); }
+.log-gal { --hue: var(--w-library); }
+.log .node-body { padding: 0 24px; }
+.log article { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 4px 24px; padding: 20px 0; border-top: 1px solid var(--line); scroll-margin-top: 72px; }
+.log article:first-child { border-top: 0; }
+.log .ver { margin: 0; font-variant-numeric: tabular-nums; }
+.log .ver b { display: block; font-size: 1.0625rem; font-weight: 600; }
+.log .ver span { display: block; font-size: 0.8125rem; color: var(--dim); }
+.log h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.5; text-wrap: balance; }
+.log ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.log li { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 8px; padding: 3px 0; max-width: 72ch; color: var(--text-2); text-wrap: pretty; }
+.log li span { font-size: 0.8125rem; line-height: 1.55rem; color: var(--dim); }
+.log .added span { color: var(--text); font-weight: 600; }
+.changes[data-show="added"] li:not(.added), .changes[data-show="fixed"] li:not(.fixed),
+.changes[data-show="added"] article:not(:has(.added)), .changes[data-show="fixed"] article:not(:has(.fixed)) { display: none; }
+
 /* ---------------------------------------------------------------- narrow screens */
 /* the sample workflow goes under the note before its panel gets too narrow for the file names */
 @media (max-width: 1180px) {
@@ -372,6 +399,9 @@ main > :not(.wires) { position: relative; z-index: 1; }
   .also { grid-template-columns: minmax(0, 1fr); max-width: 600px; margin-top: 24px; }
 }
 /* a narrow window: the bar keeps Get the suite, and Ko-fi is in the footer */
+@media (max-width: 940px) {
+  .tabs .t-wide { display: none; }
+}
 @media (max-width: 860px) {
   .bar-end .btn:not(.primary) { display: none; }
 }
@@ -401,6 +431,12 @@ main > :not(.wires) { position: relative; z-index: 1; }
   .foot nav { gap: 0 18px; margin-left: 0; }
   .foot nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
   .doc { padding: 28px 12px 64px; }
+  .changes { padding: 28px 12px 64px; }
+  .log-tools nav a { display: inline-flex; align-items: center; min-height: 44px; }
+  .log-show { margin-left: 0; }
+  .log .node-body { padding: 0 16px; }
+  .log article { grid-template-columns: minmax(0, 1fr); }
+  .log .ver { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
   .doc .node-body { padding: 20px 18px 24px; }
   /* a table's two columns leave the text a 200px strip: each row's heading goes over its text instead */
   .doc tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }

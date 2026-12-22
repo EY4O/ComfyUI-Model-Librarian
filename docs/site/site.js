@@ -29,6 +29,18 @@
     });
   });
 
+  // ---------------------------------------------------------------- the changelog: everything, what was added or what was fixed
+  const log = document.querySelector(".changes"), choose = document.querySelector(".log-show");
+  if (log && choose) {
+    choose.hidden = false;
+    choose.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-show]");
+      if (!btn) return;
+      log.dataset.show = btn.dataset.show;
+      for (const b of choose.children) b.setAttribute("aria-pressed", String(b === btn));
+    });
+  }
+
   // ---------------------------------------------------------------- videos play only while visible
   // (each lies over its still picture and carries its own controls in the markup, for a browser without scripts)
   document.querySelectorAll("video[data-autoplay]").forEach((v) => {
