@@ -1,0 +1,102 @@
+# Changelog
+
+What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
+
+- **1.30** — A fast drive
+  - Copies the models a workflow uses to your fastest drive, checks every copy, and leaves the originals where they are
+  - Reads recipes from more node packs: Efficiency Nodes, Easy-Use, WanVideoWrapper and Nunchaku
+  - Fixed: Undo keeps what it couldn't put back, and says why
+  - Fixed: A download only goes on from a part it can check, and only lands in a model folder
+  - Fixed: Turning CivArchive off stops every lookup
+  - Fixed: A lookup that failed is no longer shown as "nothing found"
+  - Changed: The once-a-day check for newer versions is off until you turn it on, unless you had saved your Settings before
+  - Changed: Only ComfyUI's own page, the extension and programs on your PC get an answer, not other websites
+- **1.29** — Recipes from the Gallery
+  - Opens a recipe sent by the Gallery, to download what's missing and fill the workflow
+- **1.28** — Example workflows
+  - Four example workflows in ComfyUI's Templates, with download links for their models
+- **1.27** — Link a character to yours
+  - A character from a booru post can go into one you already have
+  - Fixed: Two characters with the same name are told apart by their series
+- **1.26** — LoRAs for characters
+  - Link a LoRA to a character, and Character Select loads it with its trigger words
+  - Pick a random character or outfit each run
+  - Fixed: Character Select no longer runs again on every queue
+- **1.25** — Character Select
+  - A node that turns one of your characters into prompt tags, with outfits and a switch for each part
+  - Characters are kept the same in ComfyUI and the Gallery
+- **1.24** — Your characters in one list
+  - One character list for ComfyUI, the Gallery and the browser, filled from Danbooru and other boorus
+- **1.23** — Open in ComfyUI
+  - A Gallery picture's workflow opens in a new tab in ComfyUI
+  - Fixed: Impact Pack's switch nodes no longer stop workflows from loading
+- **1.22** — The Gallery Info node
+  - Tags what a workflow makes with albums, characters, ratings and notes, for the Gallery
+- **1.21** — Models that need a sign-in
+  - The extension can look up models CivitAI only shows signed in, and your key stays in Model Librarian
+- **1.20** — Your own images as recipes
+  - Save what made your image as a recipe right after a run
+  - Fixed: Trigger words are matched through weights and in any alphabet
+- **1.19** — LoRAs in the Workflow tab
+  - Shows trigger words missing from your prompt, and adds them in a click
+  - Compare strengths puts copies of the workflow side by side
+  - Changed: The layout tools are in one Arrange menu
+- **1.18** — Preview a new layout
+  - See the new layout before anything moves, or arrange only the selected nodes
+- **1.17** — Lay a workflow out again
+  - Rebuilds the layout from the connections, with fewer crossing wires
+  - Fixed: Recipe pictures from CivitAI are downloaded whole
+- **1.16** — Tidy layout
+  - Lines up a crowded workflow in one step you can undo
+- **1.15** — Paid and early-access models
+  - Names paid and early-access versions before the download, and says when they become free
+  - Works with the extension on image pages, HuggingFace and CivArchive
+- **1.14** — Model descriptions
+  - CivitAI descriptions are saved and shown in the Library
+  - Fixed: Downloads go to the real folder behind a linked one
+- **1.13** — What else a model needs
+  - Finds the text encoder and VAE a model needs
+- **1.12** — The file that suits your PC
+  - Helps the extension suggest the best file for your graphics card
+- **1.11** — The Chrome extension
+  - Works with Model Librarian for Chrome
+  - The Archive tab makes video thumbnails, and moves originals to another drive with Undo
+- **1.10** — Comfy Desktop
+  - Finds Comfy Desktop's models folder, with no Stability Matrix needed
+- **1.9** — The Archive tab
+  - Turns a folder of images into a report grouped by prompt
+  - Its small pictures still carry their workflow
+- **1.8** — Compare versions
+  - An update and your version side by side
+  - A chart of free space on each drive over time
+  - Fixed: The Library loads small thumbnails instead of full-size previews
+- **1.7** — Removed models
+  - Looks on CivArchive when CivitAI no longer has a file
+  - Shares a workflow with a download link for every model
+  - Finds leftover partial downloads
+- **1.6** — Videos, notes and most used
+  - Reads recipes from videos
+  - Your own rating, note and tags on each model
+  - Sorts the Library by how often you use a model
+- **1.5** — Room on your SSD
+  - Suggests models to archive when the SSD gets too full
+  - Gets every model update in one go
+  - License and details for HuggingFace models
+- **1.4** — Workflow health
+  - Checks all your saved workflows for missing or moved models
+  - Tells you when a model has a newer version
+- **1.3** — Recipes
+  - Reads how an image was made, from ComfyUI, A1111, CivitAI, Fooocus, InvokeAI and more
+  - Fills the open workflow with a recipe, or opens it as a new one
+- **1.2** — SSD and HDD storage
+  - Moves models you don't use to a slower drive, and brings them back when a workflow needs them
+  - Changed: SM Model Fetcher became Model Librarian
+- **1.1** — Saved workflows and duplicates
+  - Repairs saved workflows after models move
+  - Replaces duplicates without using more space
+  - Finds models you never use
+  - Interrupted downloads continue after a restart
+- **1.0** — First version
+  - Finds the models a workflow is missing, and downloads them
+  - A Library of your models with pictures and trigger words
+  - Sorts models into folders by base model, and finds duplicates
