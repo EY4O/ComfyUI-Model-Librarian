@@ -49,7 +49,7 @@ DEFAULTS = {
     "fast_dir": "",               # the fast drive: a folder on your fastest drive for copies of the models a workflow uses; "" = off
     "fast_keep_free_gb": 20.0,    # never fill the fast drive past this much free space
     "recipes_mirror_lm": True,    # also save new recipes to LoRA Manager when it's installed
-    "check_updates": True,        # look for newer CivitAI versions of your models once a day
+    "check_updates": False,       # look for newer CivitAI versions of your models once a day; off until it's ticked in Settings (the Library's Check for updates works either way)
     "use_civarchive": True,       # ask CivArchive about models CivitAI doesn't have (removed ones)
     "nsfw_previews": False,      # allow NSFW preview images
     "blur_nsfw": True,           # blur NSFW cards in the gallery

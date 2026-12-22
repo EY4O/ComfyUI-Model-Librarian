@@ -2,7 +2,7 @@
 // and bulk "Fetch metadata" (hash -> CivitAI lookup).
 import { call, ctx, h, clear, fmtSize, toast, pill, spinner, copy, familyBadge, apiUrl, debounce, lmRescan } from "./util.js";
 import { startDownload, onJobsChange, poll as pollDownloads } from "./downloads.js";
-import { SORTS, sourceOf, filterEntries, sortEntries, stars, ago } from "./libview.js";
+import { SORTS, sourceOf, filterEntries, sortEntries, stars, ago, autoCheckOn } from "./libview.js";
 import { assess, recommend, gpuName, needsTextEncoder, textEncoderOf, MARK } from "./fit.js";
 import { pickCharacter, linkLora, loraLabel } from "./characters.js";
 
@@ -623,11 +623,11 @@ function readSeenRemoved() {
   try { return JSON.parse(localStorage.getItem(SEEN_REMOVED) || "[]"); } catch { return []; }
 }
 
-// Once a day, a minute after ComfyUI opens (Settings → check_updates): look for newer
-// versions in the background and say so when there are some.
+// Once a day, a minute after ComfyUI opens, when it's turned on (Settings → check_updates, off
+// by default): look for newer versions in the background and say so when there are some.
 export async function autoCheckUpdates() {
   try {
-    if (ctx.status?.config?.check_updates === false) return;
+    if (!autoCheckOn(ctx.status?.config)) return;
     let st = await call("/updates");
     if (st.status === "running" || !st.stale) return;
     st = await call("/updates/check", { method: "POST", body: {} });

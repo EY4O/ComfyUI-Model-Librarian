@@ -46,4 +46,6 @@ eq(ids(E), ["a", "b", "c", "d"], "sorting doesn't change the input");
 eq(V.stars(3), "★★★☆☆", "stars");
 eq([V.ago(null), V.ago(1000, 1000 + 3600), V.ago(1000, 1000 + 86400 * 1.5), V.ago(1000, 1000 + 86400 * 12)], ["never", "today", "yesterday", "12 days ago"], "ago");
 eq(V.sourceOf({ model_id: 1, hf: {} }), "civitai", "CivitAI wins when both are known");
+eq([V.autoCheckOn({ check_updates: true }), V.autoCheckOn({ check_updates: false }), V.autoCheckOn({}), V.autoCheckOn(undefined), V.autoCheckOn({ check_updates: "true" })],
+  [true, false, false, false, false], "the once-a-day CivitAI check runs only when it's ticked: not when the setting is missing or the settings aren't loaded");
 process.exit(fail ? 1 : 0);

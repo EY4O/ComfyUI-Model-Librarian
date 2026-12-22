@@ -12,6 +12,10 @@ export const SORTS = {
 
 export const sourceOf = (e) => (e.model_id ? "civitai" : e.hf ? "hf" : "none");
 
+// The once-a-day check for newer versions contacts CivitAI without being asked, so it runs only when it's
+// ticked in Settings: not when the setting is missing, and not before the settings are known.
+export const autoCheckOn = (config) => config?.check_updates === true;
+
 // v.folder, v.family, v.onlyMissing, v.onlyUpdates, v.onlyUnused + unused (Set), v.source,
 // v.minRating, v.search; multiRoot: whether folder paths start with the root name
 export function filterEntries(entries, v, { unused = null, multiRoot = false } = {}) {

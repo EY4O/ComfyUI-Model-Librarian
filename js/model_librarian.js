@@ -434,7 +434,7 @@ app.registerExtension({
     });
     refreshStatus().catch(() => {});
     storage.startEventPolling();
-    setTimeout(() => lib.autoCheckUpdates(), 60000); // newer CivitAI versions, once a day
+    setTimeout(() => lib.autoCheckUpdates(), 60000); // newer CivitAI versions, once a day: only when that's ticked in Settings
     setTimeout(() => storage.checkGoal(), 45000); // SSD free-space goal, once a session
     setTimeout(() => checkLeftovers(), 90000); // unfinished downloads, once a session
     // Fallback launcher for older frontends without action-bar buttons

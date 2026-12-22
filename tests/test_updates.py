@@ -67,8 +67,29 @@ def main():
             await asyncio.sleep(0.01)
         return smf.updates.job_status()
 
+    # ---- the once-a-day check (the browser's timer asks this setting) is off until it's turned on
+    cfg = smf.config
+
+    def stored(fn):  # the settings file, as an earlier version left it
+        if cfg.shared_dir():
+            cfg.update_json(cfg._CONFIG, {}, fn)
+        else:
+            d = cfg._local_cfg()
+            fn(d)
+            cfg._write_path(os.path.join(cfg.local_dir(), cfg._CONFIG), d)
+    check(cfg.DEFAULTS["check_updates"] is False and cfg.load()["check_updates"] is False and cfg.public()["check_updates"] is False,
+          "a fresh install: the once-a-day CivitAI check is off, and the browser is told so")
+    check(cfg.save({"blur_nsfw": True})["check_updates"] is False, "saving other settings doesn't turn it on")
+    stored(lambda d: d.__setitem__("check_updates", True))
+    check(cfg.load()["check_updates"] is True and cfg.save({"blur_nsfw": False})["check_updates"] is True,
+          "saved settings that have it on (every earlier version wrote it with the rest) keep it on")
+    check(cfg.save({"check_updates": False})["check_updates"] is False, "unticked: off")
+    stored(lambda d: d.pop("check_updates", None))
+    check(cfg.load()["check_updates"] is False, "a settings file that doesn't say: off")
+
     st = asyncio.run(run())
     check(st["status"] == "done" and st["total"] == 8 and st["updates"] == 3, f"one CivitAI call per model id; three updates found ({st})")
+    check(cfg.load()["check_updates"] is False, "...by a check started by hand, which doesn't ask the setting")
     check(sorted(int(u.split("/")[-1]) for u in calls) == [100, 200, 300, 400, 500, 600, 700, 800], "each model id asked once (two files of model 400)")
     entries = {e["name"]: e for e in smf.updates.annotate(smf.library.build("loras"))}
     u = entries["style_v1.safetensors"].get("update")
@@ -138,10 +159,21 @@ def main():
                     bad = r.status
                 async with s.get(url + "/updates") as r:
                     status = await r.json()
-                return e, same_name, other, bad, status
+                calls.clear()
+                async with s.post(url + "/updates/check", json={"force": True}) as r:
+                    by_hand = r.status
+                while True:
+                    async with s.get(url + "/updates") as r:
+                        after = await r.json()
+                    if after["status"] != "running":
+                        break
+                    await asyncio.sleep(0.01)
+                return e, same_name, other, bad, status, by_hand, after
         finally:
             await runner.cleanup()
-    e, same_name, other, bad, status = asyncio.run(http())
+    e, same_name, other, bad, status, by_hand, after = asyncio.run(http())
+    check(by_hand == 200 and after["status"] == "done" and len(calls) == 8 and smf.config.load()["check_updates"] is False,
+          "Library → Check for updates asks CivitAI with the once-a-day check off (through the route)")
     check(e.get("update", {}).get("id") == 1005, "the library route carries the update")
     check(same_name["rel"] == "Illustrious/style_v1_v_5.safetensors" and same_name["folder"] == "loras",
           f"new version reusing the old file name gets a version suffix; old file kept ({same_name.get('rel')})")
