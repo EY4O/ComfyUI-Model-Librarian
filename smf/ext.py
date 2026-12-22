@@ -338,7 +338,8 @@ def _plan_from_meta(meta: dict, filename: str, folder_hint: str | None) -> tuple
 
 async def civarchive_copies(sha256: str) -> dict:
     """What CivArchive knows about a file (by SHA256): already yours?, its details, live copies to download
-    (planned into the right folder) and copies on other hosts (links)."""
+    (planned into the right folder) and copies on other hosts (links). A file you have is recognised without
+    asking CivArchive; for any other, civarchive.Off is raised when asking it is turned off in Settings."""
     from . import civarchive
     sha = str(sha256 or "").lower()
     if not re.fullmatch(r"[0-9a-f]{64}", sha):

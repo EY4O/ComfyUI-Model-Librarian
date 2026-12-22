@@ -50,6 +50,19 @@ def enabled() -> bool:
     return bool(config.load().get("use_civarchive", True))
 
 
+class Off(Exception):
+    """Settings -> "Ask CivArchive..." is unticked: CivArchive isn't asked, and nothing it said before is used."""
+
+    def __init__(self):
+        super().__init__("Asking CivArchive is turned off in Model Librarian's Settings")
+
+
+def require() -> None:
+    """Every lookup starts here (by_hash, by_name), so no caller can ask CivArchive with the setting off."""
+    if not enabled():
+        raise Off()
+
+
 def page_url(sha256: str) -> str:
     return f"{BASE}/sha256/{sha256.lower()}"
 
@@ -171,10 +184,11 @@ def parse(pp: dict, sha256: str) -> dict | None:
 
 
 async def by_hash(sha256: str, force: bool = False) -> dict | None:
-    """What CivArchive knows about a file (cached). None if it isn't listed."""
+    """What CivArchive knows about a file (cached). None if it isn't listed. Raises Off when it's turned off."""
     sha = (sha256 or "").lower()
     if not _SHA.match(sha):
         return None
+    require()
     hit = load().get(sha)
     if hit and not force and hit.get("v") == CACHE_V and time.time() - hit.get("fetched", 0) < (TTL if hit.get("found") else TTL_MISS):
         return hit.get("rec")
@@ -197,7 +211,8 @@ def search_hits(pp: dict, filename: str) -> list[str]:
 
 
 async def by_name(filename: str, limit: int = 3) -> list[dict]:
-    """Files CivArchive lists under exactly this name."""
+    """Files CivArchive lists under exactly this name. Raises Off when it's turned off."""
+    require()
     pp = await _page(f"/search?q={quote(_stem(filename))}&rating=all&kind=file")
     out = []
     for sha in search_hits(pp, filename)[:limit]:

@@ -181,6 +181,15 @@ def main():
     pages.clear()
     asyncio.run(smf.sources.resolve("Ember.safetensors", "loras"))
     check(not pages, "turned off in Settings: never asked")
+    refused = []
+    for ask in (lambda: ca.by_hash(SHA), lambda: ca.by_hash(SHA2, force=True), lambda: ca.by_name("Ember.safetensors")):
+        try:
+            asyncio.run(ask())
+            refused.append(False)
+        except ca.Off:
+            refused.append(True)
+    check(refused == [True, True, True] and not pages,
+          f"turned off: no lookup asks CivArchive or uses what it said before, by SHA256 or by name ({refused}, {pages})")
     smf.config.save({"use_civarchive": True})
     out = asyncio.run(smf.sources.resolve("other.safetensors", "loras", {"url": "", "hash": SHA, "hash_type": "sha256"}))
     check(any(c["source"] == "civarchive" for c in out), "a workflow's embedded SHA256 is looked up directly")
@@ -246,6 +255,43 @@ def main():
                                                 "directory": "loras", "hash": SHA, "hash_type": "sha256"}]}}]}
     refs = smf.workflows.refs_of(wf, "a.json")
     check(refs and refs[0]["embedded"] and refs[0]["embedded"]["hash"] == SHA, "LoRA Manager node's own embedded source is read")
+
+    # ---- the routes (Library → Find copies on CivArchive, and the Chrome extension's): refused while it's turned off
+    from aiohttp import web, ClientSession
+    sha_new = "c" * 64  # a file that isn't in the library
+
+    async def over_http():
+        routes = web.RouteTableDef()
+        smf.routes.register(routes)
+        app = web.Application()
+        app.add_routes(routes)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        url = f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}/sm-fetcher"
+
+        async def post(path, body):
+            async with ClientSession() as s:
+                async with s.post(url + path, json=body) as r:
+                    return r.status, await r.json()
+        try:
+            on = [await post("/civarchive/lookup", {"sha256": SHA}), await post("/ext/civarchive", {"sha256": sha_new})]
+            smf.config.save({"use_civarchive": False})
+            pages.clear()
+            off = [await post("/civarchive/lookup", {"sha256": SHA}), await post("/civarchive/lookup", {"sha256": SHA, "force": True}),
+                   await post("/ext/civarchive", {"sha256": sha_new}), await post("/ext/civarchive", {"sha256": SHA})]
+            return on, off, list(pages)
+        finally:
+            smf.config.save({"use_civarchive": True})
+            await runner.cleanup()
+    on, off, asked = asyncio.run(over_http())
+    check(on[0][0] == 200 and on[0][1]["record"]["filename"] == "Ember.safetensors" and on[1][0] == 200 and on[1][1]["status"] == "unknown",
+          f"turned on: both routes answer ({[s for s, _ in on]})")
+    check([s for s, _ in off[:3]] == [409, 409, 409] and all("turned off" in b.get("error", "") for _, b in off[:3]) and not asked,
+          f"turned off: Find copies (also when forced) and the extension's lookup are refused, and CivArchive isn't asked ({[s for s, _ in off]}, {asked})")
+    check(off[3][0] == 200 and off[3][1]["status"] == "have", f"turned off: the extension is still told about a file you have ({off[3]})")
+    check(smf.config.load()["use_civarchive"] is True, "(turned back on for the rest)")
 
     # ---- leftovers of unfinished downloads
     dl = smf.downloader

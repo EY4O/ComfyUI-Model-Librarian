@@ -375,6 +375,8 @@ const status = {
   sections: { loras: "LoRAs", checkpoints: "Checkpoints", diffusion_models: "Diffusion models", embeddings: "Embeddings" },
   sm: { mode: "shared", models_root: "E:\\StabilityMatrix\\Data\\Models" }, destinations: {},
 };
+// ?civarchive=off: Settings → "Ask CivArchive…" unticked (the server refuses the lookup then, as the real one does)
+if (new URLSearchParams(location.search).get("civarchive") === "off") status.config.use_civarchive = false;
 const imgUrl = (n) => `previews/${((n - 1) % 16) + 1}.png`;
 
 export const api = {
@@ -475,7 +477,11 @@ export const api = {
     if (p.startsWith("/storage/history")) return json(storageHistory());
     if (p === "/recipe/link") return json({ item: { ...body.item, status: "present", local: body.file, comfy_name: body.file, matched_by: "your link", note: null } });
     if (p === "/workflows/sources") { await new Promise((r) => setTimeout(r, 500)); const rows = shareRows(body.items || []); return json({ sources: rows, markdown: shareMarkdown(rows, body.title) }); }
-    if (p === "/civarchive/lookup") { await new Promise((r) => setTimeout(r, 400)); return json({ record: ARCHIVE, page_url: ARCHIVE.page_url }); }
+    if (p === "/civarchive/lookup") {
+      if (status.config.use_civarchive === false) return json({ error: "Asking CivArchive is turned off in Model Librarian's Settings" }, 409);
+      await new Promise((r) => setTimeout(r, 400));
+      return json({ record: ARCHIVE, page_url: ARCHIVE.page_url });
+    }
     if (p === "/partials/summary") return json({ count: 0, size: 0, truncated: 0, resumable: 0 });
     if (p === "/partials") return json({ partials: [] });
     if (p === "/hf/details") return json({ repo: body.repo, details: Object.values(LIB).flat().find((x) => x.hf?.repo === body.repo)?.hf });

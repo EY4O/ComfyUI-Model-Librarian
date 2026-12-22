@@ -658,7 +658,7 @@ function itemRow(it) {
   let body = null;
   if (open && it.status === "missing") {
     let list;
-    if (cands === "loading") list = h("div.smf-dim", spinner(), " Searching registry, ComfyUI-Manager list, HuggingFace and CivitAI (then CivArchive)…");
+    if (cands === "loading") list = h("div.smf-dim", spinner(), ` Searching registry, ComfyUI-Manager list, HuggingFace and CivitAI${ctx.status?.config?.use_civarchive === false ? "" : " (then CivArchive)"}…`);
     else if (cands?.error) list = h("div.err", cands.error);
     else if (Array.isArray(cands) && !cands.length) list = h("div.smf-dim", "No source found automatically. Paste a direct link below (CivitAI / HuggingFace).");
     else if (Array.isArray(cands)) list = cands.map((c, i) => candRow(it, c, i));

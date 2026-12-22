@@ -357,6 +357,14 @@ async def scene_stills(b, base, out):
     await b.wait_for(f"{B}('a', 'Open on CivArchive')")
     await asyncio.sleep(0.3)
     (await b.shot()).save(os.path.join(out, "removed.png"))
+    # ...and with CivArchive turned off in Settings: no button, Model Librarian asks nothing; its page is a link to open yourself
+    await b.goto(f"{base}/index.html?tab=library&civarchive=off")
+    await b.wait_for("document.querySelector('.smf-card .smf-chip.gone')")
+    await b.js("document.querySelector('.smf-card .smf-chip.gone').closest('.smf-card').click(); return true")
+    await b.wait_for(f"{B}('.smf-archive a', 'Check on CivArchive')")
+    if not await b.js(f"""return document.querySelector('.smf-archive').textContent.includes('turned off in Settings')
+          && !{B}('button', 'Find copies on CivArchive') && !window.reqs.some((r) => String(r.path || r.url || r).includes('civarchive'))"""):
+        raise RuntimeError("CivArchive turned off: the Library still offers (or made) the lookup")
     await b.goto(f"{base}/index.html?tab=organize")
     await b.js("document.getElementById('demo-cursor').style.display = 'none'; return true")
     await b.wait_for(f"{B}('button', 'Build plan')")

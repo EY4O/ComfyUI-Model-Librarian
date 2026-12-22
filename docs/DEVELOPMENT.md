@@ -59,7 +59,7 @@ Needs a Python with aiohttp and PyYAML (any ComfyUI venv) and Node 20+:
 | `test_character_picker.mjs` | Character Select's picker without a browser: the tags shown, turning one off, the outfit a character starts with, searching |
 | `test_routes.py` | every API route registered once; the route package doesn't shadow the data modules |
 | `test_ui.py` | UI smoke test: every README walkthrough runs against the real frontend in headless Edge (skipped without Edge) |
-| `test_civarchive.py` | CivArchive fallback (only when CivitAI has nothing), removed models, Share's download list, leftover downloads and cut-short models |
+| `test_civarchive.py` | CivArchive fallback (only when CivitAI has nothing), nothing asked while it's turned off in Settings (the lookups and both routes), removed models, Share's download list, leftover downloads and cut-short models |
 | `test_links.py` | recipe models you have under another name: name / similar-name matching, links made by hand, pasted links |
 | `test_history.py` | storage history samples, daily moves, version comparison |
 | `test_thumbs.py` | small WebP thumbnails of large previews for the Library cards |
@@ -88,7 +88,7 @@ The Model Librarian Chrome extension (a separate repo, `EY4O/Chrome-Model-librar
 | `POST /sm-fetcher/ext/companion-download` | `{base_model, file_name, name}` -> downloads one of those from the template's link (SHA256 from HuggingFace); anything not on the list is refused |
 | `GET /sm-fetcher/ext/jobs?ids=` | Those downloads' progress |
 | `GET /sm-fetcher/ext/model?id=` | A CivitAI model's versions and files, slimmed (the Library's "find a better fit"); `&raw=1`: CivitAI's whole answer, asked with your key (the extension's fallback when CivitAI's public API won't show a model) |
-| `POST /sm-fetcher/ext/civarchive` | `{sha256}` -> yours, or CivArchive's live copies planned into the right folder (other hosts as links) |
+| `POST /sm-fetcher/ext/civarchive` | `{sha256}` -> yours, or CivArchive's live copies planned into the right folder (other hosts as links). 409 with `{error}` when asking CivArchive is turned off in Settings (1.30.2+; a file you have is still answered) |
 | `POST /sm-fetcher/ext/download-url` | `{url, folder, dry_run?}` -> a HuggingFace file page into the folder picked (SHA256 from the repo; a same-named file in the folder counts as yours) |
 | `GET /sm-fetcher/ext/characters` | Your characters (1.24.0+): `{characters: [{id, name, series, tag, outfits, has_image}]}`, so **+ Character** knows the ones you have |
 | `POST /sm-fetcher/ext/characters` | `{character, picture?}` -> `{character, created}`: one character from a booru post filed into `characters.json` (JSON only) |

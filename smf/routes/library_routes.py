@@ -94,6 +94,8 @@ def register(routes: web.RouteTableDef) -> None:
             return _err("sha256 required")
         try:
             rec = await civarchive.by_hash(sha, force=bool(b.get("force")))
+        except civarchive.Off as ex:  # turned off in Settings (409, not 403: the extension reads a 403 as ComfyUI refusing it)
+            return _err(str(ex), 409)
         except Exception as ex:
             return _err(f"CivArchive lookup failed: {ex}", 502)
         return web.json_response({"record": rec, "page_url": civarchive.page_url(sha)})

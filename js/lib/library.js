@@ -408,6 +408,12 @@ function archiveBox(e) {
         c.live ? h("a.smf-link", { href: c.url, target: "_blank", rel: "noopener", title: c.url }, (c.filename || "file") + " ↗") : h("span.smf-dim", c.filename || ""))),
       h("div.smf-dim.small", "Share… in the Workflow tab uses a live copy as the download link for this model."));
   };
+  // turned off in Settings: Model Librarian doesn't ask (the server refuses too); the page is still a link to open yourself
+  if (ctx.status?.config?.use_civarchive === false) {
+    clear(out, h("span.smf-dim.small", "Asking CivArchive is turned off in Settings. ",
+      h("a.smf-link", { href: `https://civarchive.com/sha256/${e.sha256}`, target: "_blank", rel: "noopener" }, "Check on CivArchive ↗")));
+    return out;
+  }
   clear(out, h("button.smf-btn.small", { onclick: show, title: "CivArchive tracks copies of models CivitAI no longer has (by SHA256)" }, "Find copies on CivArchive"));
   return out;
 }

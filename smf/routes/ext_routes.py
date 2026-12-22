@@ -5,7 +5,7 @@ import asyncio
 
 from aiohttp import web
 
-from .. import characters, ext
+from .. import characters, civarchive, ext
 from .common import P, _err, _body
 
 
@@ -74,6 +74,8 @@ def register(routes: web.RouteTableDef) -> None:
             return web.json_response(await ext.civarchive_copies(b.get("sha256")))
         except ValueError as ex:
             return _err(str(ex))
+        except civarchive.Off as ex:  # turned off in Settings (409, not 403: the extension reads a 403 as ComfyUI refusing it)
+            return _err(str(ex), 409)
         except Exception as ex:
             return _err(f"CivArchive lookup failed: {ex}", 502)
 
