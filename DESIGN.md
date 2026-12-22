@@ -24,6 +24,9 @@ colors:
   accent: "#2563eb"
   accent-hover: "#1d4fd0"
   on-accent: "#ffffff"
+  kofi: "#ff6433"
+  kofi-hover: "#e85c30"
+  on-kofi: "#161616"
   selection: "rgba(37, 99, 235, 0.45)"
   link: "#8cb8ff"
   link-hover: "#b4d0ff"
@@ -132,6 +135,14 @@ components:
     height: "40px"
   button-primary-hover:
     backgroundColor: "{colors.accent-hover}"
+  button-kofi:
+    backgroundColor: "{colors.kofi}"
+    textColor: "{colors.on-kofi}"
+    rounded: "{rounded.control}"
+    padding: "0 11px"
+    height: "32px"
+  button-kofi-hover:
+    backgroundColor: "{colors.kofi-hover}"
   button-small:
     rounded: "{rounded.control}"
     padding: "0 11px"
@@ -245,12 +256,16 @@ The page is dark only, by decision: it mirrors the apps, which are dark, and dec
 
 ## Colors
 
-A near-neutral charcoal ramp with one action blue, three status hues and a set of ComfyUI slot-type colours that live only on the graph.
+A near-neutral charcoal ramp with one action blue, three status hues and a set of ComfyUI slot-type colours that live only on the graph. One colour is borrowed: Ko-fi's orange, on the one button that leads there.
 
 ### Primary
 - **Librarian Blue** (accent): primary buttons, the current tab, download progress fills, and the base of the text selection tint (**Selection**, accent at 45%). It darkens to **Pressed Blue** (accent-hover) on hover. Darker than the apps' #3b82f6 so white labels pass AA.
 - **On Accent** (on-accent): the white text on blue buttons, on the current tab and on selected text.
 - **Link Blue** (link): inline links and the focus ring. Links lighten to **Link Hover** (link-hover) under the pointer.
+
+### Borrowed: Ko-fi
+- **Ko-fi Orange** (kofi): the fill and border of the bar's Support on Ko-fi button, and nothing else. It is Ko-fi's own brand orange (#FF6433 on Ko-fi's brand page), so the button reads as Ko-fi's. It darkens to **Ko-fi Pressed** (kofi-hover, the orange mixed 10% into Canvas) on hover.
+- **On Ko-fi** (on-kofi): the button's label, in the canvas charcoal. White on Ko-fi Orange is 2.95:1 and fails AA; the charcoal is 6.1:1, and 5.2:1 on hover.
 
 ### Secondary
 - **Missing Red** (missing): Missing pills, the outline and 1px ring on a node whose model is absent. **Missing Ink** (missing-ink) colours the widget values inside a missing node.
@@ -279,7 +294,7 @@ A near-neutral charcoal ramp with one action blue, three status hues and a set o
 
 **The Status Is Not Decoration Rule.** Red, amber and green mean Missing, Moved and OK. They appear only where a model's state is being shown. A status pill in a node's title bar keeps its status colour; only plain tags there go Dim.
 
-**The One Action Colour Rule.** Blue fills only the next action (primary button, current tab) and download progress. Neutral buttons stay grey.
+**The One Action Colour Rule.** Blue fills only the next action (primary button, current tab) and download progress. Neutral buttons stay grey. The one other filled button is Support on Ko-fi, in Ko-fi Orange: it marks Ko-fi's brand, not a second action colour of ours, and the orange is used nowhere else.
 
 **The Named Colour Rule.** Every colour on the page is a `:root` custom property. A new colour is a new named token, not a literal in a rule or an inline style.
 
@@ -340,6 +355,7 @@ Gently rounded on a closed, named scale, and nothing outside it: code chips and 
 - **Shape:** gently rounded (8px), 40px tall, 1px border; 44px below 720px.
 - **Neutral:** Control grey with Strong Hairline border and Ink text, weight 500 at 0.9375rem; hover to Control Hover with a Hover Hairline border.
 - **Primary:** Librarian Blue fill and border, On Accent text; hover to Pressed Blue. Transitions 0.15s on background and border.
+- **Ko-fi:** Ko-fi Orange fill and border, On Ko-fi text; hover to Ko-fi Pressed. Only the bar's small Support on Ko-fi button.
 - **Small:** 32px tall, 11px padding, 0.875rem; used in the bar, inside commands and in group frames.
 - **Focus:** 2px Link Blue outline, 2px offset, 7px corners (every focusable element).
 - **Disabled:** 55% opacity. Icons are 16px stroked SVGs (1.8 stroke) with an 8px gap.
@@ -371,8 +387,8 @@ A 4px track in Track grey, fully round, with a fully round fill: Librarian Blue 
 - **Command field:** Inset background, Strong Hairline border, 9px corners; the command in Mono with a small Copy button at the right that reads "Copied" (or "Selected" when the clipboard is refused) for 1.6s. A visually hidden status region announces the same result to screen readers.
 
 ### Navigation
-- **Bar:** sticky, 52px, Canvas Glass with an 8px backdrop blur and a Hairline bottom border; brand (26px icon, weight 600) then tabs, with Ko-fi and the primary action at the far right.
-- **Tabs:** Soft Ink at 0.9375rem, 6px 12px, 8px corners; hover fills Control grey; the current page fills Librarian Blue with On Accent text, like the app's tab strip. Below 720px tabs are 44px tall at 0.875rem.
+- **Bar:** sticky, 52px, Canvas Glass with an 8px backdrop blur and a Hairline bottom border; brand (26px icon, weight 600) then tabs, with Support on Ko-fi (Ko-fi Orange) and the primary action at the far right. Below 860px the Ko-fi button goes and the footer's Ko-fi link stands in.
+- **Tabs:** Soft Ink at 0.9375rem, 6px 12px, 8px corners; hover fills Control grey; the current page fills Librarian Blue with On Accent text, like the app's tab strip. Below 720px tabs are 44px tall at 0.875rem. The GitHub tab leaves the site, so it opens in a new tab (`target="_blank" rel="noopener"`) and says so in visually hidden text; the other tabs stay in the same tab.
 
 ### Group frame
 ComfyUI's group, coloured by the Derived Group Rule: 12px corners, a 1px border, a tinted body and a deeper-tinted header with the name in weight 600 and a 0.8125rem Soft Ink subtitle. Holds a command, an ordered list and small buttons pinned to the bottom.
@@ -402,6 +418,7 @@ Motion is limited to the wire draw, the sample image fading in (0.6s), scripted 
 - **Don't** add a second shadow, glow or gradient inside a node; depth inside is tonal.
 - **Don't** use the base-model badge colours on wires or dots; they belong to model tags inside the app screenshots.
 - **Don't** fill neutral buttons with blue, or use status colours as decoration.
+- **Don't** put Ko-fi Orange on anything but the Support on Ko-fi button.
 - **Don't** set large type inside a node, except the Note node's headline.
 - **Don't** add a radius outside the named scale, a colour literal outside `:root`, or a hue in an inline style.
 - **Don't** add a light theme; the page is dark like the apps.

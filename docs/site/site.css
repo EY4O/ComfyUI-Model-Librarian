@@ -28,6 +28,9 @@
   --w-library: #34d399;
   --note: #fbbf24;
   --on-accent: #ffffff;
+  --kofi: #ff6433;
+  --kofi-hover: #e85c30;
+  --on-kofi: #161616;
   --link-hover: #b4d0ff;
   --control-hover: #343434;
   --line-hover: #555555;
@@ -96,6 +99,9 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .btn:hover { background: var(--control-hover); border-color: var(--line-hover); color: var(--text); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+/* Support on Ko-fi, in Ko-fi's own orange: dark text, since white on it is under 3:1 */
+.btn.kofi { background: var(--kofi); border-color: var(--kofi); color: var(--on-kofi); }
+.btn.kofi:hover { background: var(--kofi-hover); border-color: var(--kofi-hover); color: var(--on-kofi); }
 .btn:disabled { opacity: 0.55; cursor: default; }
 .btn.small { min-height: 32px; padding: 0 11px; font-size: 0.875rem; }
 .pill {
