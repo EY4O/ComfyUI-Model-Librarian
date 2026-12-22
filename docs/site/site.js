@@ -1,9 +1,83 @@
-// librarian.eternalpose.io: wires between node pins, the sample workflow's "Download all", copy buttons,
-// and videos that play only while they're on screen. The page reads fine without any of it.
+// librarian.eternalpose.io: copy buttons, videos that play only while they're on screen, the top bar's current tab,
+// wires between node pins and the sample workflow's "Download all". The page reads fine without any of it.
+// Each part below stands on its own: the copy buttons, the videos and the top bar's tabs are set up first, so they
+// work even where the sample workflow isn't on the page.
 (() => {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // the stylesheet's own breakpoints, asked the same way (max-width), so the two agree at exactly 960 and 720px
+  const oneColumn = matchMedia("(max-width: 960px)"), phone = matchMedia("(max-width: 720px)");
+
+  // ---------------------------------------------------------------- copy buttons
+  // (the button holds both its labels in one cell, so it keeps its width; the status line is emptied each time, or a
+  // second copy would say the same words and not be read out)
+  const say = document.getElementById("copy-status");
+  const tell = (words) => { if (say) say.textContent = words; };
+  document.querySelectorAll("[data-copy]").forEach((btn) => {
+    const answer = btn.querySelector(".swap > :last-child"), code = document.getElementById(btn.dataset.copy);
+    if (!answer || !code) return;
+    let back = 0;
+    btn.addEventListener("click", async () => {
+      let done = "Copied", said = "Install command copied";
+      try { await navigator.clipboard.writeText(code.textContent); }
+      catch { getSelection().selectAllChildren(code); done = "Selected"; said = "Install command selected; press Ctrl+C to copy"; }
+      answer.textContent = done;
+      btn.classList.add("copied");
+      tell("");
+      setTimeout(() => tell(said), 60);
+      clearTimeout(back);
+      back = setTimeout(() => { btn.classList.remove("copied"); answer.textContent = "Copied"; tell(""); }, 1600);
+    });
+  });
+
+  // ---------------------------------------------------------------- videos play only while visible
+  // (each lies over its still picture and carries its own controls in the markup, for a browser without scripts)
+  document.querySelectorAll("video[data-autoplay]").forEach((v) => {
+    const toggle = v.parentElement.querySelector(".media-toggle");
+    if (reduce || !toggle || !("IntersectionObserver" in window)) { v.preload = "metadata"; return; }  // (its own controls stay)
+    v.controls = false;
+    // a loop longer than five seconds needs a way to stop it (WCAG 2.2.2). The button says what the video is doing,
+    // whoever paused or started it
+    let held = false;   // the reader pressed Pause: it waits for their Play
+    let asked = false;  // the reader pressed Play with less than 40% of it on screen: it plays until it has left the screen
+    let ratio = 0;
+    const show = () => {
+      toggle.querySelector("use").setAttribute("href", v.paused ? "#i-resume" : "#i-pause");
+      toggle.querySelector("span").textContent = v.paused ? "Play" : "Pause";
+    };
+    v.addEventListener("play", show);
+    v.addEventListener("pause", show);
+    toggle.hidden = false;
+    toggle.addEventListener("click", () => {
+      if (v.paused) { held = false; asked = ratio < 0.4; v.play().catch(() => { v.controls = true; }); }
+      else { held = true; asked = false; v.pause(); }
+    });
+    new IntersectionObserver((entries) => {
+      ratio = entries[entries.length - 1].intersectionRatio;
+      if (ratio <= 0) { asked = false; v.pause(); }
+      else if (ratio >= 0.4) { if (!held) v.play().catch(() => { v.controls = true; }); }
+      else if (!asked) v.pause();
+    }, { threshold: [0, 0.4] }).observe(v);
+    show();
+  });
+
+  // ---------------------------------------------------------------- the top bar's current tab follows the reader
+  const tabs = [...document.querySelectorAll('.tabs a[href^="#"]')];
+  const sections = ["gallery", "install"].map((id) => document.getElementById(id)).filter(Boolean);  // (in page order, after the workflow)
+  function currentTab() {
+    if (!sections.length) return;
+    const past = sections.filter((s) => s.getBoundingClientRect().top < innerHeight * 0.5);  // the last one reached
+    const at = past.length ? `#${past[past.length - 1].id}` : "#top";
+    for (const t of tabs) t.getAttribute("href") === at ? t.setAttribute("aria-current", "location") : t.removeAttribute("aria-current");
+  }
+  addEventListener("scroll", () => requestAnimationFrame(currentTab), { passive: true });
+  addEventListener("hashchange", currentTab);
+  currentTab();
+
+  // ---------------------------------------------------------------- wires and the sample workflow: only where both are
   const main = document.querySelector("main");
   const svg = document.querySelector("svg.wires");
+  const graph = document.getElementById("graph");
+  if (!main || !svg || !graph || !document.getElementById("run")) return;
   const NS = "http://www.w3.org/2000/svg";
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 
@@ -46,8 +120,8 @@
   function cutAroundText() {
     const m = main.getBoundingClientRect(), pad = 14;
     const rects = [`<rect x="0" y="0" width="${main.scrollWidth}" height="${main.scrollHeight}" fill="#fff"/>`];
-    // one column (under 960px) puts text between the nodes a wire joins; side by side, wires only ever pass the caption
-    const cut = innerWidth < 960 ? ".step-text, .graph .caption" : ".graph .caption";
+    // one column (960px and under) puts text between the nodes a wire joins; side by side, wires only ever pass the caption
+    const cut = oneColumn.matches ? ".step-text, .graph .caption" : ".graph .caption";
     document.querySelectorAll(cut).forEach((el) => {
       const r = el.getBoundingClientRect();
       if (!r.width) return;
@@ -78,7 +152,7 @@
     svg.setAttribute("width", main.scrollWidth);
     svg.setAttribute("height", main.scrollHeight);
     cutAroundText();
-    const narrow = innerWidth < 720;
+    const narrow = phone.matches;
     for (const [from, to, colour, kind] of WIRES) {
       const a = point(from), b = point(to);
       let p = paths.get(from + to);
@@ -145,21 +219,7 @@
   }
   addEventListener("scroll", () => requestAnimationFrame(reveal), { passive: true });
 
-  // ---------------------------------------------------------------- the top bar's current tab follows the reader
-  const tabs = [...document.querySelectorAll('.tabs a[href^="#"]')];
-  const sections = ["gallery", "install"].map((id) => document.getElementById(id)).filter(Boolean);  // (in page order, after the workflow)
-  function currentTab() {
-    if (!sections.length) return;
-    const past = sections.filter((s) => s.getBoundingClientRect().top < innerHeight * 0.5);  // the last one reached
-    const at = past.length ? `#${past[past.length - 1].id}` : "#top";
-    for (const t of tabs) t.getAttribute("href") === at ? t.setAttribute("aria-current", "location") : t.removeAttribute("aria-current");
-  }
-  addEventListener("scroll", () => requestAnimationFrame(currentTab), { passive: true });
-  addEventListener("hashchange", currentTab);
-  currentTab();
-
   // ---------------------------------------------------------------- the sample workflow
-  const graph = document.getElementById("graph");
   const runBtn = document.getElementById("run");
   const status = document.getElementById("run-status");
   const count = document.getElementById("ml-count");
@@ -273,58 +333,6 @@
   }
 
   runBtn.addEventListener("click", run);
-
-  // ---------------------------------------------------------------- copy buttons
-  // (the button holds both its labels in one cell, so it keeps its width; the status line is emptied each time, or a
-  // second copy would say the same words and not be read out)
-  const say = document.getElementById("copy-status");
-  document.querySelectorAll("[data-copy]").forEach((btn) => {
-    const answer = btn.querySelector(".swap > :last-child");
-    let back = 0;
-    btn.addEventListener("click", async () => {
-      const code = document.getElementById(btn.dataset.copy);
-      let done = "Copied", said = "Install command copied";
-      try { await navigator.clipboard.writeText(code.textContent); }
-      catch { getSelection().selectAllChildren(code); done = "Selected"; said = "Install command selected; press Ctrl+C to copy"; }
-      answer.textContent = done;
-      btn.classList.add("copied");
-      say.textContent = "";
-      setTimeout(() => { say.textContent = said; }, 60);
-      clearTimeout(back);
-      back = setTimeout(() => { btn.classList.remove("copied"); answer.textContent = "Copied"; say.textContent = ""; }, 1600);
-    });
-  });
-
-  // ---------------------------------------------------------------- videos play only while visible
-  // (each lies over its still picture and carries its own controls in the markup, for a browser without scripts)
-  document.querySelectorAll("video[data-autoplay]").forEach((v) => {
-    const toggle = v.parentElement.querySelector(".media-toggle");
-    if (reduce || !toggle || !("IntersectionObserver" in window)) { v.preload = "metadata"; return; }  // (its own controls stay)
-    v.controls = false;
-    // a loop longer than five seconds needs a way to stop it (WCAG 2.2.2). The button says what the video is doing,
-    // whoever paused or started it
-    let held = false;   // the reader pressed Pause: it waits for their Play
-    let asked = false;  // the reader pressed Play with less than 40% of it on screen: it plays until it has left the screen
-    let ratio = 0;
-    const show = () => {
-      toggle.querySelector("use").setAttribute("href", v.paused ? "#i-resume" : "#i-pause");
-      toggle.querySelector("span").textContent = v.paused ? "Play" : "Pause";
-    };
-    v.addEventListener("play", show);
-    v.addEventListener("pause", show);
-    toggle.hidden = false;
-    toggle.addEventListener("click", () => {
-      if (v.paused) { held = false; asked = ratio < 0.4; v.play().catch(() => { v.controls = true; }); }
-      else { held = true; asked = false; v.pause(); }
-    });
-    new IntersectionObserver((entries) => {
-      ratio = entries[entries.length - 1].intersectionRatio;
-      if (ratio <= 0) { asked = false; v.pause(); }
-      else if (ratio >= 0.4) { if (!held) v.play().catch(() => { v.controls = true; }); }
-      else if (!asked) v.pause();
-    }, { threshold: [0, 0.4] }).observe(v);
-    show();
-  });
 
   // ---------------------------------------------------------------- keep the wires on their pins
   let raf = 0;
