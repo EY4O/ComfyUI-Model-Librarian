@@ -13,7 +13,7 @@ tools/install.py              installs/updates the extension into local ComfyUI 
 tools/make-icon.py            draws the logo (docs/images/icon.png, js/assets/logo-64.png)
 tools/example_workflows.py    builds example_workflows/ (the Templates browser's workflows) and their thumbnails
 tools/readme_media/           rebuilds the README screenshots and GIFs (also the UI smoke test's driver)
-docs/                         this file, README images
+docs/                         this file, the guide (GUIDE.md), the README's and the guide's images
 backups/                      copies of installs replaced by the installer, newest 5 per install (git-ignored)
 ```
 
@@ -137,7 +137,7 @@ It needs Pillow and NumPy, and shares Prompto's holographic gradient, orb and ti
 <ComfyUI venv>/Scripts/python.exe tools/readme_media/make_media.py recipe updates   # some scenes
 ```
 
-Scenes: `workflow`, `health`, `recipe`, `updates`, `stills`. Add `--backdrop http://127.0.0.1:8188/` to recapture the ComfyUI page shown behind the window. When the UI changes, update the fake backend so the scenes still run; `sheet.py <gif> <png>` makes a contact sheet for checking a GIF.
+Scenes: `workflow`, `health`, `recipe`, `updates`, `stills`. Add `--backdrop http://127.0.0.1:8188/` to recapture the ComfyUI page shown behind the window. The pictures in `docs/images/` now were made at twice the size with the website's sample pictures and cropped to the window; a run of this tool replaces them with the plainer 1280 px ones, so use `--out <folder>` unless you mean to. When the UI changes, update the fake backend so the scenes still run; `sheet.py <gif> <png>` makes a contact sheet for checking a GIF.
 
 ## Tidy and Re-organize screenshots
 
