@@ -351,6 +351,8 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .doc table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.9375rem; }
 .doc th, .doc td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--text-2); }
 .doc th { color: var(--text); font-weight: 600; width: 34%; }
+/* the 404 page: one short node, so the footer keeps to the lower part of the screen */
+.doc.lost { min-height: 62vh; }
 
 /* ---------------------------------------------------------------- narrow screens */
 /* the sample workflow goes under the note before its panel gets too narrow for the file names */
@@ -400,6 +402,11 @@ main > :not(.wires) { position: relative; z-index: 1; }
   .foot nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
   .doc { padding: 28px 12px 64px; }
   .doc .node-body { padding: 20px 18px 24px; }
+  /* a table's two columns leave the text a 200px strip: each row's heading goes over its text instead */
+  .doc tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .doc tr:last-child { border-bottom: 0; }
+  .doc th, .doc td { display: block; width: auto; padding: 0; border-bottom: 0; }
+  .doc th { margin-bottom: 4px; }
 }
 /* five tabs don't fit a small phone (Android's wider type has no room to spare at 360px): one goes (on the home page
    Privacy, which the footer has too) */

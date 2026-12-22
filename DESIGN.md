@@ -269,20 +269,20 @@ A near-neutral charcoal ramp with one action blue, three status hues and a set o
 
 ### Secondary
 - **Missing Red** (missing): Missing pills, the outline and 1px ring on a node whose model is absent. **Missing Ink** (missing-ink) colours the widget values inside a missing node.
-- **Moved Amber** (moved): Moved pills and rating stars.
+- **Moved Amber** (moved): rating stars. It is the apps' Moved status, seen in their screenshots; no pill on the page itself is Moved, so the stylesheet has no rule for one.
 - **OK Green** (ok): OK pills, which replace Missing in place when a download finishes.
 
 ### Tertiary: slot types
 - **MODEL Violet** (w-model), **CLIP Amber** (w-clip), **VAE Red** (w-vae), **LATENT Pink** (w-latent), **IMAGE Blue** (w-image), and the suite's own **LIBRARY Green** (w-library). They colour wires, pins, node title dots, feature-list ticks and install group frames. The KSampler's progress bar fills with LATENT Pink, since it is producing latents.
 - **Note Amber** (note): the dot of ComfyUI's Note node, which holds the hero headline and the privacy document.
-- Hue comes from classes, never inline styles: a port's pin takes its colour from a type class (`t-model` through `t-library`), a node's dot from its node class, a feature list's ticks from a hue class (`hue-image`, `hue-clip`, `hue-latent`, `hue-library`). Everywhere on the page a node's dot, and its feature list's ticks, are the type the node outputs (MODEL for the Workflow tab and the extension, LIBRARY for Library and Storage, IMAGE for Recipes and Gallery Info); the Gallery, which has no output, takes the type it receives.
+- Hue comes from classes, never inline styles: a port's pin takes its colour from a type class (`t-model` through `t-library`), a node's dot from its node class, a feature list's ticks from a hue class (`hue-model`, `hue-image`, `hue-library`). Everywhere on the page a node's dot, and its feature list's ticks, are the type the node outputs (MODEL for the Workflow tab and the extension, LIBRARY for Library and Storage, IMAGE for Recipes and Gallery Info); the Gallery, which has no output, takes the type it receives.
 
 ### Neutral
 - **Canvas** (canvas): page background, scrollbar track. **Canvas Glass** (canvas-glass, canvas at 94%) is the sticky bar (with blur) and the footer.
 - **Grid Dot** (grid): the 1.2px dots of the canvas grid.
 - **Node Grey** (node): node bodies; also the halo ring around pins and the base that group frames tint.
 - **Title Bar Grey** (node-head): node title bars. **Panel Head** (panel-head) is the faintly blue title bar of the Model Librarian panel node, the one node that is the app itself.
-- **Inset** (panel): widget rows, command fields, list rows inside a node, summary boxes, tables, code chips. **Panel Glass** (panel-glass, inset at 92%) sits over moving video under the media toggle.
+- **Inset** (panel): widget rows, command fields, list rows inside a node, summary boxes, tables. **Panel Glass** (panel-glass, inset at 92%) sits over moving video under the media toggle.
 - **Shot Black** (shot-bg): the backing behind a screenshot or video while it loads.
 - **Control** (control): neutral buttons and tab hover; **Control Hover** (control-hover) for a hovered neutral button.
 - **Track** (track): the unfilled part of progress bars. **Scroll** (scroll): the scrollbar thumb.
@@ -321,15 +321,15 @@ A near-neutral charcoal ramp with one action blue, three status hues and a set o
 - **Port** (400, 0.75rem, +0.02em): port labels. Outputs are UPPERCASE type names (MODEL, IMAGE), inputs are lowercase slot names (model, samples), as ComfyUI writes them.
 
 ### Named Rules
-**The App Voice Rule.** Inside a node, type is app-sized (0.75 to 0.9375rem). Large type exists only outside nodes or in the Note node's headline.
+**The App Voice Rule.** Inside a node that shows the app, type is app-sized (0.75 to 0.9375rem). Reading sizes exist only outside nodes and in a node that speaks to the reader instead: the Note node (the hero headline and lead, the privacy document) and the 404 page's Load Page node.
 
 ## Layout
 
-Pages are a column of steps on the canvas, max 1320px wide with 32px side padding (16px on phones). Each step is a two-column grid, node and text at 7:5 (alternating to 5:7), 56px gap, 72px vertical padding; the hero uses 5:7 and fills the first viewport. The hero graph is a two-column grid of nodes (24px row gap, 64px column gap) so wires have room to curve. Install is a three-column row of group frames, 24px gap. Long documents sit in a single Note node, max 760px.
+Pages are a column of steps on the canvas, max 1320px wide with 32px side padding (16px on phones). Each step is a two-column grid, node and text at 7:5 (alternating to 5:7), 56px gap, 72px vertical padding; the hero uses 5:7 and fills the first viewport. The hero graph is a two-column grid of nodes (24px row gap, 64px column gap) so wires have room to curve. Install is a three-column row of group frames, 24px gap. Long documents sit in a single Note node, max 760px. The 404 page uses the same column for one node: Load Page, with a Missing pill and the missing ring, the message as its headline and two buttons back into the site. It answers at any depth, so its own addresses start at the root.
 
 Spacing steps observed: 6, 8, 12, 16, 24, 32, 56, 72px; node bodies pad 10-12px, widget rows 5px 10px with 6px between rows.
 
-Responsive: at 1180px the hero collapses to one column, the sample workflow under the note, so the panel's file names always fit; at 960px steps and install collapse to one column (node first) at 36px gap; at 720px the bar hides button text and the brand name, node tags hide, the hero graph stacks into a single chain, and wires tighten their curve. Where a single column puts text between two wired nodes, the wire is masked around the text rather than crossing it. Wide screenshots swap to purpose-made narrow crops below 720px (`picture` with a media-matched source; a recording swaps its source and its still picture the same way).
+Responsive: at 1180px the hero collapses to one column, the sample workflow under the note, so the panel's file names always fit; at 960px steps and install collapse to one column (node first) at 36px gap; at 860px the bar drops Support on Ko-fi; at 720px it drops its other button and the brand name, node tags hide, the hero graph stacks into a single chain, and wires tighten their curve; under 380px one tab goes too (Privacy on the home page, Gallery elsewhere), since five don't fit. The script asks for 960px and 720px with the same `max-width` queries as the stylesheet, so the two agree at exactly those widths. Below 720px a document's table stacks each row's heading over its text, since two columns would leave the text a 200px strip. Where a single column puts text between two wired nodes, the wire is masked around the text rather than crossing it. Wide screenshots swap to purpose-made narrow crops below 720px (`picture` with a media-matched source; a recording swaps its source and its still picture the same way).
 
 **The Touch Target Rule.** Below 720px every button (small ones included), the media toggle, each top-bar tab, the brand link and each footer link is at least 44px tall. On desktop buttons stay 40px and small buttons 32px.
 
@@ -347,7 +347,7 @@ Flat tonal layering with one shadow. The canvas is darkest, nodes sit one step l
 
 ## Shapes
 
-Gently rounded on a closed, named scale, and nothing outside it: code chips and the panel node's app icon 5px (`--r-code`); widget rows, the brand logo and the focus ring 7px (`--r-widget`); buttons, tabs, list rows, the media toggle, the preview well and the scrollbar thumb 8px (`--r-control`); commands, summaries and tables 9px (`--r-inset`); nodes and the panel-shot 10px (`--radius`); group frames 12px (`--r-group`); pills and progress bars fully round (`--r-pill`). Pins and title dots are 10px circles. A node's title bar shares the node's top corners; a screenshot body is clipped to the bottom corners (node radius less the 1px border). Borders are 1px hairlines everywhere; the preview placeholder is dashed until its image arrives. Pins overhang the node edge by 6px on their side (inputs left, outputs right) so wires meet the border.
+Gently rounded on a closed, named scale, and nothing outside it: the panel node's app icon 5px (`--r-code`); widget rows, the brand logo and the focus ring 7px (`--r-widget`); buttons, tabs, list rows, the media toggle, the skip link, the preview well and the scrollbar thumb 8px (`--r-control`); commands, summaries and tables 9px (`--r-inset`); nodes 10px (`--radius`); group frames 12px (`--r-group`); pills and progress bars fully round (`--r-pill`). Pins and title dots are 10px circles. A node's title bar shares the node's top corners; a screenshot body is clipped to the bottom corners (node radius less the 1px border). Borders are 1px hairlines everywhere; the preview placeholder is dashed until its image arrives. Pins overhang the node edge by 6px on their side (inputs left, outputs right) so wires meet the border.
 
 ## Components
 
@@ -362,7 +362,7 @@ Gently rounded on a closed, named scale, and nothing outside it: code chips and 
 
 ### Chips (status pills)
 - **Style:** transparent, 22px tall, fully round, 1px border in the text colour, Label type.
-- **State:** Missing (red), Moved (amber), OK (green), Quiet (dim text, Strong Hairline border) for neutral facts like a source name. A pill flips from Missing to OK in place when its download finishes, including when it sits in a node's title bar.
+- **State:** Missing (red), OK (green), Quiet (dim text, Strong Hairline border) for neutral facts like a source name. The apps' third status, Moved (amber), appears only inside their screenshots. A pill flips from Missing to OK in place when its download finishes, including when it sits in a node's title bar.
 
 ### Cards / Containers: the node
 - **Corner Style:** 10px.
@@ -372,21 +372,23 @@ Gently rounded on a closed, named scale, and nothing outside it: code chips and 
 - **Shadow Strategy:** Node float (see Elevation).
 
 ### Screenshot bodies
-- **Shot:** the image or video fills the node body, clipped to the bottom corners.
-- **Fade right:** a wide shot that runs past its node fades out over its last 18% (a mask from opaque at 82% to transparent), so the crop reads as deliberate.
-- **Panel shot:** a screenshot that is itself a panel sits inset in the node (max 500px, 10px corners) with no Shot Black behind it, so its own edges show.
+- **Shot:** the image or video fills the node body, clipped to the bottom corners. Every picture below the first screen loads lazily, and none is much larger than twice its slot: wide shots and stills are 1400px wide, narrow ones 1000px, and a card's picture offers an 800px copy beside the full one (`srcset` with `sizes`).
+- **Panel shot:** a screenshot that is itself a panel fills the node body the same way, 4px under the ports, with no Shot Black behind it, so its own edges show.
+- **Sample data:** the hero's caption says its workflow and models are made up, and one Dim line under the first step says the recordings and screenshots show the real apps with sample models and pictures.
 
 ### Media toggle
-A Pause / Play control over a looping video, bottom-right 12px in from the corner: 36px tall (44px on phones), 8px corners, Strong Hairline border, Panel Glass fill (Control on hover), Label type with a 16px icon. Its label and icon say what the video is doing (Pause while it plays, Play while it doesn't), taken from the video's own play and pause events, with the recording's name added for screen readers. It stays hidden where the video isn't autoplaying: with reduced motion, or without scripts, the video shows native controls instead. A recording lies over its still picture (a lazy `picture` with the narrow crop as a media-matched source), which gives the box its shape and carries the description as its alt text.
+A Pause / Play control over a looping video, bottom-right 12px in from the corner (top-right on the extension's recording, whose own Download button is bottom-right): 36px tall, 8px corners, Strong Hairline border, Panel Glass fill (Control on hover), Label type with a 16px icon. On phones it is a 44px square, 8px in, showing the icon alone with its words kept for screen readers. Its label and icon say what the video is doing (Pause while it plays, Play while it doesn't), taken from the video's own play and pause events, with the recording's name added for screen readers. It stays hidden where the video isn't autoplaying: with reduced motion, or without scripts, the video shows native controls instead. A recording lies over its still picture (a lazy `picture` with the narrow crop as a media-matched source), which gives the box its shape and carries the description as its alt text.
 
 ### Progress bars
 A 4px track in Track grey, fully round, with a fully round fill: Librarian Blue for downloads, LATENT Pink for the sampler.
 
 ### Inputs / Fields: widget rows and commands
 - **Widget row:** Inset background, Hairline border, 7px corners, 30px min height; key in Dim on the left, value in Ink at weight 500 on the right, truncated with an ellipsis.
+- **List row (a model in the panel):** Inset background, Hairline border, 8px corners, four lines: the status pill and the file's name in Title type, which wraps and is never cut, since which file is missing is the point; where it goes, in Dim Label type; its source as a Quiet pill with the size at the right in tabular numerals; then its progress bar. The second line's two messages are stacked in one cell, so the row keeps its height when it says "Verifying".
 - **Command field:** Inset background, Strong Hairline border, 9px corners; the command in Mono, wrapping where it has to and never cut, with a small Copy button at the right that reads "Copied" (or "Selected" when the clipboard is refused) for 1.6s. Both labels are stacked in one cell, so the button keeps its width. A visually hidden status region announces the same result to screen readers, and is emptied afterwards so a second copy is announced too.
 
 ### Navigation
+- **Skip link:** the first tab stop on every page, "Skip to content". Off screen until it has the focus, then a Librarian Blue button with On Accent text at the top left, over the bar; it moves the focus to `main`.
 - **Bar:** sticky, 52px, Canvas Glass with an 8px backdrop blur and a Hairline bottom border; brand (26px icon, weight 600) then tabs, with Support on Ko-fi (Ko-fi Orange) and the primary action at the far right. Below 860px the Ko-fi button goes and the footer's Ko-fi link stands in.
 - **Tabs:** Soft Ink at 0.9375rem, 6px 12px, 8px corners; hover fills Control grey; the current page fills Librarian Blue with On Accent text, like the app's tab strip. Below 720px tabs are 44px tall at 0.875rem. The GitHub tab leaves the site, so it opens in a new tab (`target="_blank" rel="noopener"`) and says so in visually hidden text; the other tabs stay in the same tab.
 
@@ -397,10 +399,10 @@ ComfyUI's group, coloured by the Derived Group Rule: 12px corners, a 1px border,
 A ticked list: an 18px column for a 16px check in the list's hue class, then Soft Ink copy at 1rem with the feature's name in Ink at weight 600. Beside a node it is one column (max 46ch, 10px between rows). Under the Gallery's cards (`.also`) it runs three across with a 12px by 24px gap, 32px below the cards, and collapses to one column (max 600px, like the cards) at 960px. It holds what has no screenshot on the page yet; a feature that gets one moves into a card.
 
 ### Wire
-SVG paths, 2.5px round-capped stroke at 85% opacity, slot-coloured, a cubic bezier with horizontal tangents (out to the right, in from the left). Wires feeding a broken graph sit at 35% until it is fixed. Wires further down draw themselves (stroke-dashoffset, 1.1s, cubic-bezier(0.16, 1, 0.3, 1)) when their target node rises into view.
+SVG paths, 2.5px round-capped stroke at 85% opacity, slot-coloured, a cubic bezier with horizontal tangents (out to the right, in from the left). Wires feeding a broken graph sit at 35% until it is fixed. Wires further down draw themselves (stroke-dashoffset, 1.1s, `--ease-out`: cubic-bezier(0.23, 1, 0.32, 1)) when their target node rises into view, and the pin they reach swells once (0.36s).
 
 ### Motion and reduced motion
-Motion is limited to the wire draw, the sample image fading in (0.6s), scripted progress bars and the looping recipe video. With prefers-reduced-motion the wires are simply present, the image appears without a fade, the demo jumps to its end state and the video shows controls instead of autoplaying. Colour feedback (hover fills, pills turning OK) stays.
+Motion is limited to the wire draw, the sample image fading in (0.4s, from 97% size), scripted progress bars, the three looping recordings, a button shrinking to 97% while pressed, and the ring on the sample workflow's Run button. That ring is the page's one glow: a 2px Librarian Blue outline 5px outside the button that swells and fades, twice (2.4s each) until the workflow has been played in this browser and once (1.4s) on a visit after that, when the button is on screen. With prefers-reduced-motion the wires are simply present, the ring doesn't show, buttons don't shrink, the image fades in without changing size, and the recordings show their own controls instead of autoplaying. The demo still plays in full when the reader starts it, since they asked for it. Colour feedback (hover fills, pills turning OK) stays.
 
 ## Do's and Don'ts
 
@@ -411,14 +413,14 @@ Motion is limited to the wire draw, the sample image fading in (0.6s), scripted 
 - **Do** keep blue for the next action and download progress, and red, amber, green for model status only.
 - **Do** name every new colour and radius as a `:root` token, and set hues with classes.
 - **Do** give every control a 44px target below 720px.
-- **Do** honour prefers-reduced-motion: wires appear without drawing, demos jump to their end state, videos show controls instead of autoplaying.
+- **Do** honour prefers-reduced-motion: wires appear without drawing, nothing glows or plays by itself, videos show controls instead of autoplaying.
 
 ### Don't:
 - **Don't** colour a wire by anything but its ComfyUI slot type, or join two different types.
-- **Don't** add a second shadow, glow or gradient inside a node; depth inside is tonal.
+- **Don't** add a second shadow, glow or gradient inside a node; depth inside is tonal. The Run button's ring (see Motion) is the one exception, and it is an outline, not a blur.
 - **Don't** use the base-model badge colours on wires or dots; they belong to model tags inside the app screenshots.
 - **Don't** fill neutral buttons with blue, or use status colours as decoration.
 - **Don't** put Ko-fi Orange on anything but the Support on Ko-fi button.
-- **Don't** set large type inside a node, except the Note node's headline.
+- **Don't** set large type inside a node that shows the app; reading sizes belong outside nodes, in the Note node and on the 404 page's node.
 - **Don't** add a radius outside the named scale, a colour literal outside `:root`, or a hue in an inline style.
 - **Don't** add a light theme; the page is dark like the apps.

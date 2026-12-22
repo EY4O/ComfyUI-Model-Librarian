@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Model Librarian · Every model in its place</title>
-<meta name="description" content="A free, open-source model manager for ComfyUI that finds and downloads what a workflow is missing, with a browser extension for CivitAI and a gallery for everything you make.">
+<meta name="description" content="Free, open-source model manager for ComfyUI: finds and downloads what a workflow is missing. With a browser extension for CivitAI and a picture gallery.">
 <link rel="canonical" href="https://librarian.eternalpose.io/">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Model Librarian">
 <meta property="og:title" content="Model Librarian · Every model in its place">
 <meta property="og:description" content="Finds and downloads what a ComfyUI workflow is missing, sorts your models, and traces every picture back to what made it. Free and open source.">
 <meta property="og:image" content="https://librarian.eternalpose.io/site/og.png">
@@ -16,7 +19,30 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#161616">
 <link rel="icon" href="site/icon-64.png">
+<link rel="apple-touch-icon" href="site/apple-touch-icon.png">
 <link rel="stylesheet" href="site/site.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Model Librarian",
+  "description": "Free, open-source model manager for ComfyUI: finds and downloads what a workflow is missing, sorts your models and traces every picture back to what made it.",
+  "url": "https://librarian.eternalpose.io/",
+  "image": "https://librarian.eternalpose.io/site/og.png",
+  "applicationCategory": "MultimediaApplication",
+  "softwareRequirements": "ComfyUI",
+  "license": "https://opensource.org/license/mit",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Looneth", "url": "https://eternalpose.io/" },
+  "sameAs": [
+    "https://github.com/EY4O/ComfyUI-Model-Librarian",
+    "https://registry.comfy.org/nodes/comfyui-model-librarian",
+    "https://chromewebstore.google.com/detail/model-librarian/dnopofnpaeindcbbgfhfjkbnjmmjjkcc",
+    "https://github.com/EY4O/Model-Librarian-Gallery"
+  ]
+}
+</script>
 <!-- without scripts: the buttons only a script can answer go, the sample picture simply shows, and the recordings keep their own controls -->
 <noscript><style>[data-copy], #run, .ml-foot .status, #ks-picture { display: none; } .preview noscript { display: contents; }</style></noscript>
 </head>
@@ -169,12 +195,13 @@
     </div>
     <div class="step-text">
       <h2 id="h-workflow">Missing models, found and fetched</h2>
-      <p>Open anyone's workflow and Model Librarian lists every model it can't find, with a source for each. Downloads land in the right folder, checked against their SHA256, and pick up where they stopped.</p>
+      <p>Open anyone's workflow and Model Librarian lists every model it can't find, with a source for each. Downloads land in the right folder and are checked against the source's SHA256 where it publishes one. One that stopped can pick up where it left off.</p>
       <ul class="hue-model">
-        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Looks in the workflow's own links, ComfyUI's templates, HuggingFace, CivitAI and CivArchive.</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Looks in the workflow's own links, your download history, ComfyUI's templates, ComfyUI-Manager's list, HuggingFace, CivitAI and CivArchive.</span></li>
         <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span><b>All saved workflows</b> checked at once, and moved models repointed.</span></li>
         <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span><b>Share</b> a workflow with every model's download link built in.</span></li>
       </ul>
+      <p class="aside">The recordings and screenshots on this page show the real apps, with sample models and pictures.</p>
     </div>
   </section>
 
@@ -221,7 +248,7 @@
     </div>
     <div class="step-text">
       <h2 id="h-store">The SSD keeps what you use</h2>
-      <p>Models you haven't touched in a while move to an archive drive and keep working under the same names. The moment a workflow needs one again, it comes back to the SSD.</p>
+      <p>Models you haven't used in a while are suggested for an archive drive, and you choose which ones move. They keep working under the same names, and after a workflow uses one it comes back to the SSD once ComfyUI is idle.</p>
       <ul class="hue-library">
         <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Set a free-space goal; the least recently used models are suggested first.</span></li>
         <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Every ComfyUI on the same models folder shares one library.</span></li>
@@ -271,7 +298,7 @@
           <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Search with <b>lora:</b>, <b>model:</b>, <b>character:</b> and more; statistics on what you make with.</span></li>
           <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span><b>Open in ComfyUI</b> sends any picture's workflow back to a new tab.</span></li>
           <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>With Model Librarian, each checkpoint and LoRA a picture used is ticked if you have it, or marked <b>Missing</b>.</span></li>
-          <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Indexes your folders where they are. Nothing is copied, and nothing leaves your PC.</span></li>
+          <li><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>Indexes your folders where they are. Nothing is copied or moved, and your pictures stay on your PC unless you send them somewhere.</span></li>
         </ul>
       </div>
     </div>
@@ -283,27 +310,27 @@
     <div class="cards">
       <article class="node card">
         <header class="node-head"><span class="dot"></span><h3>Characters</h3><span class="tag">With ComfyUI</span></header>
-        <div class="shot"><img src="site/gallery-review.webp" alt="To review asks: Is Pip in it? A frog in a raincoat photographing dragonflies in the rain, with Yes, Pip and Not Pip under it, and the next one waiting." width="1200" height="900" loading="lazy"></div>
+        <div class="shot"><img src="site/gallery-review.webp" srcset="site/gallery-review-800.webp 800w, site/gallery-review.webp 1200w" sizes="(max-width: 960px) min(600px, calc(100vw - 40px)), min(403px, calc((100vw - 112px) / 3))" alt="To review asks: Is Pip in it? A frog in a raincoat photographing dragonflies in the rain, with Yes, Pip and Not Pip under it, and the next one waiting." width="1200" height="900" loading="lazy"></div>
         <div class="node-body"><p>Give a character its LoRA, trigger words or tags, and the Gallery finds every image it's in; anything uncertain waits in <b>To review</b> for a yes or no. It's the same list Model Librarian's <b>Character Select</b> uses in ComfyUI, kept in step both ways.</p></div>
       </article>
       <article class="node card">
         <header class="node-head"><span class="dot"></span><h3>Phone and tablet</h3><span class="tag">iPhone and Android</span></header>
-        <div class="shot"><img src="site/gallery-phone.webp" alt="The Gallery on a phone: a grid of the day's illustrations with a bar at the bottom, and a cat in a yellow raincoat open in the viewer with its stars, favourite and save buttons." width="1200" height="900" loading="lazy"></div>
-        <div class="node-body"><p>Pair a phone with a QR code and your library goes with you, over Tailscale: swipe through, pinch to zoom, rate and tag, and <b>save any picture to the phone's photos</b>. Add it to the home screen and it opens like an app.</p></div>
+        <div class="shot"><img src="site/gallery-phone.webp" srcset="site/gallery-phone-800.webp 800w, site/gallery-phone.webp 1200w" sizes="(max-width: 960px) min(600px, calc(100vw - 40px)), min(403px, calc((100vw - 112px) / 3))" alt="The Gallery on a phone: a grid of the day's illustrations with a bar at the bottom, and a cat in a yellow raincoat open in the viewer with its stars, favourite and save buttons." width="1200" height="900" loading="lazy"></div>
+        <div class="node-body"><p>Pair a phone with a QR code and browse your library on it, at home over Wi-Fi or anywhere over Tailscale: swipe through, pinch to zoom, rate and tag. With HTTPS over Tailscale you can also <b>save any picture to the phone's photos</b>, and add the Gallery to the home screen, where it opens like an app.</p></div>
       </article>
       <article class="node card">
         <header class="node-head"><span class="dot"></span><h3>Swipe</h3><span class="tag">Mouse, keys or touch</span></header>
-        <div class="shot"><img src="site/gallery-swipe.webp" alt="Swipe: a grumpy sunflower under an umbrella in the rain, large, with stars to rate it and Favourite and Delete under it." width="1200" height="900" loading="lazy"></div>
+        <div class="shot"><img src="site/gallery-swipe.webp" srcset="site/gallery-swipe-800.webp 800w, site/gallery-swipe.webp 1200w" sizes="(max-width: 960px) min(600px, calc(100vw - 40px)), min(403px, calc((100vw - 112px) / 3))" alt="Swipe: a grumpy sunflower under an umbrella in the rain, large, with stars to rate it and Favourite and Delete under it." width="1200" height="900" loading="lazy"></div>
         <div class="node-body"><p>Go through a day's batch one image at a time: left to delete, right to keep, up to favourite, a star to rate it or an album to file it. Your place is remembered for next time.</p></div>
       </article>
       <article class="node card">
         <header class="node-head"><span class="dot"></span><h3>Compare</h3><span class="tag">Two to eight pictures</span></header>
-        <div class="shot"><img src="site/gallery-compare.webp" alt="Compare: three takes of a red rowing boat on a mountain lake side by side, each with its stars, its seed and its LoRA strength under it, and a line for what is the same in all." width="1080" height="810" loading="lazy"></div>
+        <div class="shot"><img src="site/gallery-compare.webp" srcset="site/gallery-compare-800.webp 800w, site/gallery-compare.webp 1080w" sizes="(max-width: 960px) min(600px, calc(100vw - 40px)), min(403px, calc((100vw - 112px) / 3))" alt="Compare: three takes of a red rowing boat on a mountain lake side by side, each with its stars, its seed and its LoRA strength under it, and a line for what is the same in all." width="1080" height="810" loading="lazy"></div>
         <div class="node-body"><p>Pick a few and they open side by side, zoomed and panned together. Under each is only what made it different: the seed, a LoRA's strength, the parts of the prompt only it has.</p></div>
       </article>
       <article class="node card">
         <header class="node-head"><span class="dot"></span><h3>Find similar</h3><span class="tag">From any picture</span></header>
-        <div class="shot"><img src="site/gallery-similar.webp" alt="Find similar: the search holds similar: lake_00003_.png and says 13 matches, above twelve pictures of the same mountain lake that look alike, starting with the one they were matched to." width="1080" height="810" loading="lazy"></div>
+        <div class="shot"><img src="site/gallery-similar.webp" srcset="site/gallery-similar-800.webp 800w, site/gallery-similar.webp 1080w" sizes="(max-width: 960px) min(600px, calc(100vw - 40px)), min(403px, calc((100vw - 112px) / 3))" alt="Find similar: the search holds similar: lake_00003_.png and says 13 matches, above twelve pictures of the same mountain lake that look alike, starting with the one they were matched to." width="1080" height="810" loading="lazy"></div>
         <div class="node-body"><p>Press <b>S</b> on a picture, or use its right-click menu, and the Gallery lists the ones that look most like it, most alike first.</p></div>
       </article>
       <article class="node card">
@@ -343,7 +370,7 @@
             <li>In Edge, allow extensions from other stores first (Edge offers it on the page).</li>
             <li>Pin <b>Model Librarian</b> to the toolbar.</li>
           </ol>
-          <p class="needs">Needs Model Librarian 1.15 or newer. It updates by itself.</p>
+          <p class="needs">Needs Model Librarian 1.15.2 or newer. It updates by itself.</p>
           <div class="links"><a class="btn small primary" href="https://chromewebstore.google.com/detail/model-librarian/dnopofnpaeindcbbgfhfjkbnjmmjjkcc">Chrome Web Store</a><a class="btn small" href="https://github.com/EY4O/Chrome-Model-Librarian">GitHub<span class="sr">: Model Librarian for Chrome</span></a></div>
         </div>
       </section>
@@ -355,7 +382,7 @@
             <li>Run it. It isn't signed yet, so Windows SmartScreen may ask first: choose More info, then Run anyway.</li>
             <li>Choose <b>Install</b>. It needs no administrator, and adds the Gallery to the Start menu.</li>
           </ol>
-          <p class="needs">A portable ZIP is on the same page. Turn on Updates in Settings and either one keeps itself up to date.</p>
+          <p class="needs">A portable ZIP is on the same page. Turn on Updates in Settings and either one tells you when a new version is out; press Install and it's in place the next time the Gallery starts.</p>
           <div class="links"><a class="btn small primary" href="https://github.com/EY4O/Model-Librarian-Gallery/releases/latest">Latest release</a><a class="btn small" href="https://github.com/EY4O/Model-Librarian-Gallery">GitHub<span class="sr">: Model Librarian Gallery</span></a></div>
         </div>
       </section>

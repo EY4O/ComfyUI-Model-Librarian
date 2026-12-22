@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://librarian.eternalpose.io/sitemap.xml
