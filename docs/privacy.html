@@ -29,49 +29,68 @@
     <header class="node-head"><span class="dot"></span><span class="title">Note</span></header>
     <div class="node-body">
       <h1>Privacy policy</h1>
-      <p class="meta">Model Librarian, Model Librarian for Chrome and Model Librarian Gallery<br>Effective 26 October 2026</p>
+      <p class="meta">Model Librarian, Model Librarian for Chrome and Model Librarian Gallery<br>Effective 21 December 2026</p>
 
       <div class="summary">
         <strong>In short</strong>
         <ul>
           <li>Everything runs on your own computer. The developer has no server and receives none of your data.</li>
           <li>There are no accounts, analytics, ads or tracking in any part of the suite.</li>
-          <li>The browser extension talks to your own ComfyUI, to CivitAI's public API, and to the picture sites you save from, only when you use it.</li>
-          <li>Your CivitAI and HuggingFace keys stay in Model Librarian on your computer. The extension never sees them.</li>
+          <li>The three parts talk to each other on your computer, and to the sites they work with: CivitAI, HuggingFace, CivArchive, GitHub and the picture sites you save from. What each one contacts, and when, is listed below.</li>
+          <li>Your CivitAI and HuggingFace keys are kept by Model Librarian on your computer and are sent only to CivitAI and HuggingFace. The extension never sees them.</li>
         </ul>
       </div>
 
       <h2>Model Librarian for Chrome (the browser extension)</h2>
-      <p>The extension works on Chrome, Edge and other Chromium browsers. It sends models and pictures from the web to your own Model Librarian apps.</p>
+      <p>The extension works on Chrome, Edge and other Chromium browsers. It sends models, recipes, characters and pictures from the web to your own Model Librarian apps.</p>
 
       <h3>What it stores</h3>
-      <p>Stored in your browser, on your device: your settings (such as the address of your ComfyUI), the queue of downloads waiting for ComfyUI, models you've starred to come back to, and the progress of collection downloads.</p>
+      <p>Stored in your browser, on your device: your settings (such as the address of your ComfyUI), the queue of downloads waiting for ComfyUI, models you've starred to come back to, and the progress of collection downloads. It also keeps what your ComfyUI last told it (Model Librarian's version, your graphics card and its memory, free disk space, and whether a CivitAI key is set, never the key itself), a copy of the character list from your Model Librarian, and, for a week, the tags Danbooru suggested for characters you looked up.</p>
 
       <h3>What it reads, and when</h3>
       <ul>
-        <li><strong>CivitAI, HuggingFace and CivArchive pages.</strong> When you open a model page, the extension reads which model it is so it can show its download panel. For CivitAI it asks CivitAI's public API for that model's versions and files, without sending your cookies.</li>
-        <li><strong>Pictures you choose to save.</strong> On the supported picture sites (Pixiv, X, DeviantArt, Danbooru, Gelbooru, Safebooru, yande.re, Konachan, e621 and Pawchive), when you click Save or use the right-click menu, it reads the full-size picture and its title, artist, tags and page address. To get the full-size file it asks the site the way your browser would, with your existing session on that site.</li>
+        <li><strong>CivitAI, HuggingFace and CivArchive pages.</strong> When you open a model page, the extension reads which model it is so it can show its download panel. For CivitAI it asks CivitAI's public API for that model's versions and files, without sending your cookies. If CivitAI doesn't answer that, it asks your Model Librarian to look the model up instead, which uses your CivitAI key; the key never reaches the extension. While your ComfyUI is running, it also reads the ids of the models on the CivitAI page you're on and asks your Model Librarian which of them you have, for the Have and Update badges.</li>
+        <li><strong>CivitAI images.</strong> When you open the extension's panel on a CivitAI image or post, it sends that image's address to your Model Librarian, which reads the image's prompt, settings and models from CivitAI.</li>
+        <li><strong>Pictures you choose to save.</strong> On the supported picture sites (Pixiv, X, DeviantArt, Danbooru, Gelbooru, Safebooru, yande.re, Konachan, e621 and Pawchive), when you click Save or use the right-click menu, it reads the full-size picture and its title, description, artist, tags, characters and page address. To get the full-size file it asks the site the way your browser would, with your existing session on that site. On any other site, right-clicking a picture and choosing Save to Model Librarian Gallery saves that picture with its page's address and title.</li>
+        <li><strong>Characters on booru posts.</strong> On a post on Danbooru, Safebooru, Gelbooru, e621 or e926, when you use + Character, it reads the post's character, series and appearance tags, from the page or from the site's public API. Except on e621 and e926, it also asks Danbooru's public API which tags usually go with each character, which sends the names of up to six of the post's characters to Danbooru. These requests don't carry your cookies.</li>
         <li><strong>The current tab, when you ask.</strong> "Save from this page" in the popup reads the pictures on the tab you're on.</li>
       </ul>
 
       <h3>Where it sends things</h3>
       <div class="table" role="region" aria-label="Where the extension sends data" tabindex="0">
         <table>
-          <tr><th>Your ComfyUI</th><td>Download requests and the details of the model you clicked go to Model Librarian in your own ComfyUI: on this computer (127.0.0.1 or localhost), or at an address you set yourself, such as another of your PCs.</td></tr>
-          <tr><th>Your Downloads folder</th><td>Pictures you save go to Downloads\Model Librarian Gallery, each with a small note of its page address, artist, title and tags, for Model Librarian Gallery to file.</td></tr>
+          <tr><th>Your ComfyUI</th><td>Download requests, the ids of the CivitAI models on the pages you view, the addresses of CivitAI images you open its panel on, and the recipes and characters you save go to Model Librarian in your own ComfyUI: on this computer (127.0.0.1 or localhost), or at an address you set yourself, such as another of your PCs. Send to Prompto hands a recipe to Prompto in that same ComfyUI, if you have it. About every 30 seconds the extension checks whether that ComfyUI is running.</td></tr>
+          <tr><th>CivitAI</th><td>The ids of the models you open, and of those in a collection you download, sent to its public API without your cookies.</td></tr>
+          <tr><th>The picture sites</th><td>Requests for the post or picture you save or add a character from, and, to Danbooru, the names of that post's characters.</td></tr>
+          <tr><th>Your Downloads folder</th><td>Pictures you save go to Downloads\Model Librarian Gallery, each with a small note of its page address, artist, title, description, tags and characters, for Model Librarian Gallery to file. While ComfyUI isn't running, characters you add and CivitAI images you save for the Gallery are left there too, as small files the Gallery picks up.</td></tr>
           <tr><th>The developer</th><td>Nothing. The extension has no server of its own and sends no analytics.</td></tr>
         </table>
       </div>
-      <p>The extension changes request headers only on its own requests: it removes the Origin header on requests to your local ComfyUI, which otherwise refuses them, and sets Pixiv's referrer on requests for Pixiv pictures, which Pixiv requires.</p>
+      <p>The extension changes request headers only on its own requests: it removes the Origin header on requests to your local ComfyUI, which otherwise refuses them, and sets Pixiv's referrer on requests for Pixiv pictures, which Pixiv requires. It asks for access to another address only when you add a ComfyUI on another machine, and only for that address.</p>
 
       <h2>Model Librarian (in ComfyUI)</h2>
-      <p>Model Librarian runs inside your ComfyUI. Its settings, your CivitAI and HuggingFace keys, its download history, recipes and usage data are stored in files in your models folder and ComfyUI folder. It contacts CivitAI, HuggingFace, CivArchive and the sources a workflow names only to look up and download models you ask for, using your keys where those sites require them.</p>
+      <p>Model Librarian runs inside your ComfyUI. Your CivitAI and HuggingFace keys are stored in ComfyUI's user folder. Its settings, download history, recipes, characters, ratings and notes, and usage data are stored in files in your models folder and ComfyUI folder, with small information and preview files beside the models themselves.</p>
+      <p>What it contacts:</p>
+      <ul>
+        <li><strong>CivitAI, HuggingFace and CivArchive</strong>, to look up and download models. A lookup sends a model's name, its id or its file's SHA256 hash.</li>
+        <li><strong>GitHub</strong>, for ComfyUI-Manager's public list of models, when it searches for a model a workflow is missing.</li>
+        <li><strong>Download and picture links</strong>: the ones in a workflow, in ComfyUI's templates and in that list, links you paste, and the preview pictures CivitAI and CivArchive point to.</li>
+        <li><strong>CivitAI, about once a day</strong>, a minute after ComfyUI opens in your browser, to ask whether the models in your library have newer versions or have been taken down. Turn this off in Model Librarian's Settings.</li>
+      </ul>
+      <p>A saved key is sent with requests to its own service, the CivitAI key to CivitAI and the HuggingFace token to HuggingFace, and to no one else.</p>
 
       <h2>Model Librarian Gallery</h2>
-      <p>The Gallery indexes the folders you choose on your computer. Its index, thumbnails and backups stay on your computer. It only contacts the internet if you turn on <strong>Settings → Updates</strong>, to check GitHub's list of releases once a day, and when you use <strong>Open in ComfyUI</strong>, which talks only to the ComfyUI address you set. If you pair a phone or tablet, the Gallery serves your library to that paired device only, on your own network or over your own Tailscale network.</p>
+      <p>The Gallery indexes the folders you choose on your computer. Its index, thumbnails and backups stay on your computer; for a library you make in a folder of its own, they are kept inside that folder. It contacts the internet only for these:</p>
+      <ul>
+        <li><strong>Updates.</strong> With <strong>Settings → Updates</strong> on, it asks GitHub for the latest release about once a day. <strong>Check now</strong> asks when you press it, and <strong>Install</strong> downloads the update from GitHub.</li>
+        <li><strong>Recipes</strong>, which are off until you turn them on. A CivitAI link or a picture's link you paste is read from CivitAI or from that picture's site. CivitAI images the extension saved for the Gallery are read from CivitAI while the Gallery is open.</li>
+        <li><strong>Links you click.</strong> Missing on a model opens a CivitAI search for its name in your browser, and an artist's or source link opens that page.</li>
+      </ul>
+      <p>It also hands things to your own programs when you ask. <strong>Open in ComfyUI</strong>, <strong>Queue variations</strong>, <strong>Get it with Model Librarian</strong> and a recipe's Open buttons send a workflow, or a prompt, settings, models and a small picture, to the ComfyUI address you set. <strong>Send to Eagle</strong> sends the files' locations, tags and notes to Eagle at the address you set, which is this computer unless you change it.</p>
+      <p>If you pair a phone or tablet, the Gallery serves your library to that paired device only, over your own Tailscale network or on your home network (unencrypted there, as Settings says before you agree). A paired device can look, rate, tag, save a picture to itself and move pictures to the Trash. If you turn on HTTPS over Tailscale, Tailscale gets a certificate for your PC's Tailscale name, and certificates are listed in public logs; the Gallery asks first.</p>
 
       <h2>Sharing and selling</h2>
-      <p>No part of the suite sells, shares or transfers your data to anyone. Nothing is used for advertising or to judge creditworthiness.</p>
+      <p>No part of the suite sells your data, or shares or transfers it to anyone beyond the lookups and downloads described above. Nothing is used for advertising or to judge creditworthiness.</p>
 
       <h2>Changes and contact</h2>
       <p>If this policy changes, the new version will be posted on this page with a new date. Questions: <a href="mailto:iamlooneth@gmail.com">iamlooneth@gmail.com</a>, or <a href="https://github.com/EY4O/ComfyUI-Model-Librarian/discussions">GitHub Discussions</a>.</p>
