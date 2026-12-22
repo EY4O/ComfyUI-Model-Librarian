@@ -99,7 +99,7 @@ The Model Librarian Chrome extension (a separate repo, `EY4O/Chrome-Model-librar
 
 Image and post pages use the Recipes routes (`/recipe/analyze`, `/recipes`) and `/download`.
 
-The extension needs the version these routes first shipped in (1.11.0); raise `MIN_ML` in its `lib/comfy.js` if they change incompatibly. Tests: `tests/test_ext.py` (CivitAI faked).
+The extension needs Model Librarian 1.15.2 or newer (`MIN_ML` in its `lib/comfy.js`); raise `MIN_ML` there if these routes change incompatibly. Tests: `tests/test_ext.py` (CivitAI faked).
 
 ## The fast drive (`smf/fastcache.py`)
 
