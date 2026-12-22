@@ -87,6 +87,9 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .brand img { width: 26px; height: 26px; border-radius: var(--r-widget); }
 .tabs { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .tabs a { display: block; padding: 6px 12px; border-radius: var(--r-control); color: var(--text-2); text-decoration: none; font-size: 0.9375rem; transition: background-color 150ms ease, color 150ms ease; }
+/* the changelog: a history clock, its name for screen readers and in the tooltip */
+.tabs .tab-icon { display: flex; align-items: center; justify-content: center; height: 100%; padding: 0 9px; }
+.tab-icon svg.i { width: 19px; height: 19px; }
 .tabs a:hover { background: var(--control); color: var(--text); }
 .tabs a[aria-current] { background: var(--accent); color: var(--on-accent); }
 .bar-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
@@ -399,8 +402,8 @@ main > :not(.wires) { position: relative; z-index: 1; }
   .also { grid-template-columns: minmax(0, 1fr); max-width: 600px; margin-top: 24px; }
 }
 /* a narrow window: the bar keeps Get the suite, and Ko-fi is in the footer */
-@media (max-width: 940px) {
-  .tabs .t-wide { display: none; }
+@media (max-width: 900px) {
+  .tabs a { padding: 6px 10px; }
 }
 @media (max-width: 860px) {
   .bar-end .btn:not(.primary) { display: none; }
@@ -410,6 +413,7 @@ main > :not(.wires) { position: relative; z-index: 1; }
   .brand { min-height: 44px; min-width: 44px; margin-right: 2px; justify-content: center; }
   .brand span { display: none; }
   .tabs a { display: flex; align-items: center; min-height: 44px; padding: 0 6px; font-size: 0.875rem; }
+  .tabs .tab-icon { min-width: 44px; padding: 0; }
   .btn, .btn.small { min-height: 44px; }
   .media-toggle { min-height: 44px; min-width: 44px; padding: 0; justify-content: center; right: 8px; bottom: 8px; }
   .media-toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -444,10 +448,17 @@ main > :not(.wires) { position: relative; z-index: 1; }
   .doc th, .doc td { display: block; width: auto; padding: 0; border-bottom: 0; }
   .doc th { margin-bottom: 4px; }
 }
-/* five tabs don't fit a small phone (Android's wider type has no room to spare at 360px): one goes (on the home page
-   Privacy, which the footer has too) */
-@media (max-width: 379px) {
+/* five tabs and the changelog's clock don't fit a phone (Android's wider type needs some room to spare): one goes (on the
+   home page Privacy, which the footer has too), and the smallest phones get tighter tabs */
+@media (max-width: 479px) {
   .tabs .t-spare { display: none; }
+}
+@media (max-width: 379px) {
+  .tabs a { padding: 0 3px; }
+}
+@media (max-width: 339px) {
+  .tabs { gap: 0; }
+  .tabs a { font-size: 0.8125rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
