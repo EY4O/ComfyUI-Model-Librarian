@@ -306,6 +306,52 @@ function tierPlan() {
     ready_bytes: ready.reduce((a, x) => a + x.size, 0), archived_bytes: 2.13 * GB, restore_on_use: true, queued_restores: 0,
     goal: { drive: "E:\\StabilityMatrix\\Data\\Models", free: 171 * GB, goal: 200 * GB, protect_days: 14, need: 29 * GB, picked: 1, after: 204 * GB, reachable: true } };
 }
+// The fast drive: copies of the models a workflow uses, from the library's drive. The Storage tab always
+// lists it; index.html?…&fast=1 also has the open workflow's scan offer it (the other scenes leave that out).
+const FAST_DEMO = new URLSearchParams(location.search).has("fast");
+const FAST_DIR = "C:\\ModelCache";
+const SM_FOLDER = { checkpoints: "StableDiffusion", loras: "Lora", diffusion_models: "DiffusionModels", text_encoders: "TextEncoders", vae: "VAE" };
+const fastEntry = (section, name, size, days) => ({ key: `${section}/${name.replace(/\\/g, "/")}`, section, name: name.replace(/\\/g, "/"), size,
+  copied: now() - days * 86400, state: "ok", extras: [], path: `${FAST_DIR}\\${section}\\${name}`,
+  source: `E:\\StabilityMatrix\\Data\\Models\\${SM_FOLDER[section]}\\${name}` });
+const fastEntries = [
+  fastEntry("diffusion_models", "Flux\\flux1-dev-Q5_K_M.gguf", 8.42 * GB, 0.2),
+  fastEntry("text_encoders", "t5xxl_fp8_e4m3fn.safetensors", 4.89 * GB, 0.2),
+  fastEntry("vae", "ae.safetensors", 335 * MB, 3),
+];
+Object.assign(sizes, { "ae.safetensors": 335 * MB, "paper_cut_style.safetensors": 228 * MB }); // (what a scan says they weigh)
+let fastJob = { status: "idle" };
+function fastStatus() {
+  return { dir: FAST_DIR, connected: true, free: 412 * GB, keep_free: 20 * GB, problem: null, entries: fastEntries,
+    bytes: fastEntries.reduce((a, x) => a + x.size, 0), job: fastJob };
+}
+function fastMark(items) {
+  for (const it of items) {
+    if (it.status === "present") it.fast = fastEntries.some((e) => e.key === `${it.found_folder}/${it.found_as.replace(/\\/g, "/")}`) ? "on" : "can";
+  }
+  return { dir: FAST_DIR, connected: true, job: fastJob };
+}
+function fastStart(kind, todo) {
+  fastJob = { status: "running", kind, done: 0, total: todo.length, done_bytes: 0, total_bytes: todo.reduce((a, e) => a + e.size, 0),
+    current: todo[0] ? base(todo[0].name) : null, todo };
+  return fastJob;
+}
+// a job moves on by one model on every /fast/job poll, like the real one's progress
+function fastTick() {
+  const j = fastJob;
+  if (j.status !== "running") return j;
+  const e = j.todo[j.done];
+  if (e && j.kind === "add") fastEntries.push(e);
+  if (e && j.kind === "remove") fastEntries.splice(fastEntries.indexOf(e), 1);
+  j.done++;
+  j.done_bytes += e ? e.size : 0;
+  j.current = j.todo[j.done] ? base(j.todo[j.done].name) : null;
+  if (j.done >= j.total) {
+    Object.assign(j, { status: "done", ok: j.total, failed: 0,
+      results: j.todo.map((x) => ({ name: base(x.name), ok: true, size: x.size, removed: j.kind === "remove" })) });
+  }
+  return j;
+}
 const organizePlan = {
   already_sorted: 214, unknown: [{ rel: "mystery_merge.safetensors" }], folders: FAMILIES,
   moves: [
@@ -355,7 +401,10 @@ export const api = {
     await new Promise((r) => setTimeout(r, 60));
     const p = path.replace(/^\/sm-fetcher/, "");
     if (p === "/status") return json(status);
-    if (p === "/scan") return json({ items: scanItems(body.refs), budget: 10.5 * GB, sm_mode: "shared" });
+    if (p === "/scan") {
+      const items = scanItems(body.refs);
+      return json({ items, budget: 10.5 * GB, sm_mode: "shared", fast: FAST_DEMO ? fastMark(items) : null });
+    }
     if (p === "/resolve") { await new Promise((r) => setTimeout(r, 500)); return json({ candidates: candidates(body.value) }); }
     if (p === "/download") return json({ job: startJob(body) });
     if (p === "/jobs") { tickJobs(); return json({ jobs }); }
@@ -385,6 +434,11 @@ export const api = {
       return json({ status: "running", kind: "archive", done: 0, total: (body.ids || []).length });
     }
     if (p === "/tiering/events") return json({ events: [], now: now() });
+    if (p === "/fast/status") return json(fastStatus());
+    if (p === "/fast/job") return json(fastTick());
+    if (p === "/fast/add") return json(fastStart("add", body.models.map((m) => fastEntry(m.folder, m.name, sizes[base(m.name)] || 2.1 * GB, 0))));
+    if (p === "/fast/remove") return json(fastStart("remove", fastEntries.filter((e) => body.keys.includes(e.key))));
+    if (p === "/fast/cancel") return json(fastJob);
     if (p === "/organize/history") return json({ runs: [{ id: "r1", time: now() - 86400 * 3, kind: "organize", count: 42 }] });
     if (p === "/organize/plan") { await new Promise((r) => setTimeout(r, 400)); return json(JSON.parse(JSON.stringify(organizePlan))); }
     if (p === "/recipes" && method === "GET") return json({ recipes: recipes.map(({ _img, ...x }) => x) });

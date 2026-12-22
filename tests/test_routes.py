@@ -24,6 +24,11 @@ GET /ext/characters
 GET /ext/hello
 GET /ext/jobs
 GET /ext/model
+GET /fast/job
+GET /fast/status
+POST /fast/add
+POST /fast/cancel
+POST /fast/remove
 GET /identify
 GET /jobs
 GET /library
@@ -127,6 +132,8 @@ def main():
     check(smf.routes.tiering is smf.tiering and smf.routes.library is smf.library and smf.routes.recipes is smf.recipes,
           "route package doesn't shadow the data modules (tiering, library, recipes)")
     check("storage tiers unavailable" not in log.getvalue(), "startup installs the storage tiers without errors")
+    check("fast drive is unavailable" not in log.getvalue() and getattr(sys.modules["folder_paths"].get_full_path, "_ml_fast", False),
+          "startup wraps ComfyUI's get_full_path for the fast drive")
 
     print("\nFAILED: %d" % check.failed if check.failed else "\nALL PASSED")
     shutil.rmtree(T.ROOT, ignore_errors=True)

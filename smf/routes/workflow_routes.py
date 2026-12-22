@@ -5,7 +5,7 @@ import asyncio
 
 from aiohttp import web
 
-from .. import paths, share, sources, scanrefs, swaps, workflows
+from .. import fastcache, paths, share, sources, scanrefs, swaps, workflows
 from .common import P, _err, _body, _local_by_sha
 
 
@@ -17,7 +17,8 @@ def register(routes: web.RouteTableDef) -> None:
         budget = swaps.budget_bytes()
         items = scanrefs.group(body.get("refs", []), inv, budget)
         await asyncio.to_thread(scanrefs.add_trigger_words, items, inv)
-        return web.json_response({"items": items, "budget": budget,
+        fast = await asyncio.to_thread(fastcache.annotate, items)  # which are on the fast drive, which can go there
+        return web.json_response({"items": items, "budget": budget, "fast": fast,
                                   "sm_mode": paths.sm_info()["mode"]})
 
     @routes.post(P + "/resolve")

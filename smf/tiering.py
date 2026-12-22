@@ -572,7 +572,7 @@ def _archived_files_for(models: list[tuple[str, str]]) -> list[str]:
         full = None
         if section != "*" and paths.is_model_value(name):
             try:
-                full = folder_paths.get_full_path(section, name)
+                full = paths.full_path(section, name, folder_paths)  # (the archived file, not its copy on the fast drive)
             except Exception:
                 full = None
         elif section == "loras" and not paths.is_model_value(name):  # LoRA Manager name

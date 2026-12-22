@@ -3,12 +3,15 @@
 // and come back to the SSD after a workflow uses them.
 import { call, ctx, h, clear, fmtSize, toast, pill, spinner, familyBadge, lmRescan } from "./util.js";
 import { historySection } from "./storehist.js";
+import * as fast from "./fast.js";
 
 const s = { root: null, plan: null, job: null, selReady: new Set(), selArchived: new Set(), busy: false };
 let jobTimer = null;
 
 export function mount(root) {
   s.root = root;
+  fast.attach(render, fast.refresh);
+  fast.refresh(); // the fast drive: its own section, with or without an archive folder
   load();
 }
 
@@ -125,7 +128,7 @@ function render() {
   if (s.busy && !p) return clear(root, intro, h("div.smf-empty", spinner(), " Checking…"));
   if (!p?.archive_dir) {
     return clear(root, intro, h("div.smf-empty", "Choose an archive folder in ", h("b", "Settings → Storage tiers"), " to start (for example ", h("code", "F:\\SMF-Archive"), ")."),
-      historySection());
+      fast.storageSection(), historySection());
   }
   const j = s.job;
   const running = j?.status === "running";
@@ -158,6 +161,7 @@ function render() {
           `Bring ${archSel.length} back to the SSD (${bytes(archSel)})`)),
         table(p.archived, s.selArchived)]
       : h("div.smf-dim", "Nothing archived yet."),
+    fast.storageSection(),
     historySection());
 }
 

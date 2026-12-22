@@ -50,6 +50,7 @@ Needs a Python with aiohttp and PyYAML (any ComfyUI venv) and Node 20+:
 | `test_recipe_parse.py` | image metadata (PNG/JPEG/WebP) from every supported generator, the `tests/fixtures/recipe1.json` cases, CivitAI items, planning, link analysis, recipe store, analyze and plan routes |
 | `test_downloads_vram.py` | UNet relocation, download persistence/retry, partial cleanup, pasted links, VRAM advice |
 | `test_tiering.py` | SSD/HDD tiers: usage tracking, suggestions, the free-space goal, verified archive/restore, restore after use, in-use cleanup, undo |
+| `test_fastcache.py` | the fast drive: verified copies, ComfyUI loading from them while Model Librarian keeps to the originals, the free-space floor, taking copies off, a copy that may be the only one left (original changed or gone) kept until told, an original moved or its drive unplugged, a copy still open, the mmproj beside a GGUF text encoder, the routes |
 | `test_desktop.py` | ComfyUI Desktop folder-key handling |
 | `test_video.py` | recipes from videos written like ComfyUI does (Save Video MP4, Video Helper Suite comment, WebM tags, animated WebP), streamed uploads |
 | `test_notes.py` | your ratings, notes and tags; use counts; the Library routes |
@@ -68,6 +69,7 @@ Needs a Python with aiohttp and PyYAML (any ComfyUI venv) and Node 20+:
 | `test_install_backups.py` | `tools/install.py` keeps the newest backups of each install and leaves other folders in `backups/` alone |
 | `test_lm.mjs` | LoRA Manager widget parsing (frontend) |
 | `test_storehist.mjs` | storage history chart data (frontend) |
+| `test_fast.mjs` | the fast drive: what a workflow's scan offers to copy, and a finished job's notice (frontend) |
 | `test_share.mjs` | model links written into a saved copy of a workflow (frontend) |
 | `test_libview.mjs` | Library filters and sorting (frontend) |
 | `test_recipe_apply.mjs` | filling a workflow with a recipe (adding LoRA loaders), building a txt2img graph, LoRA Manager mirror metadata |
@@ -98,6 +100,19 @@ The Model Librarian Chrome extension (a separate repo, `EY4O/Chrome-Model-librar
 Image and post pages use the Recipes routes (`/recipe/analyze`, `/recipes`) and `/download`.
 
 The extension needs the version these routes first shipped in (1.11.0); raise `MIN_ML` in its `lib/comfy.js` if they change incompatibly. Tests: `tests/test_ext.py` (CivitAI faked).
+
+## The fast drive (`smf/fastcache.py`)
+
+Copies of the models a workflow uses, in a folder on a fast drive (`fast_dir` in the settings; `fast_keep_free_gb` is the free space copying stops short of). It's a cache: the originals are only ever read.
+
+- **Not a model folder.** The folder isn't registered with ComfyUI, so nothing is listed twice and no download lands in it. `install()` wraps `folder_paths.get_full_path` instead (`get_full_path_or_raise` goes through it): ComfyUI finds the file as usual, and when that file has a current copy the copy's path is returned (`fast_path`). Any error returns ComfyUI's own answer. A loader that resolves paths another way (LoRA Manager's) loads the original.
+- **Model Librarian wants the originals** (sidecars, hashes, moves), so its own lookups go through `paths.full_path`, which turns a copy's path back into its original's (`fastcache.original`). Use that, not `folder_paths.get_full_path`, in new code.
+- **The list** is `<fast_dir>/fast-drive.json`: key `<ComfyUI folder>/<name>` (the copy is at that path under the folder) -> the original's path, size, modified time and SHA256, and the files copied beside it (`extras`: what `companions()` finds, today the `mmproj` ComfyUI-GGUF pairs with a text encoder by folder). It's rewritten under its lock file, and only files it lists are ever deleted.
+- **Current** means the copy is there with the entry's size and the original still has the entry's size and modified time (`_current`); nothing is hashed at load time.
+- **States** (`_state`): `ok`; `moved` (the same SHA256 is elsewhere in the library, by the hash cache: the copy is deleted by `sweep`); `stale` (the original is another file now) and `orphan` (it's gone): `LONE`, kept until a request says `lone: "delete"` or, for an orphan, `"put_back"`; `offline` (the original's folder isn't reachable: nothing is done); `removing` (ComfyUI had the copy open: no longer loaded, deleted by a later `sweep`); `gone`. `sweep` runs at startup and with every status request. Keep the rule: a copy is deleted unasked only when the same bytes are provably somewhere else.
+- **Routes** (`smf/routes/fast_routes.py`): `GET /fast/status`, `POST /fast/add` `{models: [{folder, name}]}`, `POST /fast/remove` `{keys, lone?}`, `POST /fast/cancel`, `GET /fast/job`. `/scan` marks each item `fast: "on" | "can" | "kept"` and returns `fast: {dir, connected, job}`. Frontend: `js/lib/fast.js` (the Workflow tab's button, the Storage tab's section).
+
+Tests: `tests/test_fastcache.py` (two folders stand in for the two drives, through the `_device` seam), `tests/test_fast.mjs`. Loading through the wrapper is tested against a stand-in `folder_paths`, not a running ComfyUI.
 
 ## Characters (`characters.json`)
 
@@ -137,7 +152,7 @@ It needs Pillow and NumPy, and shares Prompto's holographic gradient, orb and ti
 <ComfyUI venv>/Scripts/python.exe tools/readme_media/make_media.py recipe updates   # some scenes
 ```
 
-Scenes: `workflow`, `health`, `recipe`, `updates`, `stills`. Add `--backdrop http://127.0.0.1:8188/` to recapture the ComfyUI page shown behind the window. When the UI changes, update the fake backend so the scenes still run; `sheet.py <gif> <png>` makes a contact sheet for checking a GIF.
+Scenes: `workflow`, `health`, `recipe`, `updates`, `stills`, `more`, `archive`, `fast` (the fast drive: `index.html?fast=1` has the fake scan offer it). Add `--backdrop http://127.0.0.1:8188/` to recapture the ComfyUI page shown behind the window. When the UI changes, update the fake backend so the scenes still run; `sheet.py <gif> <png>` makes a contact sheet for checking a GIF.
 
 ## Tidy and Re-organize screenshots
 

@@ -110,6 +110,19 @@ function tiersSection(c, f, st) {
     lmBtn ? h("div.smf-row", lmBtn, h("span.smf-dim.small", "so LoRA Manager's loaders see archived LoRAs")) : null);
 }
 
+// The fast drive (see the Storage tab, and ⚡ on the Workflow tab)
+function fastSection(c, f) {
+  f.fast_dir = h("input.smf-input", { value: c.fast_dir || "", placeholder: "e.g. C:\\ModelCache", style: { minWidth: "320px" } });
+  f.fast_keep_free_gb = h("input.smf-input.small", { type: "number", min: "0", step: "5", value: c.fast_keep_free_gb ?? 20 });
+  return h("section",
+    h("h3", "Fast drive"),
+    h("div.smf-dim.small", "For a library on a slow drive (a portable drive, an HDD): a folder on your fastest drive for copies of the models a workflow uses. ",
+      "⚡ Copy to the fast drive on the Workflow tab fills it, each copy verified, and ComfyUI loads those models from there. ",
+      "The originals never move; the Storage tab takes the copies off again. Give it a folder of its own, not one inside your models folder. Leave empty to turn this off."),
+    h("div.smf-row.top", field("Fast drive folder", f.fast_dir),
+      field("Always leave free on it (GB)", f.fast_keep_free_gb, "Copying stops short of this")));
+}
+
 // Leftovers of unfinished downloads: our .smf-part files, other apps' partial
 // files (browsers, HuggingFace, aria2) and .safetensors files cut short.
 const KIND_LABEL = {
@@ -203,6 +216,7 @@ export async function mountSettings(root) {
       archive_dir: f.archive_dir.value.trim(), archive_after_days: f.archive_after_days.value || 60,
       free_goal_gb: f.free_goal_gb.value || 0, protect_days: f.protect_days.value || 0,
       restore_on_use: f.restore_on_use.checked,
+      fast_dir: f.fast_dir.value.trim(), fast_keep_free_gb: f.fast_keep_free_gb.value === "" ? 20 : f.fast_keep_free_gb.value,
       archive_sections: Object.entries(f.archive_sections).filter(([, el]) => el.checked).map(([k]) => k), nsfw_previews: f.nsfw_previews.checked,
       blur_nsfw: f.blur_nsfw.checked, share_data: f.share_data.checked, models_root: f.models_root.value.trim(), recipes_mirror_lm: f.recipes_mirror_lm.checked, check_updates: f.check_updates.checked, use_civarchive: f.use_civarchive.checked,
       folder_names: Object.fromEntries(Object.entries(famInputs).map(([k, el]) => [k, el.value.trim()]).filter(([, v]) => v)),
@@ -267,6 +281,7 @@ export async function mountSettings(root) {
         h("div.smf-dim.small", "ComfyUI-GGUF: ", st.gguf_installed ? pill("installed", "ok") : pill("not installed", "warn"),
           "  LoRA Manager: ", st.lm_installed ? pill("installed", "ok") : pill("not installed", "dim"))),
       tiersSection(c, f, st),
+      fastSection(c, f),
       partialsSection(),
       h("section",
         h("h3", "Shared models and data"),

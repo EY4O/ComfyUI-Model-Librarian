@@ -33,6 +33,7 @@ A model manager for ComfyUI built around a **shared models folder** — Stabilit
 - 🗃️ **Archive a folder of images** — keep what made every image without keeping the images: point it at a folder (subfolders included) and get a report grouped by prompt, where prompts that differ by a few words become variants of one family, plus a CSV, every recipe, one workflow per prompt variant and small WebP thumbnails that carry their image's workflow — drop one onto ComfyUI to get that exact image back, or click one to open it as a recipe. Re-runs only read new images, and the originals can then move to another drive (logged, undoable) while staying in the archive.
 - 🔗 **Stability Matrix ↔ LoRA Manager** — understands LM's loader nodes, writes SM's own metadata so models show as *connected*, syncs metadata between the two offline, and tells LM to rescan after every change.
 - 💾 **SSD / HDD storage tiers** — models unused for a while are suggested for an archive drive, stay usable under the same names, and come back to the SSD after a workflow uses them. Set a free-space goal and the least recently used models are suggested whenever the SSD runs low; a history chart shows free space on each drive over time.
+- ⚡ **Fast drive** — for a library kept on a portable drive or an HDD: one click copies the models the open workflow uses to a folder on your fastest drive, every copy SHA256-verified, and ComfyUI loads them from there. The originals never move, so taking a model off the fast drive again loses nothing.
 - ♻️ **Duplicates and leftovers** — finds byte-identical copies under any name (quarantine them or replace them with hard links so every path keeps working), plus unfinished downloads from any app and model files that were cut short.
 - 🧹 **Arrange** — right-click the canvas for **Arrange workflow** (or **Arrange N selected nodes**): **Tidy in place** lines up a crowded, spread-out workflow (columns aligned, overlaps and big gaps gone, wires straightened, groups kept, pinned nodes left alone); **Rebuild from connections** lays it out again from its wires, left to right, and shows you the new layout before anything moves. Ctrl+Z undoes either.
 - 🎚️ **LoRAs in your workflow** — each LoRA's trigger words, with the ones missing from the positive prompt highlighted and added in one click; **Compare strengths** opens a copy of the workflow that renders the same prompt and seed at several strengths side by side (0 is without the LoRA).
@@ -135,7 +136,7 @@ Any section whose paths look like `.../Models/<StableDiffusion|Lora|...>` is rec
    New to it? **Templates → comfyui-model-librarian** has four example workflows to start from.
 3. **Library → Fetch metadata** to identify your existing models on CivitAI (previews, trigger words, base models).
 4. **Organize → Build plan** to sort them into base-model folders.
-5. Optional: set an archive folder in **Settings → Storage tiers** to start tiering.
+5. Optional: set an archive folder in **Settings → Storage tiers** to start tiering, or, if your models live on a slow drive, a folder on your fastest one in **Settings → Fast drive**.
 
 ---
 
@@ -171,6 +172,23 @@ Models already in a matching family folder are left alone, and custom sub-folder
 - **Still usable** — archive folders are registered with ComfyUI, so archived models keep their exact names; workflows don't change, they just load more slowly. Use **Settings → Add archive folders to LoRA Manager** once so LM's loaders see them.
 - **Coming back** — after a prompt uses an archived model, it's copied back to the SSD once the queue is idle. A different file is never deleted.
 - **Free-space goal** — **Settings → Storage tiers → Keep free on the SSD**: when the drive holding your models has less free space than that, the Storage tab also suggests the least recently used models (oldest first) until archiving them would meet the goal, marked *for free-space goal*. Models used in the last 14 days (adjustable) are never suggested. If the goal can't be reached that way, it says so. You get one notice per session while the SSD is below the goal.
+</details>
+
+<details>
+<summary><b>⚡ Fast drive</b></summary>
+
+For a library that lives on a slow drive (a portable drive, an HDD, a network share) in a PC that also has a fast one. The storage tiers move models you don't use off the SSD; this copies the ones you're using onto it.
+
+- **Set it up** — **Settings → Fast drive**: a folder on your fastest drive (for example `C:\ModelCache`) and how much space to always leave free there (20 GB by default). Give it a folder of its own, not one inside your models folder.
+- **Copy what a workflow uses** — the Workflow tab shows **⚡ Copy N to the fast drive** with the total size. Each model is copied to `<folder>/<ComfyUI folder>/<same path>`, hashed as it's read, then read back from the fast drive and hashed again (and compared with its known SHA256 when there is one). A copy that doesn't match is thrown away. Models already on that drive aren't offered.
+- **Loading** — ComfyUI still lists every model once, under its usual name, so workflows don't change. When it loads a model that has a copy, it reads the copy. Keep the drive with the originals connected: models are listed from it.
+- **The originals never move** — nothing on the slow drive is changed or deleted. **Storage → On the fast drive** lists the copies; **Take off** deletes copies only, and ComfyUI loads the originals again.
+- **When an original changes or disappears** — a copy is used only while its original still has the size and modified time it was copied with. If the original is replaced or deleted, the copy stops being loaded and is kept, since it may be the only one left: **Put back** copies it to where the original was (verified), **Delete** removes it. A copy is removed without asking only when the same file, by SHA256, is somewhere else in your library, for example after Organize moved it.
+- **Good to know** — a copy ComfyUI still has open is deleted once it lets go of it (after a restart at the latest). LoRAs named in LoRA Manager's own nodes load from where they are, because its loaders find files themselves. The vision projector (`mmproj`) ComfyUI-GGUF looks for beside a Qwen text encoder is copied along with it.
+
+![The Workflow tab offering to copy a workflow's model to the fast drive](docs/images/fast-workflow.png)
+
+![The models on the fast drive, in the Storage tab](docs/images/fast-drive.png)
 </details>
 
 <details>
@@ -354,7 +372,7 @@ On current ComfyUI frontends, a workflow with one of ComfyUI-Impact-Pack's switc
 So you know exactly what you're installing:
 
 - **Online:** it talks to CivitAI and HuggingFace (model details, previews, downloads, update checks), reads ComfyUI-Manager's public model list from GitHub, and asks CivArchive about files CivitAI doesn't have (can be turned off). Downloads only start when you click; the update check runs once a day and can be turned off in **Settings**. API keys are only sent to the service they belong to.
-- **On disk:** it writes models into your model folders, moves files when you run Organize or the storage tiers, and keeps its own data (registry, hash cache, recipes, notes, settings) in the shared data folder. Duplicate copies are hard-linked only when you click **Replace with hard links** and confirm, and leftover downloads are deleted only when you tick them and confirm.
+- **On disk:** it writes models into your model folders, moves files when you run Organize or the storage tiers, copies models into the fast drive folder when you ask (with its list of them, `fast-drive.json`; only files on that list are ever deleted from it), and keeps its own data (registry, hash cache, recipes, notes, settings) in the shared data folder. Duplicate copies are hard-linked only when you click **Replace with hard links** and confirm, and leftover downloads are deleted only when you tick them and confirm.
 - **Never:** it doesn't run downloaded code, install packages, execute other programs or send your files or library anywhere. Everything is plain Python and JavaScript in this repository.
 </details>
 

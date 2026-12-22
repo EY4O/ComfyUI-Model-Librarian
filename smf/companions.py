@@ -94,7 +94,7 @@ def _size(folder: str, name: str | None) -> int | None:
     if not name or paths.folder_paths is None:
         return None
     try:
-        full = paths.folder_paths.get_full_path(folder, name)
+        full = paths.full_path(folder, name)
         return os.path.getsize(full) if full else None
     except Exception:
         return None

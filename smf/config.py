@@ -46,6 +46,8 @@ DEFAULTS = {
     "restore_on_use": True,       # bring an archived model back to the SSD after a prompt uses it
     "free_goal_gb": 0.0,          # keep this much free on the SSD: suggests archiving more when below; 0 = off
     "protect_days": 14.0,         # never suggest models used in the last N days (free-space goal)
+    "fast_dir": "",               # the fast drive: a folder on your fastest drive for copies of the models a workflow uses; "" = off
+    "fast_keep_free_gb": 20.0,    # never fill the fast drive past this much free space
     "recipes_mirror_lm": True,    # also save new recipes to LoRA Manager when it's installed
     "check_updates": True,        # look for newer CivitAI versions of your models once a day
     "use_civarchive": True,       # ask CivArchive about models CivitAI doesn't have (removed ones)

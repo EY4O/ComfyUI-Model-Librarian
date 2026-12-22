@@ -453,6 +453,21 @@ class Inventory:
 
     def full_path(self, folder: str, name: str) -> str | None:
         try:
-            return folder_paths.get_full_path(folder, name)
+            return full_path(folder, name)
         except Exception:
             return None
+
+
+def full_path(folder: str, name: str, fp=None) -> str | None:
+    """Where this model is: ComfyUI's get_full_path, except that a model loading from its copy on the fast
+    drive (fastcache.py) comes back as its original. Model Librarian reads sidecars next to a model, hashes
+    it and moves it, so it always wants the original."""
+    fp = fp or folder_paths
+    if fp is None:
+        return None
+    p = fp.get_full_path(folder, name)
+    try:
+        from . import fastcache  # late import: fastcache imports this module
+        return fastcache.original(p)
+    except Exception:
+        return p

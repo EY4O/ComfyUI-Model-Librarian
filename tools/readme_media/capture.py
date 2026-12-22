@@ -444,8 +444,32 @@ async def scene_archive(b, base, out):
     print("  stills: archive, archive-move")
 
 
+async def scene_fast(b, base, out):
+    # the fast drive: copy what the open workflow uses, see it in Storage, take one off again
+    await b.goto(f"{base}/index.html?tab=workflow&fast=1")
+    await b.js("document.getElementById('demo-cursor').style.display = 'none'; return true")
+    await b.wait_for(f"{B}('button', '⚡ Copy 1 to the fast drive') && {B}('.smf-pill', '⚡ fast drive')")
+    await asyncio.sleep(0.3)
+    (await b.shot()).save(os.path.join(out, "fast-workflow.png"))
+    await b.js(f"demo.click({B}('button', '⚡ Copy 1 to the fast drive')); return true")
+    await b.wait_for("document.querySelector('.smf-bar.inline')")  # its progress, on the Workflow tab
+    await b.wait_for(f"{B}('.smf-pill', '⚡ 2 on the fast drive')", 20)  # done: the scan says both load from it
+    await b.js("[...document.querySelectorAll('.smf-tab')].find((x) => x.textContent === 'Storage').click(); return true")
+    head = f"{B}('h3', 'On the fast drive')"
+    await b.wait_for(f"{head} && {head}.textContent.includes('4 model(s)')")
+    await b.js(f"document.querySelectorAll('.demo-toast').forEach((t) => t.remove()); {head}.scrollIntoView({{block: 'start'}}); return true")
+    await asyncio.sleep(0.4)
+    (await b.shot()).save(os.path.join(out, "fast-drive.png"))
+    row = "[...document.querySelectorAll('.smf-table tr')].find((r) => r.textContent.includes('paper_cut_style'))"
+    await b.js(f"{row}.querySelector('input').click(); return true")
+    await b.wait_for(f"{B}('button', 'Take 1 off the fast drive')")
+    await b.js(f"demo.click({B}('button', 'Take 1 off the fast drive')); return true")
+    await b.wait_for(f"{head}.textContent.includes('3 model(s)') && !{row}", 20)
+    print("  stills: fast-workflow, fast-drive")
+
+
 SCENES = {"workflow": scene_workflow, "health": scene_health, "recipe": scene_recipe, "updates": scene_updates, "stills": scene_stills,
-          "more": scene_more, "archive": scene_archive}
+          "more": scene_more, "archive": scene_archive, "fast": scene_fast}
 
 
 async def main():

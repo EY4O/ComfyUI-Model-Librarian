@@ -46,7 +46,8 @@ def _models(prompt) -> dict:
     def sha(folder: str, name):
         try:
             import folder_paths
-            full = folder_paths.get_full_path(folder, name) if name else None
+            from . import paths
+            full = paths.full_path(folder, name, folder_paths) if name else None  # (the original: its hash is the known one)
         except Exception:
             full = None
         return hashing.cached(full) if full else None  # never hashes here: a run mustn't wait for that

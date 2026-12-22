@@ -6,6 +6,7 @@ import { runTidy, ARRANGE } from "./tidyComfy.js";
 import { splitWords, positivePrompts, wordStatus, addToPrompts } from "./triggers.js";
 import { parseStrengths } from "./compare.js";
 import { openComparison, loadInNewTab } from "./compareComfy.js";
+import * as fast from "./fast.js";
 
 const MODEL_RE = /\.(safetensors|ckpt|pt|pt2|pth|bin|gguf|sft|onnx)$/i;
 // LoRA Manager nodes name LoRAs without an extension: a `loras` list widget
@@ -206,6 +207,8 @@ export async function scan() {
   state.items = res.items;
   state.budget = res.budget;
   state.smMode = res.sm_mode;
+  state.fast = res.fast || null; // the fast drive, when one is set (an item's `fast` says where it stands: fast.js)
+  fast.setJob(res.fast?.job);
   render();
   loadRuns();
   return res.items;
@@ -578,6 +581,7 @@ async function downloadSwap(it, opt) {
 // ---------------------------------------------------------------- render
 export function mount(root) {
   state.root = root;
+  fast.attach(render, () => (saved() ? null : scan()));
   hookRuns();
   clear(root, h("div.smf-empty", spinner(), saved() ? " Checking every saved workflow…" : " Scanning workflow…"));
   scan().catch((e) => clear(root, h("div.smf-empty.err", "Scan failed: " + e.message)));
@@ -700,6 +704,7 @@ function itemRow(it) {
       h("div.smf-item-title",
         h("b", { title: it.value, onclick: () => copy(it.value, "Filename copied"), style: { cursor: "copy" } }, it.value),
         it.lm ? h("span", " ", pill("LoRA Manager", "src", "Referenced by name from a LoRA Manager node")) : null,
+        it.fast && !saved() ? h("span", " ", fast.rowPill(it)) : null,
         h("div.smf-dim.small",
           `${it.refs.length} ref${it.refs.length > 1 ? "s" : ""} · ${it.node_types.join(", ")}`,
           it.size ? ` · ${fmtSize(it.size)}` : "",
@@ -865,6 +870,7 @@ export function render() {
       missing.length ? h("button.smf-btn", { onclick: findAll }, "Find all sources") : null,
       missing.length ? h("button.smf-btn.primary", { onclick: downloadAllHigh }, "Download all (high confidence)") : null,
       moved.length ? h("button.smf-btn", { onclick: saved() ? fixSaved : fixMoved, title: saved() ? "Repoint saved workflows on disk (backed up first)" : "" }, "Fix moved paths") : null,
+      !saved() ? fast.workflowButton(items, state.fast) : null,
       !saved() && shareItems().length
         ? h("button.smf-btn", { onclick: shareDialog, title: "Download links for every model: embed them in the workflow, save a copy with them, or copy the list to post" }, "Share…")
         : null));
@@ -878,5 +884,5 @@ export function render() {
     : h("div.smf-empty", saved()
       ? (state.workflows.length ? "Every saved workflow has the models it needs." : "No saved workflows found in ComfyUI's user folder.")
       : "This workflow doesn't reference any model files.");
-  clear(root, scopeBar, saved() ? workflowList() : null, filterNote, toolbar, smNote, saved() ? null : runsStrip(), saved() ? null : loraPanel(), h("div.smf-list", list));
+  clear(root, scopeBar, saved() ? workflowList() : null, filterNote, toolbar, saved() || !state.fast ? null : [fast.mark(), fast.workflowProgress()], smNote, saved() ? null : runsStrip(), saved() ? null : loraPanel(), h("div.smf-list", list));
 }

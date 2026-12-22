@@ -69,7 +69,8 @@ def trained_words(lora: str) -> list[str]:
     from . import smmeta
     try:
         import folder_paths
-        full = folder_paths.get_full_path("loras", lora)
+        from . import paths
+        full = paths.full_path("loras", lora, folder_paths)  # (its sidecars are next to the original)
     except Exception:
         full = None
     words = smmeta.merged_info(full).get("trained_words") if full and os.path.isfile(full) else None

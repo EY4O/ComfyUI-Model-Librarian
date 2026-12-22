@@ -5,7 +5,7 @@ import os
 
 from aiohttp import web
 
-from .. import config, library, organize, paths, registry, swaps, tiering
+from .. import config, fastcache, library, organize, paths, registry, swaps, tiering
 from .common import P, _err, _body, _node_installed
 
 
@@ -32,6 +32,7 @@ def register(routes: web.RouteTableDef) -> None:
         except ValueError as ex:
             return _err(str(ex))
         tiering.register_folders()
+        fastcache.reset()
         return web.json_response({"config": config.public(cfg)})
 
     @routes.post(P + "/vram")

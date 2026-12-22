@@ -3,6 +3,8 @@ __pycache__/
 *.smf-part
 backups/
 _data/
+.venv/
+tests/out/
 .impeccable/review/
 .impeccable/mocks/
 .impeccable/questions/
