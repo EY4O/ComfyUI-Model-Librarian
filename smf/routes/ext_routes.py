@@ -75,6 +75,8 @@ def register(routes: web.RouteTableDef) -> None:
         except ValueError as ex:
             return _err(str(ex))
         except civarchive.Off as ex:  # turned off in Settings (409, not 403: the extension reads a 403 as ComfyUI refusing it)
+            # The extension (0.10.4+) takes a 409 from this route to mean exactly this: it shows the text and stops
+            # asking. Don't answer 409 here for anything else without changing the extension first.
             return _err(str(ex), 409)
         except Exception as ex:
             return _err(f"CivArchive lookup failed: {ex}", 502)
