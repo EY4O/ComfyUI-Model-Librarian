@@ -2,6 +2,10 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.35** — Use the new version in my workflows
+  - After a model was updated, the Library offers to put the new version in your saved workflows in place of the old one. A window lists the workflows first; untick the ones to leave. The open workflow can be changed too (Ctrl+Z takes it back)
+  - Prompts, strengths and everything else stay as they are. Every file is backed up first, and **Workflow → All saved workflows** has an Undo for each change. A workflow you saved since keeps your changes
+  - A model's details offer the same for another version of it that you already have
 - **1.34.3** — Saved workflows find their models again in current ComfyUI
   - ComfyUI 0.49 saves the settings of every node twice and opens the second copy, which Model Librarian didn't know: after Organize moved a model, a saved workflow was repaired but still opened with the old name. Both copies are repaired now, in subgraphs too
   - Workflows that an earlier version repaired only half are found and finished: press **Fix moved paths** in **Workflow → All saved workflows**

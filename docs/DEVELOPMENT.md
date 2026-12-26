@@ -45,6 +45,7 @@ The run keeps to the repository: the suites' throwaway folders go into `tests/ou
 | `test_fixes.py` | cm-info merge, sidecar ownership, operation lock, not-found expiry, rate-limit retry |
 | `test_bridge.py` | LoRA Manager ↔ Stability Matrix metadata sync: only empty fields are filled (LoRA Manager's placeholders count as empty), tags are added and never removed, a file that can't be read is never replaced |
 | `test_workflows.py` | saved-workflow repair, embedding model sources (through the HTTP route), the all-workflows health check (widget names from node inputs, subgraphs, LoRA Manager, node-provided models) |
+| `test_versionswap.py` | another version of a model in the saved workflows (`smf/versionswap.py`): plain, rgthree, LoRA Manager and subgraph loaders, what is left alone, download links, layout, backups written first, undo, a file saved since, stopped halfway |
 | `test_hfmeta.py` | HuggingFace details: repo links from the registry, license/tags/model card parsing and clean-up, caching, the Fetch metadata pass, the details route |
 | `test_updates.py` | update alerts: the once-a-day check off until it's turned on (saved settings that have it on keep it), newer same-base, same-variant CivitAI versions, caching, dismissals, kept older copies, the candidate route; a check that nothing answered stops after five models, says why and isn't recorded as today's |
 | `test_dedupe_usage.py` | hard-link dedupe safety, unused-models report |
@@ -98,6 +99,7 @@ The run keeps to the repository: the suites' throwaway folders go into `tests/ou
 | `test_reorganize.mjs` | Arrange → Rebuild from connections: a layered layout (frontend) |
 | `test_triggers.mjs` | trigger words: finding the positive prompt, checking and adding words (frontend) |
 | `test_uselora.mjs` | "Use in this workflow" (`js/lib/uselora.js`): where a LoRA is wired in (plain, model only, split wires, two models, subgraphs), LoRA Manager's and rgthree's lists, what is refused before anything changes, one undo step |
+| `test_useversion.mjs` | the window for "Use the new version in my workflows" (`js/lib/useversion.js`): workflows open in a tab, other versions you have, its sentences |
 | `test_compare.mjs` | Compare a LoRA's strengths: copies of everything after the LoRA, one per strength (frontend) |
 | `test_organize.py` | Organize, Undo and duplicates: the plan, moves with sidecars, refusals, an Undo that can't finish keeps the run, the history written before the first move, ComfyUI closed mid-run and mid-copy, moves between drives (stand-in, verified copy), duplicate requests the server refuses, the keeper, the two routes |
 | `test_organize.mjs` | the Duplicates selection and keeper, the Undo question and notice, the Storage tab's background notices (frontend) |

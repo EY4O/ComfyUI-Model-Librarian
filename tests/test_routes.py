@@ -54,6 +54,7 @@ GET /tiering/lm-paths
 GET /tiering/plan
 GET /updates
 GET /workflows/health
+GET /workflows/version/runs
 PATCH /recipes/{rid}
 POST /bridge/apply
 POST /bridge/plan
@@ -112,6 +113,9 @@ POST /updates/dismiss
 POST /vram
 POST /workflows/scan
 POST /workflows/sources
+POST /workflows/version/plan
+POST /workflows/version/undo
+POST /workflows/version/use
 """.split("\n")
 
 

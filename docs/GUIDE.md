@@ -143,6 +143,13 @@ Models downloaded from HuggingFace (through Model Librarian, so their source is 
 
 Clicking the ⬆ chip compares the newer version with yours, side by side: dates, base model, file and size, downloads and likes, trigger words (new ones highlighted), sample images and what the author wrote about it. **Download** saves it next to yours; **Hide this version** stops the alert.
 
+**Use the new version in my workflows** (1.35.0+): once an update has been downloaded, the Library's banner has **Use the new one in my workflows…**. For two versions you already have, open the details of the one to keep: **Replace … with this one in my workflows…**. The window lists every saved workflow that loads the old file, and the open one; untick those to leave.
+
+- Loader nodes, rgthree and LoRA Manager lists, subgraphs and the download links a workflow carries are changed (the old link goes when the new file's isn't known). Prompts, notes and strengths aren't: when the trigger words differ, the window says so.
+- A workflow that is open in a tab can't be ticked, since the tab would write the old version back: close it first. A name that could be another file is left alone, and counted; so are a full path, a link, and a loader that doesn't offer the new file.
+- Each file is copied to `workflow_backups` in this ComfyUI's Model Librarian folder before anything is written. **Undo** is in the window, and later under **Workflow → All saved workflows → Changed to another version**. A workflow you saved in the meantime keeps your changes; its copy from before stays in the backup folder. Changed twice? Undo the last change first.
+- It isn't done for a GGUF file in place of another kind, which needs a different loader node, nor for embeddings, which are named in prompts.
+
 **Update alerts**: from **Library → Check for updates**, and once a day if you tick **Settings → Behaviour → Check CivitAI for newer versions of my models once a day** (off until you do), each model with CivitAI metadata is looked up once per CivitAI model and cached for a day. A newer version counts only for the same base model and the same variant: a low-noise file isn't offered the high-noise version, and 4-step isn't an update of 8-step. Older copies kept next to a newer one aren't flagged. The ⬆ chip on a card downloads the new version next to the old one (with a version suffix if the author reused the file name); its × hides that version. **Download all updates** gets every flagged model in a section after one confirmation with the total size. Once updates finish, the Library offers to move the versions they replaced to the archive drive, where they stay usable.
 
 ## Sharing, removed models and CivArchive

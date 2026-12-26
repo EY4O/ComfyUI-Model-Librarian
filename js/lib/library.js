@@ -6,6 +6,8 @@ import { SORTS, sourceOf, filterEntries, sortEntries, stars, ago, inPictures, so
 import { assess, recommend, gpuName, needsTextEncoder, textEncoderOf, MARK } from "./fit.js";
 import { pickCharacter, linkLora, loraLabel } from "./characters.js";
 import { useInWorkflow } from "./useloraComfy.js";
+import { useVersion, siblings } from "./useversion.js";
+import { openUses, putInOpen } from "./workflow.js";
 
 const TYPE_LABEL = {
   loras: "LORA", checkpoints: "CKPT", diffusion_models: "UNET", embeddings: "EMB", controlnet: "CN",
@@ -247,6 +249,9 @@ function modelDialog(e) {
       row("File", e.rel), row("Size", fmtSize(e.size)), row("Base model", [e.base_label, e.family && e.family !== e.base_label ? `(${e.family})` : ""].filter(Boolean).join(" ")),
       row("Used", e.use_count ? `${e.use_count} run${e.use_count > 1 ? "s" : ""} · last ${ago(e.last_used)}` : "not in any run Model Librarian has seen"),
       row("Your pictures", inPictures(e.pictures)),
+      siblings(e, state.entries).map((x) => h("div.smf-hf-row", h("span.smf-dim", "You also have"),
+        h("span", x.version || x.name, " ", h("button.smf-btn.small.ghost", { onclick: () => replaceIn(x, e.rel),
+          title: `Your saved workflows that load ${x.rel} load this one instead (backed up first)` }, `Replace ${x.version || "it"} with this one in my workflows…`)))),
       fitBox(e),
       aboutBox(e),
       e.trained_words?.length ? h("div.smf-hf-row", h("span.smf-dim", "Trigger words"),
@@ -526,6 +531,13 @@ async function getAllUpdates() {
   toast("info", "Downloads queued", `${n} update${n > 1 ? "s" : ""}`, 4000);
 }
 
+// The saved workflows that load `old` get `rel`, another version of it
+const replaceIn = (old, rel) => {
+  const same = (p) => String(p).replace(/\\/g, "/").toLowerCase();
+  const neu = state.entries.find((e) => same(e.rel) === same(rel)) || { section: old.section, rel };
+  useVersion(old, neu, { uses: openUses, put: putInOpen });
+};
+
 // After updates: move the versions they replaced to the archive drive (or keep them).
 function oldVersionsBanner() {
   const here = oldVersions.filter((o) => state.entries.some((e) => e.id === o.id));
@@ -539,6 +551,8 @@ function oldVersionsBanner() {
       archive ? `Move the old version${here.length > 1 ? "s" : ""} (${fmtSize(bytes)}) to the archive drive?` : "The old versions are kept (set an archive folder in Settings → Storage tiers to move them off the SSD)."),
       archive && someInPictures(old) ? h("span.smf-dim", " " + someInPictures(old)) : null,
     h("span.smf-spacer"),
+    old[0]?.section === "embeddings" ? null : here.map((o) => h("button.smf-btn.small", { title: `Your saved workflows that load ${o.rel} load ${o.newRel} instead (backed up first)`,
+      onclick: () => replaceIn(old.find((e) => e.id === o.id), o.newRel) }, here.length > 1 ? `Use the new ${o.title || o.name} in my workflows…` : "Use the new one in my workflows…")).slice(0, 5),
     archive ? h("button.smf-btn.small.primary", {
       title: here.map((o) => o.name).join("\n"),
       onclick: async () => {

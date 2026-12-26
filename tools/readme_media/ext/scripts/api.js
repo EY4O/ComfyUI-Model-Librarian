@@ -414,6 +414,7 @@ export const api = {
     if (p === "/jobs") { tickJobs(); return json({ jobs }); }
     if (p === "/jobs/clear") { jobs.splice(0, jobs.length, ...jobs.filter((j) => j.status === "downloading")); return json({ ok: true }); }
     if (p === "/workflows/health") return json(health());
+    if (p === "/workflows/version/runs") return json({ runs: [] });
     if (p === "/workflows/scan") {
       let n = 0;
       if (body?.apply) for (const [f, models] of Object.entries(SAVED)) models.forEach((m) => { if (moved[base(m[1])]) { m[1] = moved[base(m[1])]; n++; } });

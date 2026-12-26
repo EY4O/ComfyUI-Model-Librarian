@@ -5,7 +5,7 @@ import asyncio
 
 from aiohttp import web
 
-from .. import fastcache, hashing, net, paths, share, sources, scanrefs, swaps, workflows
+from .. import fastcache, hashing, net, paths, share, sources, scanrefs, swaps, versionswap, workflows
 from .common import P, _err, _body, _local_by_sha, off
 
 
@@ -84,3 +84,36 @@ def register(routes: web.RouteTableDef) -> None:
         b = await _body(request)
         paths.invalidate()
         return web.json_response(await asyncio.to_thread(workflows.scan, bool(b.get("apply"))))
+
+    # ---- another version of a model in the saved workflows (versionswap.py)
+    @routes.post(P + "/workflows/version/plan")
+    async def version_plan(request):
+        """{section, old, new} -> which saved workflows load the old file, and in how many places"""
+        b = await _body(request)
+        paths.invalidate()
+        try:
+            return web.json_response(await off(versionswap.plan, b.get("section"), b.get("old"), b.get("new")))
+        except ValueError as ex:
+            return _err(str(ex))
+
+    @routes.post(P + "/workflows/version/use")
+    async def version_use(request):
+        """{section, old, new, files} -> those workflows load the new file (backed up first)"""
+        b = await _body(request)
+        try:
+            return web.json_response(await off(versionswap.apply, b.get("section"), b.get("old"), b.get("new"), b.get("files")))
+        except ValueError as ex:
+            return _err(str(ex))
+        except OSError as ex:
+            return _err(f"Nothing was changed: {ex}", 500)
+
+    @routes.get(P + "/workflows/version/runs")
+    async def version_runs(request):
+        return web.json_response({"runs": await off(versionswap.runs)})
+
+    @routes.post(P + "/workflows/version/undo")
+    async def version_undo(request):
+        try:
+            return web.json_response(await off(versionswap.undo, (await _body(request)).get("id")))
+        except ValueError as ex:
+            return _err(str(ex))

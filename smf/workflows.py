@@ -13,6 +13,7 @@ import glob
 import json
 import os
 import re
+import threading
 import shutil
 import time
 
@@ -24,6 +25,9 @@ except ImportError:
     folder_paths = None
 
 _MAX_DEPTH = 4
+
+
+WRITING = threading.Lock()  # one change of saved workflows at a time: repair, and another version (versionswap.py)
 
 
 def workflow_files() -> list[tuple[str, str]]:
@@ -125,6 +129,13 @@ class _Index:
 
 
 def scan(apply: bool = False) -> dict:
+    if not apply:
+        return _scan(False)
+    with WRITING:
+        return _scan(True)
+
+
+def _scan(apply: bool) -> dict:
     idx = _Index()
     results = []
     backup_dir = os.path.join(config.local_dir(), "workflow_backups", time.strftime("%Y%m%d-%H%M%S"))

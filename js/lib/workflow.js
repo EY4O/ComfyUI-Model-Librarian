@@ -8,6 +8,7 @@ import { splitWords, positivePrompts, wordStatus, addToPrompts } from "./trigger
 import { parseStrengths } from "./compare.js";
 import { openComparison, loadInNewTab } from "./compareComfy.js";
 import * as fast from "./fast.js";
+import { undoVersion } from "./useversion.js";
 
 const MODEL_RE = /\.(safetensors|ckpt|pt|pt2|pth|bin|gguf|sft|onnx)$/i;
 // LoRA Manager nodes name LoRAs without an extension: a `loras` list widget
@@ -28,7 +29,7 @@ const FOLDERS = [
 ];
 
 // scope "open": the workflow on the canvas; "saved": every saved workflow on disk
-const state = { items: [], cands: {}, unasked: {}, open: {}, busy: false, root: null, swaps: {}, choice: {}, picked: {}, scope: "open", workflows: [], wfFilter: null, showWfs: true,
+const state = { items: [], cands: {}, unasked: {}, open: {}, busy: false, root: null, swaps: {}, versionRuns: [], choice: {}, picked: {}, scope: "open", workflows: [], wfFilter: null, showWfs: true,
   compareKey: null, strengthText: "0, 0.4, 0.7, 1", runs: [] };
 const saved = () => state.scope === "saved";
 // What was found for a model is kept under its name, folder and the file or link its workflow names: two workflows can mean
@@ -209,8 +210,9 @@ export async function scan() {
   const seq = ++scanSeq, scope = state.scope;
   const stale = () => seq !== scanSeq || state.scope !== scope;
   if (saved()) {
-    const res = await call("/workflows/health");
+    const [res, swaps] = await Promise.all([call("/workflows/health"), call("/workflows/version/runs").catch(() => ({ runs: [] }))]);
     if (stale()) return res.items;
+    state.versionRuns = swaps.runs;
     state.items = res.items;
     state.workflows = res.workflows;
     state.smMode = res.sm_mode;
@@ -239,6 +241,49 @@ export async function scan() {
 export async function scanOpen() {
   if (!saved()) return scan();
   return (await call("/scan", { method: "POST", body: { refs: collectRefs() } })).items;
+}
+
+// The open workflow's loaders of one file, for another version of it (useversion.js): {uses: [{key, was, exact}], byHand: how
+// many a LoRA Manager list names, which only its own window changes}. exact: named with its folder, so it is surely this file.
+const FOLDER = { unet: "diffusion_models", clip: "text_encoders", unet_gguf: "diffusion_models", clip_gguf: "text_encoders" };
+export async function openUses(section, rel) {
+  const res = await call("/scan", { method: "POST", body: { refs: collectRefs().filter((r) => !/Note/.test(r.node_type || "")) } });
+  const out = { uses: [], byHand: 0 }, base = rel.split(/[\\/]/).pop();
+  for (const it of res.items) {
+    const folder = it.found_folder || it.folder;
+    if ((FOLDER[folder] || folder) !== section || !["present", "elsewhere"].includes(it.status)) continue;
+    const found = it.found_as || it.value;
+    if (it.lm ? !sameName(String(found).replace(LM_EXT_RE, ""), rel.replace(LM_EXT_RE, "")) : !sameName(found, rel)) continue;
+    if (it.lm) out.byHand += it.refs.length;
+    else if (sameName(it.value, rel) || sameName(it.value, base)) out.uses.push(...it.refs.map((key) => ({ key, was: it.value, exact: sameName(it.value, rel) })));
+  }
+  return out;
+}
+
+// The file as this loader lists it, or null when it doesn't offer it. A widget without a list takes any name.
+function offered(key, value) {
+  const { node, widget, path } = refMap.get(key) || {};
+  let list = path?.length ? null : widget?.options?.values;
+  try { if (typeof list === "function") list = list(widget, node); } catch { list = null; }
+  return Array.isArray(list) ? list.find((x) => sameName(x, value)) ?? null : value;
+}
+
+// -> how many loaders now name `value`; one step for Ctrl+Z. The old file's download link leaves the node with it.
+export function putInOpen(uses, value) {
+  let n = 0;
+  asOneStep(() => {
+    for (const { key: k, was } of uses) {
+      if (!sameName(refValue(k), was)) continue; // (another workflow, or another model picked meanwhile)
+      const own = offered(k, value);
+      if (own == null || !setRefValue(k, own)) continue;
+      n++;
+      const props = refMap.get(k).node.properties;
+      const base = (s) => String(s).split(/[\\/]/).pop().toLowerCase();
+      if (Array.isArray(props?.models)) props.models = props.models.filter((m) => !m?.name || base(m.name) !== base(was));
+    }
+  });
+  ctx.app.canvas?.setDirty?.(true, true);
+  return n;
 }
 
 // ---------------------------------------------------------------- last run
@@ -832,6 +877,20 @@ function visibleItems() {
   return saved() && state.wfFilter ? state.items.filter((i) => i.workflows?.includes(state.wfFilter)) : state.items;
 }
 
+// Workflows that were given another version of a model (useversion.js): the last few, each can be taken back
+function versionChanges() {
+  if (!state.versionRuns.length) return null;
+  const file = (p) => String(p || "").split(/[\\/]/).pop();
+  return h("details.smf-swaps", h("summary", `Changed to another version (${state.versionRuns.length})`), state.versionRuns.map((r) => h("div.smf-row",
+    h("span", `${r.files.length} workflow${r.files.length === 1 ? "" : "s"}: ${file(r.old)} → ${file(r.new)}`),
+    h("span.smf-dim.small", r.at ? new Date(r.at * 1000).toLocaleString() : ""), h("span.smf-spacer"),
+    h("button.smf-btn.small", { title: "Puts the workflows back as they were. One you saved since then keeps your changes", onclick: async (ev) => {
+      ev.target.disabled = true;
+      try { await undoVersion(r.id, r.files); } catch (err) { toast("error", "Not taken back", err.message, 9000); }
+      scan();
+    } }, "Undo"))));
+}
+
 function workflowList() {
   const bad = state.workflows.filter((w) => w.missing || w.moved || w.error);
   const head = h("div.smf-row",
@@ -980,5 +1039,5 @@ export function render() {
     : h("div.smf-empty", saved()
       ? (state.workflows.length ? "Every saved workflow has the models it needs." : "No saved workflows found in ComfyUI's user folder.")
       : "This workflow doesn't reference any model files.");
-  clear(root, scopeBar, saved() ? workflowList() : null, filterNote, toolbar, saved() || !state.fast ? null : [fast.mark(), fast.workflowProgress()], smNote, saved() ? null : runsStrip(), saved() ? null : loraPanel(), h("div.smf-list", list));
+  clear(root, scopeBar, saved() ? [workflowList(), versionChanges()] : null, filterNote, toolbar, saved() || !state.fast ? null : [fast.mark(), fast.workflowProgress()], smNote, saved() ? null : runsStrip(), saved() ? null : loraPanel(), h("div.smf-list", list));
 }
