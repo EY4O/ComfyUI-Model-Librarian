@@ -403,6 +403,33 @@ def stopped_and_moved_folders():
     check(os.path.exists(os.path.join(d, "shared", "note.json")), "what is noted while sharing is switched on lands in the shared folder")
 
 
+def before_a_download():
+    """/download-plan: where each file would go and the room there; what a refusal needs from you."""
+    d, loras = N.new("plan")
+    smf = N.load("Plan", {"loras": [loras]})
+    dl = smf.downloader
+    N.put(os.path.join(loras, "have.safetensors"), b"x")
+    usage, dl.shutil.disk_usage = dl.shutil.disk_usage, lambda p: type("U", (), {"free": 5000, "total": 1, "used": 1})
+    dl._jobs.clear()
+    dl._jobs.update(a={"id": "a", "dest": os.path.join(loras, "new", "a.safetensors"), "status": "queued", "total": 1000, "done": 0},
+                    b={"id": "b", "dest": os.path.join(loras, "b.safetensors"), "status": "downloading", "total": 900, "done": 400},
+                    c={"id": "c", "dest": os.path.join(loras, "c.safetensors"), "status": "error", "total": 900, "done": 0})
+    p = dl.preview([{"folder": "loras", "rel": "Sub/new.safetensors"}, {"folder": "loras", "rel": "have.safetensors"}, {"folder": "loras", "rel": "../../x.safetensors"},
+                    {"folder": "loras", "rel": "run.exe"}, {}])
+    dl.shutil.disk_usage = usage
+    dl._jobs.clear()
+    f = p["files"]
+    check(f[0]["dest"] == os.path.join(loras, "Sub", "new.safetensors") and f[0]["exists"] is False and f[1]["exists"] is True, "where each file would go, and whether that place is taken")
+    check(all("error" in x for x in f[2:]) and not os.path.exists(os.path.join(loras, "Sub")), "what can't be saved there says so, and no folder is made for a look")
+    drive = p["drives"][f[0]["drive"]]
+    check(drive["free"] == 5000 and drive["waiting"] == 1500 and len(p["drives"]) == 1 and drive["name"], f"the room, and what the running downloads still take ({drive})")
+    hf, civ = "https://huggingface.co/a/b/resolve/main/x.safetensors", "https://civitai.com/api/download/models/1"
+    check((dl._needs(401, hf, {}), dl._needs(403, civ, {}), dl._needs(404, hf, {}), dl._needs(401, "https://example.com/x", {})) == ("hf_token", "civitai_token", None, None),
+          "a refused download says which key is missing")
+    smf.config.save({"hf_token": "made-up", "civitai_token": "made-up"})
+    check((dl._needs(403, hf, {}), dl._needs(401, civ, {})) == ("license", None), "with a key there: the license, or nothing to do from here")
+
+
 def copies_cut_short():
     d, loras = N.new("cut")
     arch = os.path.join(d, "arch")
@@ -433,7 +460,7 @@ def copies_cut_short():
 
 
 def main():
-    for part in (the_page_goes_on, one_reading_of_the_registry, two_models_of_one_name, downloads_retry_and_room, at_the_same_time, the_same_or_only_its_name, stopped_and_moved_folders, copies_cut_short):
+    for part in (the_page_goes_on, one_reading_of_the_registry, two_models_of_one_name, downloads_retry_and_room, at_the_same_time, the_same_or_only_its_name, stopped_and_moved_folders, before_a_download, copies_cut_short):
         try:
             part()
         except Exception:

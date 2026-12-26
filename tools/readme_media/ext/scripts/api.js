@@ -408,6 +408,8 @@ export const api = {
       return json({ items, budget: 10.5 * GB, sm_mode: "shared", fast: FAST_DEMO ? fastMark(items) : null });
     }
     if (p === "/resolve") { await new Promise((r) => setTimeout(r, 500)); return json({ candidates: candidates(body.value) }); }
+    if (p === "/download-plan") return json({ files: body.files.map((f) => ({ dest: `E:\\StabilityMatrix\\Data\\Models\\${f.folder}\\${f.rel}`, shared: true, drive: "1", exists: false })),
+      drives: { 1: { name: "E:", free: 214e9, waiting: 0 } } });
     if (p === "/download") return json({ job: startJob(body) });
     if (p === "/jobs") { tickJobs(); return json({ jobs }); }
     if (p === "/jobs/clear") { jobs.splice(0, jobs.length, ...jobs.filter((j) => j.status === "downloading")); return json({ ok: true }); }

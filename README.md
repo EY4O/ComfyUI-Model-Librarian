@@ -70,7 +70,7 @@ Setting it up with Stability Matrix or Comfy Desktop is in the [guide](docs/GUID
 ## 🚀 Getting Started
 
 1. Click **Library** in the ComfyUI toolbar, open **Settings** and add your CivitAI API key (on civitai.com: **Account settings → API Keys**). CivitAI downloads need it, and some HuggingFace models need a HuggingFace token.
-2. Open a workflow. If it's missing models, choose **Workflow → Find all sources**, then **Download**.
+2. Open a workflow. If it's missing models, choose **Workflow → Get what's missing**, look at the list, then **Download**.
 3. Choose **Library → Fetch metadata** to get previews and trigger words for the models you already have.
 
 New to ComfyUI? **Templates → comfyui-model-librarian** has four example workflows to start from.

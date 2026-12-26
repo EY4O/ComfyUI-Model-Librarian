@@ -58,6 +58,7 @@ POST /bridge/apply
 POST /bridge/plan
 POST /config
 POST /download
+POST /download-plan
 POST /duplicates/hardlink
 POST /duplicates/quarantine
 POST /duplicates/scan

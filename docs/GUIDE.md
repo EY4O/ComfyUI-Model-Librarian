@@ -34,7 +34,12 @@ Everything Model Librarian can do, how each part works, and where it keeps thing
 
 # See it in action
 
-**A workflow needs models you don't have** — find every source at once, download them into the right folders, and repoint a model that moved.
+**A workflow needs models you don't have** — **Get what's missing** searches for all of them and shows one list before anything is downloaded: the size of each, the folder it goes to, and the room on your drive.
+
+- **Ticked** are the exact matches: the SHA256 the workflow names, the workflow's own link, your download history, ComfyUI's and ComfyUI-Manager's lists, or a file of exactly that name. Not ticked are similar names, names many models share (like `pytorch_lora_weights.safetensors`), and names that belong to several different files.
+- **Files you have** are used where they are. When only the name is the same, you choose: yours, or a download.
+- **Keys** — the list says which files may need your CivitAI key or HuggingFace token; **Add key** takes it there. If a download is refused for one, **Add key** in the downloads list saves it and tries again.
+- **Nothing found** — paste a CivitAI or HuggingFace link on that line.
 
 ![Finding and downloading a workflow's missing models](images/missing-models.gif)
 
@@ -134,7 +139,7 @@ Models downloaded from HuggingFace (through Model Librarian, so their source is 
 
 ## Workflow health and update alerts
 
-**Workflow → All saved workflows** reads every workflow and subgraph blueprint in ComfyUI's user folder, without opening them. Models are found in loader widgets, rgthree and LoRA Manager nodes, subgraphs and the sources embedded in a workflow; their folders come from each node's own inputs. The list shows the workflows that need something first; click one to see just its models, or **Open** it. **Find all sources** and **Download all** work as for the open workflow, and downloads keep the file name the workflows use, so they work without edits. **Fix moved paths** repoints saved files when exactly one file with that name exists (each file is backed up first). Models a node offers itself (frame-interpolation models it downloads on first use) aren't counted as missing.
+**Workflow → All saved workflows** reads every workflow and subgraph blueprint in ComfyUI's user folder, without opening them. Models are found in loader widgets, rgthree and LoRA Manager nodes, subgraphs and the sources embedded in a workflow; their folders come from each node's own inputs. The list shows the workflows that need something first; click one to see just its models, or **Open** it. **Get what's missing** works as for the open workflow, and downloads keep the file name the workflows use, so they work without edits. **Fix moved paths** repoints saved files when exactly one file with that name exists (each file is backed up first). Models a node offers itself (frame-interpolation models it downloads on first use) aren't counted as missing.
 
 Clicking the ⬆ chip compares the newer version with yours, side by side: dates, base model, file and size, downloads and likes, trigger words (new ones highlighted), sample images and what the author wrote about it. **Download** saves it next to yours; **Hide this version** stops the alert.
 

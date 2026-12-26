@@ -6,7 +6,7 @@ import asyncio
 from aiohttp import web
 
 from .. import downloader
-from .common import P, _err, _body
+from .common import P, _err, _body, off
 
 
 def register(routes: web.RouteTableDef) -> None:
@@ -21,6 +21,13 @@ def register(routes: web.RouteTableDef) -> None:
         except (KeyError, ValueError) as ex:
             return _err(str(ex))
         return web.json_response({"job": {k: v for k, v in job.items() if k != "meta"}})
+
+    @routes.post(P + "/download-plan")
+    async def download_plan(request):
+        """Before "Get what's missing" downloads: where each file would go, what is there already, and the room."""
+        files = (await _body(request)).get("files")
+        files = [f if isinstance(f, dict) else {} for f in files][:500] if isinstance(files, list) else []
+        return web.json_response(await off(downloader.preview, files))
 
     @routes.get(P + "/jobs")
     async def jobs(request):

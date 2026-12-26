@@ -2,6 +2,11 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.31** — Get what's missing
+  - One button in the Workflow tab searches for every missing model, then shows them in one window: size, folder, source, and the room on your drive. Nothing is downloaded before you say so
+  - Only exact matches start ticked. A similar name, a name many models share, or two different files with one name are left to you
+  - Uses the files you already have, and takes a link you paste for what it didn't find
+  - Says beforehand when a file may need your CivitAI key or HuggingFace token, and takes the key right there. A download refused for a missing key has an **Add key** button too, and is tried again once it's saved
 - **1.30** — A fast drive
   - Copies the models a workflow uses to your fastest drive, checks every copy, and leaves the originals where they are
   - Refuses a fast drive folder that is, holds or links to a models folder, so no model is listed twice

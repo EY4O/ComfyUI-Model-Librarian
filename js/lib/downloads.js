@@ -1,4 +1,5 @@
 import { call, ctx, h, clear, fmtSize, toast, lmRescan } from "./util.js";
+import { askKey, KEYS } from "./getmissing.js";
 
 const listeners = new Set();
 let timer = null;
@@ -75,6 +76,8 @@ export function mountTray(el) {
   renderTray();
 }
 
+const retry = (j) => call(`/jobs/${j.id}/retry`, { method: "POST" }).then(poll).catch((e) => toast("error", "Retry failed", e.message));
+
 function renderTray() {
   if (!trayEl) return;
   const isActive = (j) => ["queued", "downloading", "verifying"].includes(j.status);
@@ -108,8 +111,13 @@ function renderTray() {
           active ? h("button.smf-btn.small.ghost", { onclick: () => call(`/jobs/${j.id}/cancel`, { method: "POST" }).then(poll) }, "Cancel") : null,
           retryable(j) ? h("button.smf-btn.small", {
             title: j.partial_gone ? "Starts from the beginning" : "Goes on from the part already downloaded while it can be checked against the file at the link; otherwise it starts again and says so",
-            onclick: () => call(`/jobs/${j.id}/retry`, { method: "POST" }).then(poll).catch((e) => toast("error", "Retry failed", e.message)),
-          }, "Retry") : null
+            onclick: () => retry(j),
+          }, "Retry") : null,
+          // refused for something you can do from here
+          retryable(j) && KEYS[j.needs] ? h("button.smf-btn.small.primary", { title: `Add your ${KEYS[j.needs].name}, then every download that needs it is tried again`,
+            onclick: () => askKey(j.needs, () => lastJobs.filter((x) => retryable(x) && x.needs === j.needs).forEach(retry)) }, "Add key") : null,
+          retryable(j) && j.needs === "license" && /^https:\/\//.test(j.page_url || "") ? h("a.smf-btn.small.primary", { href: j.page_url, target: "_blank", rel: "noopener",
+            title: "Accept the license on this page, then press Retry" }, "Open license page ↗") : null
         ),
         h("div.smf-bar", h("div", { style: { width: (j.status === "done" ? 100 : pct) + "%" } })),
         // a Retry that couldn't go on with the part it had says why it began again

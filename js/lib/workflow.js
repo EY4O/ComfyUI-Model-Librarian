@@ -2,6 +2,7 @@
 // repoint moved files and swap oversized UNets for GGUF quants.
 import { call, ctx, h, clear, fmtSize, toast, pill, spinner, copy } from "./util.js";
 import { startDownload, onJobsChange, waitingFor } from "./downloads.js";
+import { openSheet, judge } from "./getmissing.js";
 import { runTidy, ARRANGE } from "./tidyComfy.js";
 import { splitWords, positivePrompts, wordStatus, addToPrompts } from "./triggers.js";
 import { parseStrengths } from "./compare.js";
@@ -27,7 +28,7 @@ const FOLDERS = [
 ];
 
 // scope "open": the workflow on the canvas; "saved": every saved workflow on disk
-const state = { items: [], cands: {}, unasked: {}, open: {}, busy: false, root: null, swaps: {}, choice: {}, scope: "open", workflows: [], wfFilter: null, showWfs: true,
+const state = { items: [], cands: {}, unasked: {}, open: {}, busy: false, root: null, swaps: {}, choice: {}, picked: {}, scope: "open", workflows: [], wfFilter: null, showWfs: true,
   compareKey: null, strengthText: "0, 0.4, 0.7, 1", runs: [] };
 const saved = () => state.scope === "saved";
 const itemKey = (it) => `${it.folder}|${it.value.toLowerCase()}`;
@@ -269,7 +270,7 @@ function runsStrip() {
 
 function setScope(scope) {
   if (state.scope === scope) return;
-  Object.assign(state, { scope, items: [], cands: {}, unasked: {}, open: {}, swaps: {}, choice: {}, wfFilter: null });
+  Object.assign(state, { scope, items: [], cands: {}, unasked: {}, open: {}, swaps: {}, choice: {}, picked: {}, wfFilter: null });
   clear(state.root, h("div.smf-empty", spinner(), scope === "saved" ? " Checking every saved workflow…" : " Scanning workflow…"));
   scan().catch((e) => clear(state.root, h("div.smf-empty.err", "Scan failed: " + e.message)));
 }
@@ -314,11 +315,12 @@ export function unaskedText(unasked) {
   return `${list} couldn't be asked` + (whys.length === 1 ? ` (${whys[0]})` : whys.length ? ` (${sites.map(([s, w]) => `${s}: ${w}`).join("; ")})` : "") + ".";
 }
 
-async function resolve(it) {
+async function resolve(it, unfold = true) {
   const k = itemKey(it);
   state.unasked[k] = "";
+  state.picked[k] = false;
   state.cands[k] = "loading";
-  state.open[k] = true;
+  if (unfold) state.open[k] = true;
   render();
   try {
     const { candidates, unasked } = await call("/resolve", {
@@ -328,6 +330,8 @@ async function resolve(it) {
     state.cands[k] = candidates;
     state.unasked[k] = unaskedText(unasked);
     state.choice[k] = candidates.length ? 0 : -1;
+    // (the sheet's search opens only what has to be looked at)
+    if (!candidates.length || !judge(it, candidates, candidates[0]).exact) state.open[k] = true;
   } catch (e) {
     state.cands[k] = { error: e.message };
   }
@@ -349,7 +353,7 @@ function relFor(it, cand) {
   return [...parts, name].join(sep);
 }
 
-async function download(it, cand) {
+async function download(it, cand, quiet = false) {
   const folder = it.folder || cand.folder;
   if (!folder) {
     toast("warn", "Pick a folder", "Choose which model folder this file belongs in first.");
@@ -362,7 +366,7 @@ async function download(it, cand) {
       page_url: cand.page_url, title: cand.title, meta: cand.meta,
     });
     if (!saved() && !it.lm && rel !== it.value) later(job, "repoint", it.refs, rel);
-    toast("info", "Download queued", rel, 2500);
+    if (!quiet) toast("info", "Download queued", rel, 2500); // (the sheet says it once for all of them)
     return true;
   } catch (e) {
     toast("error", "Download failed", e.message, 8000);
@@ -370,60 +374,53 @@ async function download(it, cand) {
   return false;
 }
 
-async function manualUrl(it, url) {
+// The file behind a pasted link, or null (and why is said)
+async function fromLink(it, url) {
   url = (url || "").trim();
-  if (!/^https:\/\//.test(url)) return toast("warn", "Invalid URL", "Paste an https:// download link.");
+  if (!/^https:\/\//.test(url)) return void toast("warn", "Invalid URL", "Paste an https:// download link.");
   let cand;
   try {
     // CivitAI model pages / HuggingFace file pages -> the real file, with SHA256 + metadata
     ({ candidate: cand } = await call("/resolve-url", { method: "POST", body: { url } }));
   } catch (e) {
-    return toast("error", "Can't use that link", e.message, 8000);
+    return void toast("error", "Can't use that link", e.message, 8000);
   }
   if (cand.source === "manual") cand.filename = (it.search_name || it.value).split(/[\\/]/).pop();
-  await download(it, cand);
+  return cand;
 }
 
-async function findAll() {
-  const missing = visibleItems().filter((i) => i.status === "missing" && !Array.isArray(state.cands[itemKey(i)]));
-  let idx = 0;
-  const worker = async () => {
-    while (idx < missing.length) await resolve(missing[idx++]);
-  };
-  await Promise.all([worker(), worker(), worker()]);
+async function manualUrl(it, url) {
+  const cand = await fromLink(it, url);
+  if (cand) await download(it, cand);
 }
 
-async function downloadAllHigh() {
-  let n = 0, here = 0, found = 0, look = 0;
-  for (const it of visibleItems().filter((i) => i.status === "missing")) {
-    const c = state.cands[itemKey(it)];
-    if (!Array.isArray(c)) continue;
-    const best = c[state.choice[itemKey(it)] ?? 0];
-    if (!best || best.confidence !== "high" || best.link_only) continue;
-    if (best.local && !it.lm && !best.local_sure) { // only the name is the same: yours to say whether it is that file
-      found++;
-      look++;
-      state.open[itemKey(it)] = true;
-    } else if (best.local && !it.lm) { // you have this file under another name or in another folder: no second copy
-      found++;
-      if (!saved()) it.refs.forEach((r) => setRefValue(r, best.local));
-      here++;
-    } else if (it.folder || best.folder) {
-      found++;
-      if (await download(it, best)) n++;
-    }
-  }
-  if (here) {
-    toast("success", n ? `${n} downloading, ${here} already here` : `${here} already here`, saved()
-      ? "You have those files under another name or in another folder: open the workflow to use them."
-      : "The workflow now uses the files you have.", 8000);
-    if (!saved()) scan();
-  }
-  if (look) {
-    toast("info", `${look} to look at`, "You have a file with that name, but it isn't known to be the same one. Pick \"Use local file\" or \"Download\" beside it.", 9000);
-    render();
-  }
-  if (!found) toast("info", "Nothing to download", "Find sources first; only high-confidence matches are auto-downloaded.");
+// One search for all of them, then one sheet to download from (getmissing.js)
+function getMissing() {
+  return openSheet({
+    items: () => visibleItems().filter((i) => i.status === "missing"),
+    cands: (it) => state.cands[itemKey(it)],
+    choice: (it) => state.choice[itemKey(it)],
+    picked: (it) => !!state.picked[itemKey(it)],
+    unasked: (it) => state.unasked[itemKey(it)] || "",
+    resolve: (it) => resolve(it, false),
+    link: async (it, url) => {
+      const cand = await fromLink(it, url);
+      if (!cand) return false;
+      const k = itemKey(it);
+      Object.assign(state.cands, { [k]: [cand] });
+      state.choice[k] = 0;
+      state.picked[k] = true;
+      state.unasked[k] = "";
+      render();
+      return true;
+    },
+    rel: relFor,
+    download: (it, c) => download(it, c, true),
+    use: (it, name) => it.refs.forEach((r) => setRefValue(r, name)),
+    done: () => scan().catch(() => {}),
+    folders: FOLDERS,
+    open: !saved(),
+  });
 }
 
 function fixMoved() {
@@ -678,7 +675,7 @@ function candRow(it, c, i) {
   const k = itemKey(it);
   const selected = (state.choice[k] ?? 0) === i;
   return h("label.smf-cand" + (selected ? ".sel" : ""),
-    h("input", { type: "radio", name: "c-" + k, checked: selected, onchange: () => { state.choice[k] = i; render(); } }),
+    h("input", { type: "radio", name: "c-" + k, checked: selected, onchange: () => { state.choice[k] = i; state.picked[k] = true; render(); } }),
     h("div.smf-cand-main",
       h("div",
         pill(c.source === "civarchive" ? `CivArchive · ${c.via}` : c.source === "template" ? "ComfyUI template" : c.source, "src",
@@ -957,8 +954,7 @@ export function render() {
     h("div.smf-actions",
       h("button.smf-btn", { onclick: () => scan() }, saved() ? "Check again" : "Rescan"),
       !saved() ? arrangeMenu() : null,
-      missing.length ? h("button.smf-btn", { onclick: findAll }, "Find all sources") : null,
-      missing.length ? h("button.smf-btn.primary", { onclick: downloadAllHigh }, "Download all (high confidence)") : null,
+      missing.length ? h("button.smf-btn.primary", { onclick: getMissing, title: "Searches for all of them, then shows what it found with sizes and free space. Nothing is downloaded before you say so" }, "Get what's missing") : null,
       moved.length ? h("button.smf-btn", { onclick: saved() ? fixSaved : fixMoved, title: saved() ? "Repoint saved workflows on disk (backed up first)" : "" }, "Fix moved paths") : null,
       !saved() ? fast.workflowButton(items, state.fast) : null,
       !saved() && shareItems().length

@@ -265,6 +265,56 @@ def _take_room(job: dict, have: int) -> None:
         _fits[job["id"]] = total
 
 
+def _standing(path: str) -> str:
+    """The nearest folder of this path that exists: a model folder is only made when the first download arrives."""
+    d = os.path.dirname(path)
+    while not os.path.isdir(d) and os.path.dirname(d) != d:
+        d = os.path.dirname(d)
+    return d
+
+
+def _drive_name(d: str) -> str:
+    drive = os.path.splitdrive(os.path.abspath(d))[0]
+    if drive:
+        return drive
+    d = os.path.realpath(d)
+    while not os.path.ismount(d) and os.path.dirname(d) != d:
+        d = os.path.dirname(d)
+    return d
+
+
+def preview(files: list) -> dict:
+    """Where these downloads ({folder, rel, size}) would land, before any is started: {"files": [{dest, drive,
+    exists} or {error}], "drives": {number: {name, free, waiting}}}. free: bytes free now; waiting: what the
+    running downloads still take of that. Looks at the drives, so never on ComfyUI's own thread."""
+    drives: dict[str, dict] = {}
+    out = []
+
+    def drive_of(path: str) -> str:
+        d = _standing(path)
+        k = str(os.stat(d).st_dev)
+        if k not in drives:
+            drives[k] = {"name": _drive_name(d), "free": shutil.disk_usage(d).free, "waiting": 0}
+        return k
+    for f in files:
+        try:
+            dest, shared = paths.dest_path(f["folder"], f["rel"])
+            out.append({"dest": dest, "shared": shared, "drive": drive_of(dest), "exists": os.path.exists(dest)})
+        except OSError:
+            out.append({"error": "That folder's drive can't be reached"})
+        except (KeyError, TypeError, ValueError) as ex:
+            out.append({"error": str(ex) or "That can't be saved there"})
+    for j in list(_jobs.values()):
+        if j["status"] in _ACTIVE:
+            try:
+                k = str(os.stat(_standing(j["dest"])).st_dev)
+            except OSError:
+                continue
+            if k in drives:
+                drives[k]["waiting"] += max(0, (j.get("total") or j.get("size") or 0) - (j.get("done") or 0))
+    return {"files": out, "drives": drives}
+
+
 def cancel(job_id: str) -> bool:
     t = _tasks.get(job_id)
     if t and not t.done():
@@ -384,6 +434,19 @@ def _explain(status: int, url: str, body: str, meta: dict | None = None) -> str:
     return f"HTTP {status}: {body[:200]}"
 
 
+def _needs(status: int, url: str, meta: dict) -> str | None:
+    """What would let a refused download through, when it is something you can do from here: "civitai_token" or
+    "hf_token" (no key set), "license" (HuggingFace refused it although there is a key)."""
+    if status not in (401, 403):
+        return None
+    cfg = config.load()
+    if net.is_hf(url):
+        return "license" if cfg.get("hf_token") else "hf_token"
+    if net.is_civitai(url) and not cfg.get("civitai_token"):
+        return "civitai_token"
+    return None
+
+
 async def _refusal(job: dict, status: int, body: str) -> "DownloadError":
     """CivitAI said no: find out whether the version is paid / early access for now (plans made before
     this was recorded don't say), remember when it becomes free, and explain."""
@@ -397,6 +460,9 @@ async def _refusal(job: dict, status: int, body: str) -> "DownloadError":
         except Exception:
             pass
     job.pop("available_at", None)
+    needs = _needs(status, job["url"], meta)
+    if needs:
+        job["needs"] = needs
     if meta.get("accessUntil") and sources.is_future(meta["accessUntil"]):
         job["available_at"] = meta["accessUntil"]
     return DownloadError(_explain(status, job["url"], body, meta))

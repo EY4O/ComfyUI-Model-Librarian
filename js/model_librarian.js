@@ -158,6 +158,11 @@ textarea.smf-input{width:100%;font-family:monospace}
 .smf-hf-card{width:min(720px,94%);max-height:86%;overflow:auto;background:var(--smf-bg,#1e1e1e);border:1px solid var(--smf-border);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
 .smf-hf-row{display:grid;grid-template-columns:110px 1fr;gap:8px;font-size:13px}
 .smf-share-card{width:min(940px,96%)}
+.smf-get-card{width:min(860px,96%)}.smf-get{display:flex;flex-direction:column;gap:8px;min-height:0}
+.smf-get-rows{display:flex;flex-direction:column;border-top:1px solid var(--smf-border)}
+.smf-get-row{display:flex;gap:10px;align-items:flex-start;padding:8px 2px;border-bottom:1px solid var(--smf-border)}.smf-get-row input{margin-top:2px}
+.smf-get-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}.smf-get-main .smf-warnline{margin:0}
+.smf-get-side{text-align:right;white-space:nowrap}.smf-get-foot{font-size:12.5px}
 .smf-archive-run{display:flex;flex-direction:column;gap:6px;margin:10px 0;padding:10px;border:1px solid var(--smf-border);border-radius:10px}
 .smf-archive-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-items:start}
 .smf-archive-fam{border:1px solid var(--smf-border);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;background:var(--smf-bg2)}
