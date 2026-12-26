@@ -823,7 +823,7 @@ function render() {
       if (state.onlyUnused && !state.unused) await loadUsage();
       if (state.onlyUnused && state.usageInfo) {
         const unusedBytes = state.entries.filter((e) => state.unused.has(e.id)).reduce((a, e) => a + e.size, 0);
-        toast("info", "Unused models", `${state.unused.size} model(s), ${fmtSize(unusedBytes)} — not in any of ${state.usageInfo.workflows} saved workflow(s) or ${state.usageInfo.recipes} recipe(s). ${someInPictures(state.entries.filter((e) => state.unused.has(e.id)))}`.trim(), 7000);
+        toast("info", "Unused models", `${state.unused.size} model(s), ${fmtSize(unusedBytes)} — not in any of ${state.usageInfo.workflows} saved workflow(s) or ${state.usageInfo.recipes} recipe(s). ${state.usageInfo.unreadable ? `${state.usageInfo.unreadable} workflow(s) or recipe(s) couldn't be read. ` : ""}${someInPictures(state.entries.filter((e) => state.unused.has(e.id)))}`.trim(), 7000);
       }
       state.shown = 0;
       renderGrid();

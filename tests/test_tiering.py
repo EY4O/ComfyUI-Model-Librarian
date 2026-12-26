@@ -84,6 +84,10 @@ def main():
             ("loras", "inText"), ("loras", "rg.safetensors")}
     check(got == want, f"models found in a prompt: plain, LM list, <lora:> text, rgthree; inactive skipped ({got ^ want or 'ok'})")
 
+    more = {"1": {"class_type": "Stack", "inputs": {"data": json.dumps([{"lora": "a.safetensors"}]), "names": "b.safetensors\nsub/c.safetensors", "text": "a cat, <lora:x:1>"}}, "2": {"class_type": "Y", "inputs": {"model": "llava-x", "s": "z_1 style"}}}
+    check(set(smf.tiering.models_in_prompt(more)) == {("*", "a.safetensors"), ("*", "b.safetensors"), ("*", "sub/c.safetensors")}, f"names in JSON text and several in one text ({smf.tiering.models_in_prompt(more)})")
+    check(smf.usage.in_prompt(more, ["llava-x/model-00001-of-00002.safetensors", "z_1.safetensors", "cat.safetensors", "q/model.safetensors"]) == ["llava-x/model-00001-of-00002.safetensors", "z_1.safetensors"], "a model loaded by its folder's name")
+
     # ---- suggestions: idle for N days (first-seen counts for never-used models)
     smf.config.save({"archive_dir": hdd, "archive_after_days": 30, "archive_sections": ["loras"]})
     check(smf.config.load()["archive_sections"] == ["loras"], "archive sections saved as a plain list")
@@ -93,6 +97,16 @@ def main():
     smf.config.update_json("usage.json", {}, lambda u: u["first_seen"].__setitem__(k_idle, time.time() - 40 * 86400))
     k_busy = smf.tiering.key_for("loras", "busy.safetensors")
     smf.config.update_json("usage.json", {}, lambda u: u["first_seen"].__setitem__(k_busy, time.time() - 90 * 86400))
+    wild = {"1": {"class_type": "ImpactWildcardEncode", "inputs": {"text": "a cat <lora:sub/detailer:0.8> <lora:Bare>, plain"}}}
+    check(smf.usage.in_prompt(wild, ["x/detailer.safetensors", "bare.safetensors", "plain.safetensors"]) == ["x/detailer.safetensors", "bare.safetensors"], "<lora:...> in another node's text, with and without a strength")
+    parts = [f"{d}/model-0000{i}-of-00002.safetensors" for d in ("llava-a", "llava-b") for i in (1, 2)]
+    inv, smf.paths.Inventory = smf.paths.Inventory, lambda: type("I", (), {"lists": {"text_encoders": set(parts)}})
+    try:
+        for d in ("llava-a", "llava-b"):
+            got = smf.tiering._also_named({"1": {"class_type": "X", "inputs": {"m": d}}}, [])
+            check([n for _, n in got] == [p for p in parts if p.startswith(d)], f"one of two models whose files have the same names, by its folder ({got})")
+    finally:
+        smf.paths.Inventory = inv
     smf.tiering.record_use(smf.tiering.models_in_prompt(prompt))  # busy was used just now
     p = smf.tiering.plan()
     ready = {x["name"] for x in p["ready"]}

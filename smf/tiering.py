@@ -27,7 +27,7 @@ import shutil
 import threading
 import time
 
-from . import busy, config, hashing, infer, library, paths, smmeta, storehist
+from . import busy, config, hashing, infer, library, mentions, paths, smmeta, storehist
 
 try:
     import folder_paths
@@ -275,10 +275,15 @@ def models_in_prompt(prompt: dict) -> list[tuple[str, str]]:
         lm = ct.endswith("(LoraManager)")
         for name, v in (node.get("inputs") or {}).items():
             if isinstance(v, str):
-                if paths.is_model_value(v):
+                several = mentions.file_names(v)
+                if paths.is_model_value(v) and "\n" not in v:
                     out.append((_folder_for(ct, name), v))
+                    if len(several) > 1:
+                        out += [("*", n) for n in several]
                 elif lm and "<lora:" in v.lower():
                     out += [("loras", m.strip()) for m in _LORA_SYNTAX.findall(v)]
+                else:  # (JSON text, or several names in one text)
+                    out += [("*", n) for n in several]
             elif lm and name == "loras":
                 lst = v.get("__value__") if isinstance(v, dict) else v
                 out += [("loras", str(e["name"])) for e in lst or []
@@ -922,10 +927,20 @@ def _section_of(p: str) -> str | None:
     return None
 
 
-def _after_prompt(models: list[tuple[str, str]]) -> None:
+def _also_named(prompt: dict, models: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Models that a prompt names in another way than these: in some text, or by their folder."""
+    from . import usage  # late import: usage imports most modules
+    told = {mentions.stem(n) for _, n in models}
+    every = sorted({n for names in paths.Inventory().lists.values() for n in names if mentions.stem(n) not in told})
+    return [("*", n) for n in usage.in_prompt(prompt, every)]
+
+
+def _after_prompt(models: list[tuple[str, str]], prompt: dict | None = None) -> None:
     global _worker
     try:
         record_use(models)
+        if prompt:
+            record_use(_also_named(prompt, models))
         if not config.load().get("restore_on_use", True):
             return
         files = _archived_files_for(models)
@@ -948,9 +963,10 @@ def on_prompt(json_data):
     except Exception:
         pass
     try:
-        models = models_in_prompt(json_data.get("prompt") or {})
-        if models:
-            threading.Thread(target=_after_prompt, args=(models,), daemon=True).start()
+        prompt = json_data.get("prompt") or {}
+        models = models_in_prompt(prompt)
+        if prompt:
+            threading.Thread(target=_after_prompt, args=(models, prompt), daemon=True).start()
     except Exception:
         pass
     return json_data

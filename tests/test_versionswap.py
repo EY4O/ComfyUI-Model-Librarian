@@ -52,6 +52,10 @@ def main():
     put("list.json", "[]")
     text = put("text.json", {"nodes": [{"id": 1, "type": "Some Prompt", "widgets_values": ["a cat <lora:ink_v1:1>"]}]})
     before = {p: read(p) for p in (a, b, c, text)}
+    jtext = put("jtext.json", {"nodes": [{"id": 1, "type": "Stack", "widgets_values": [json.dumps([{"lora": "Pony/ink_v1.safetensors", "strength": 1}])]}, {"id": 2, "type": "Stack", "widgets_values": ["ink_v1.safetensors, other.safetensors"]}]})
+    n = V._Swap("loras", old, new).run(json.loads(read(jtext)))
+    check(n == (0, 2), f"a name inside JSON text or among others is counted as one that can't be told ({n})")
+    os.remove(jtext)
 
     # ---- the plan changes nothing
     p = V.plan("loras", "Pony/ink_v1.safetensors", new)

@@ -342,6 +342,12 @@ def read_json(name: str, default):
     return _read_path(data_path(name), default)
 
 
+def read_sure(name: str, default):
+    """read_json for a decision that costs a file: raises OSError while the file is there and can't be read, instead of
+    going on without what it says."""
+    return _read_path(data_path(name), default, strict=True)
+
+
 def write_json(name: str, obj) -> None:
     """Replace a data file outright: for what can be fetched again (no copy of the old contents is kept)."""
     with _lock:

@@ -45,7 +45,7 @@ export function line(it, cands, choice, { picked = false, has = {}, open = true 
   if (c.local && !it.lm && c.local_sure && !exact) return { ...l, act: open ? "ask" : "here", on: false, mine: true, why: `You have ${c.local}. ${why === ELSEWHERE ? "Check that it's the one" : why}` };
   if (c.local && !it.lm && c.local_sure) return open ? { ...l, act: "use", on: true, why: "" } : { ...l, act: "here", on: false, why: "" };
   if (c.local && !it.lm) return { ...l, act: open ? "ask" : "download", on: false, why: `You have a file with this name (${c.local}). It isn't known to be the same one` };
-  if (c.link_only) return { ...l, act: "page", on: false, why: ELSEWHERE };
+  if (c.link_only) return { ...l, act: "page", on: false, why };
   if (c.meta?.access) return { ...l, on: false, why: c.meta.access };
   if (c.gated && !has.hf_token) return { ...l, on: false, needs: "hf_token", why: "Needs a HuggingFace token, and its license accepted on its page" };
   if (c.gated) return { ...l, why: `${why}. Accept its license on its page first` };

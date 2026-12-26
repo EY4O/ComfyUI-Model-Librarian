@@ -90,6 +90,65 @@ def main():
     check([(x["value"], x["widget"]) for x in refs][0] == ("b.safetensors", "lora_name") and [x["value"] for x in refs] == ["b.safetensors", "a.safetensors", "y", "x"], f"where the copies differ, both count, the one ComfyUI opens first ({[x['value'] for x in refs]})")
     os.remove(both), os.remove(half)
 
+    # the list names one of two files of that name, the copy by name is the old one: the list has the answer
+    dup = f"A{S}dup.safetensors"
+    json.dump({"nodes": [lora(dup, "dup.safetensors"), lora("dup.safetensors")]}, open(both, "w"))
+    r = smf.workflows.scan(apply=True)
+    n = json.load(open(both))["nodes"]
+    check(n[0]["widgets_values_named"]["lora_name"] == dup and n[1]["widgets_values"][0] == n[1]["widgets_values_named"]["lora_name"] == "dup.safetensors", "a name two files have goes by the node's other copy; without that it is left")
+    # two files of one name in one node, a high and a low one: the other place's file is no answer
+    for d in ("high2", "low"):
+        os.makedirs(os.path.join(T.LORA, "wan", d), exist_ok=True)
+        open(os.path.join(T.LORA, "wan", d, "ink.safetensors"), "wb").write(d.encode())
+    smf.paths.invalidate()
+    hi, hi2, lo = (f"wan{S}{d}{S}ink.safetensors" for d in ("high", "high2", "low"))
+
+    def pair(a, b, named_a, named_b):
+        return {"id": 1, "type": "LoraStack", "widgets_values": [a, 1, b, 1], "widgets_values_named": {"lora_01": named_a, "strength_01": 1, "lora_02": named_b, "strength_02": 1}}
+    was = [pair(hi, lo, hi, lo), pair(hi2, lo, hi, lo), pair(lo, hi, lo, hi), pair(lo, hi2, hi, lo), {**pair(hi, lo, hi, lo), "widgets_values": [hi, 1, lo, 1, lo]},
+           {"id": 2, "type": "LoraStack", "widgets_values": [{"high": hi, "low": lo}], "widgets_values_named": {"loras": {"high": hi, "low": lo}}}]
+    json.dump({"nodes": was}, open(both, "w"))
+    item = next(x for x in smf.workflows.scan(apply=True)["workflows"] if x["file"].endswith("both.json"))
+    n = json.load(open(both))["nodes"]
+    check(n[1] == pair(hi2, lo, hi2, lo) and [n[i] for i in (0, 2, 3, 4, 5)] == [was[i] for i in (0, 2, 3, 4, 5)] and item["fixes"] == [{"old": hi, "new": hi2}] and item["ambiguous"] == [hi],
+          f"a high and a low file of one name: only the same place in the other copy says which one it was ({item})")
+
+    # texts of yours that end in a file's name
+    import types
+
+    class Prompt:
+        @classmethod
+        def INPUT_TYPES(cls):
+            return {"required": {"text": ("STRING", {"multiline": True}), "file": ("STRING", {})}}
+    sys.modules["nodes"] = types.SimpleNamespace(NODE_CLASS_MAPPINGS={"Prompt": Prompt})
+    smf.infer.clear_cache()
+    texts = [{"id": 1, "type": "Note", "widgets_values": ["Get it at https://huggingface.co/x/resolve/main/moved.safetensors"]}, {"id": 2, "type": "MarkdownNote", "widgets_values": ["old/moved.safetensors"]},
+             {"id": 3, "type": "Text", "widgets_values": ["https://huggingface.co/x/moved.safetensors", "kept.safetensors\nold/moved.safetensors", "kept.safetensors, old/moved.safetensors", "D:\\old\\moved.safetensors", "/old/moved.safetensors"]},
+             {"id": 4, "type": "Prompt", "widgets_values": ["look at old/moved.safetensors", "x"], "widgets_values_named": {"text": "look at old/moved.safetensors", "file": "x"}}]
+    json.dump({"nodes": texts + [{"id": 5, "type": "Prompt", "widgets_values": ["", "old/moved.safetensors"]}, {"id": 6, "type": "Other", "widgets_values": ["My LoRAs, old/moved.safetensors"]}]}, open(both, "w"))
+    smf.workflows.scan(apply=True)
+    n = json.load(open(both))["nodes"]
+    del sys.modules["nodes"]
+    smf.infer.clear_cache()
+    check(n[:4] == texts and [x["widgets_values"][-1] for x in n[4:]] == [moved_new, moved_new], f"links, notes, sentences, full paths and several names in one text stay as you wrote them; a path is repaired ({n})")
+    # half an emoji, a byte order mark, a file that can't be written: the others are repaired all the same
+    with open(half, "w", encoding="utf-8") as f:
+        f.write('{"nodes": [{"id": 1, "type": "LoraLoader", "title": "\\ud83d", "widgets_values": ["moved.safetensors", 1, 1]}]}')
+    with open(both, "w", encoding="utf-8-sig") as f:
+        json.dump({"nodes": [lora("moved.safetensors")]}, f)
+    twice = os.path.join(wdir, "atwice.json")
+    open(twice, "w").write('{"x": 1, "x": 2, "nodes": [{"id": 1, "type": "LoraLoader", "widgets_values": ["moved.safetensors", 1, 1]}]}')
+    r = {x["file"].rsplit("/", 1)[-1]: x for x in smf.workflows.scan(apply=True)["workflows"]}
+    check(r["half.json"]["written"] and r["both.json"]["written"] and not r["atwice.json"]["written"] and r["atwice.json"]["error"], f"one that can't be written says so, and the rest is repaired ({r.get('atwice.json')})")
+    check(json.load(open(half))["nodes"][0]["title"] == "\ud83d" and json.load(open(half))["nodes"][0]["widgets_values"][0] == moved_new and open(both, "rb").read(3) == b"\xef\xbb\xbf", "and is otherwise as it was")
+    check(not [f for f in os.listdir(wdir) if f.endswith(".smf-tmp")], "nothing half-written is left")
+    os.remove(both), os.remove(half), os.remove(twice)
+    # a subgraph's box shows a widget of a node inside: its name doesn't say which kind of model
+    refs = smf.workflows.refs_of({"nodes": [{"id": 1, "type": "abc-1", "widgets_values": ["vision.safetensors"], "widgets_values_named": {"clip_name": "vision.safetensors"}}],
+                                  "definitions": {"subgraphs": [{"id": "abc-1", "nodes": [{"id": 2, "type": "CLIPVisionLoader", "widgets_values": ["vision.safetensors"], "widgets_values_named": {"clip_name": "vision.safetensors"}}]}]}}, "f")
+    inv = smf.paths.Inventory()
+    check([smf.infer.infer_folder(x["node_type"], x["widget"], None, inv)[0] for x in refs] == [None, "clip_vision"], f"a subgraph's box isn't taken for a text encoder's loader ({refs})")
+
     # ---- embed sources, through the real HTTP route
     from aiohttp import web
     kept = os.path.join(T.LORA, "kept.safetensors")

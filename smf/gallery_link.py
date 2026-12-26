@@ -71,7 +71,7 @@ def _mine(before: dict) -> dict:
         if here:  # connected: only what is there, so a type never archived isn't taken for a drive that is away
             out["archive"][t] = [p for p in _unique(kept + [tiering.archive_root(t)]) if os.path.isdir(p)]
         elif archive:
-            was = [p for p in old.get(t) or [] if isinstance(p, str) and tiering.is_archived(p)]
+            was = [p for p in (old[t] if isinstance(old.get(t), list) else []) if isinstance(p, str) and tiering.is_archived(p)]
             out["archive"][t] = _unique(was or kept or [tiering.archive_root(t)])
         else:
             out["archive"][t] = []

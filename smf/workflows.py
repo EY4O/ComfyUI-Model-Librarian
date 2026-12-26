@@ -17,7 +17,7 @@ import threading
 import shutil
 import time
 
-from . import config, infer, paths, scanrefs
+from . import config, infer, mentions, paths, scanrefs
 
 try:
     import folder_paths
@@ -55,6 +55,18 @@ def graphs(wf) -> list[dict]:
     return out
 
 
+def nodes(graph: dict) -> list[dict]:
+    """The nodes of a saved graph. (Any JSON can lie in the workflows folder.)"""
+    found = graph.get("nodes")
+    return [n for n in found if isinstance(n, dict)] if isinstance(found, list) else []
+
+
+def links(of) -> list[dict]:
+    """The models a workflow, or a node in its properties, carries a download link for."""
+    found = of.get("models") if isinstance(of, dict) else None
+    return [m for m in found if isinstance(m, dict) and isinstance(m.get("name"), str)] if isinstance(found, list) else []
+
+
 def copies(node: dict) -> list:
     """What a saved node's widgets hold, as it is written in the file. ComfyUI writes it twice since 0.49: in order
     (widgets_values) and by name (widgets_values_named), and it opens the one by name, which comes first here. Whoever
@@ -74,30 +86,37 @@ def _walk_values(obj, fn, depth=0):
             _walk_values(v, fn, depth + 1)
 
 
+def _is_name(v: str) -> bool:
+    """One model file as a loader names it. Not a link, a full path, or a text with more than one name in it."""
+    try:
+        return paths.is_model_value(v) and not v.startswith(("/", "\\")) and bool(paths.safe_rel_path(v)) and len(mentions.file_names(v)) < 2
+    except ValueError:
+        return False
+
+
 def _model_slots(wf: dict):
-    """Yield (container, key, value) for model-file strings a workflow references."""
+    """[(container, key, value, what the node's other copy says in the same place or None)] for the model files a workflow
+    references. Notes and other texts of yours that end in a file's name aren't references."""
     found = []
+    for g in graphs(wf):
+        for n in nodes(g):
+            ntype, told = str(n.get("type") or ""), []
+            for values in copies(n) if "Note" not in ntype else ():
+                mine: list = []
+                _walk_values(values, lambda c, k, v: mine.append((c, k, v)))
+                told.append([(c, k, v) for c, k, v in mine if _is_name(v) and not (c is values and " " in v and infer.is_text(ntype, k))])
+            for at, slots in enumerate(told):
+                other = told[1 - at] if len(told) == 2 and len(told[0]) == len(told[1]) else [None] * len(slots)
+                for (c, k, v), o in zip(slots, other):
+                    # (a file that this copy has in another place too isn't taken from the other copy: the places may not match)
+                    same = o and _named(o[2]) == _named(v) and not any(x[2] == o[2] for x in slots)
+                    found.append((c, k, v, o[2] if same else None))
+            found += [(m, "name", m["name"], None) for m in links(n.get("properties")) if _is_name(m["name"])]
+    return found + [(m, "name", m["name"], None) for m in links(wf) if _is_name(m["name"])]
 
-    def take(c, k, v):
-        if paths.is_model_value(v):
-            found.append((c, k, v))
 
-    def nodes_of(graph):
-        for n in graph.get("nodes") or []:
-            if isinstance(n, dict):
-                for values in copies(n):
-                    _walk_values(values, take)
-                for m in (n.get("properties") or {}).get("models") or []:
-                    if isinstance(m, dict) and isinstance(m.get("name"), str):
-                        take(m, "name", m["name"])
-
-    if isinstance(wf, dict):
-        for g in graphs(wf):
-            nodes_of(g)
-        for m in wf.get("models") or []:
-            if isinstance(m, dict) and isinstance(m.get("name"), str):
-                take(m, "name", m["name"])
-    return found
+def _named(v: str) -> str:
+    return paths.norm_rel(v).lower().rsplit("/", 1)[-1]
 
 
 class _Index:
@@ -115,16 +134,16 @@ class _Index:
                 self.by_norm.setdefault(r, set()).add(n)
                 self.by_base.setdefault(r.rsplit("/", 1)[-1], set()).add(n)
 
-    def resolve(self, v: str) -> tuple[str, str | None]:
-        """-> (state, new name): ok | fix | missing | ambiguous"""
+    def resolve(self, v: str, other: str | None = None) -> tuple[str, str | None]:
+        """-> (state, new name): ok | fix | missing | ambiguous. other: what the node's other copy says in this place"""
         if v in self.present:
             return "ok", None
         r = paths.norm_rel(v).lower()
-        for cands in (self.by_norm.get(r), self.by_base.get(r.rsplit("/", 1)[-1])):
+        for cands in (self.by_norm.get(r), self.by_base.get(_named(v))):
             if cands:
                 if len(cands) == 1:
                     return "fix", next(iter(cands))
-                return "ambiguous", None
+                return ("fix", other) if other in self.present else ("ambiguous", None)
         return "missing", None
 
 
@@ -136,22 +155,21 @@ def scan(apply: bool = False) -> dict:
 
 
 def _scan(apply: bool) -> dict:
+    from . import versionswap  # late import: it imports this
     idx = _Index()
     results = []
     backup_dir = os.path.join(config.local_dir(), "workflow_backups", time.strftime("%Y%m%d-%H%M%S"))
     for root, p in workflow_files():
         try:
-            with open(p, "r", encoding="utf-8") as f:
-                text = f.read()
-            wf = json.loads(text)
+            raw, wf = versionswap._load(p)
         except Exception:
             continue
-        fixes, missing, ambiguous = {}, set(), set()
-        slots = _model_slots(wf)
-        for c, k, v in slots:
-            state, new = idx.resolve(v)
+        fixes, missing, ambiguous, change = set(), set(), set(), []
+        for c, k, v, other in _model_slots(wf):
+            state, new = idx.resolve(v, other)
             if state == "fix":
-                fixes[v] = new
+                fixes.add((v, new))
+                change.append((c, k, new))
             elif state == "missing":
                 missing.add(v)
             elif state == "ambiguous":
@@ -159,20 +177,20 @@ def _scan(apply: bool) -> dict:
         if not (fixes or missing or ambiguous):
             continue
         rel = os.path.relpath(p, root)
-        item = {"file": rel.replace("\\", "/"), "fixes": [{"old": a, "new": b} for a, b in sorted(fixes.items())],
+        item = {"file": rel.replace("\\", "/"), "fixes": [{"old": a, "new": b} for a, b in sorted(fixes)],
                 "missing": sorted(missing), "ambiguous": sorted(ambiguous), "written": False}
         if apply and fixes:
-            for c, k, v in slots:
-                if v in fixes:
-                    c[k] = fixes[v]
-            dst = os.path.join(backup_dir, rel)
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(p, dst)
-            tmp = p + ".smf-tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(wf, f, ensure_ascii=False, indent=2 if "\n" in text.strip() else None)
-            os.replace(tmp, p)
-            item["written"] = True
+            for c, k, new in change:
+                c[k] = new
+            try:  # (one that can't be written doesn't keep the others from being repaired)
+                text = versionswap._text(wf, raw)
+                dst = os.path.join(backup_dir, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(p, dst)
+                versionswap._write(p, text, raw)
+                item["written"] = True
+            except (OSError, ValueError, RecursionError) as ex:
+                item["error"] = str(ex)
         results.append(item)
     return {
         "workflows": results,
@@ -212,13 +230,13 @@ def refs_of(wf: dict, file: str) -> list[dict]:
     Keys start with the workflow's file name."""
     out: list[dict] = []
     top = {}
-    for m in (wf.get("models") if isinstance(wf, dict) else None) or []:
-        if isinstance(m, dict) and isinstance(m.get("name"), str):
-            top[m["name"].replace("\\", "/").rsplit("/", 1)[-1].lower()] = m
+    for m in links(wf):
+        top[m["name"].replace("\\", "/").rsplit("/", 1)[-1].lower()] = m
+    boxes = {str(g.get("id")) for g in graphs(wf)[1:]}
 
     def nodes_of(graph: dict, prefix: str):
-        for n in graph.get("nodes") or []:
-            if not isinstance(n, dict) or "Note" in str(n.get("type", "")):
+        for n in nodes(graph):
+            if "Note" in str(n.get("type", "")):
                 continue
             ntype = str(n.get("type") or "")
             key = f"{file}|{prefix}{n.get('id')}"
@@ -234,19 +252,19 @@ def refs_of(wf: dict, file: str) -> list[dict]:
                 if listed:
                     # sources embedded in the node itself (Share), keyed by name without extension
                     own = {paths.strip_lm_ext(str(m["name"]).replace("\\", "/").rsplit("/", 1)[-1]).lower(): m
-                           for m in (n.get("properties") or {}).get("models") or [] if isinstance(m, dict) and isinstance(m.get("name"), str)}
+                           for m in links(n.get("properties"))}
                     for i, name in enumerate(names):
                         base = name.replace("\\", "/").rsplit("/", 1)[-1].lower()
                         out.append({"key": f"{key}|lm{i}", "node_type": ntype, "widget": "loras", "value": name, "lm": True,
                                     "embedded": _embedded(own.get(paths.strip_lm_ext(base)) or top.get(base + ".safetensors"))})
                     continue
             emb = {}
-            for m in (n.get("properties") or {}).get("models") or []:
-                if isinstance(m, dict) and isinstance(m.get("name"), str):
-                    emb[m["name"].lower()] = m
+            for m in links(n.get("properties")):
+                emb[m["name"].lower()] = m
             told = set()  # (the second copy only adds what the first one doesn't say)
             for at, i, v in [(at, i, v) for at, wv in enumerate(saved) for i, v in (wv.items() if isinstance(wv, dict) else enumerate(wv))]:
-                widget = infer.widget_called(ntype, i) if isinstance(i, str) else infer.widget_at(ntype, i)
+                # (a subgraph's own box shows widgets of the nodes in it, under names that say nothing of the kind of model)
+                widget = "" if ntype in boxes else infer.widget_called(ntype, i) if isinstance(i, str) else infer.widget_at(ntype, i)
                 found = []
                 if isinstance(v, str):
                     found.append(v)
@@ -279,8 +297,8 @@ def health() -> dict:
         user, _, path = rel.partition("/")
         entry = files[rel] = {"file": rel, "user": user, "path": path, "models": 0, "missing": 0, "moved": 0}
         try:
-            with open(p, "r", encoding="utf-8") as f:
-                wf = json.load(f)
+            with open(p, "rb") as f:
+                wf = json.loads(f.read())  # (bytes: json sees by itself how they are written)
         except Exception:
             entry["error"] = "couldn't read this file"
             continue

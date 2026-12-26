@@ -42,6 +42,7 @@ ok(L(c({ local: "y.safetensors", local_sure: true, confidence: "low" }), { open:
 
 const linkOnly = c({ sha256: A, local: "z.safetensors", local_sure: true, link_only: true, confidence: "medium" });
 ok(L(linkOnly, {}, it("x.safetensors", { hash: A })).act === "use", "the very file is here: it is used, wherever the match was found");
+ok(/Not the file the workflow names/.test(L(c({ sha256: A, link_only: true }), {}, it("x.safetensors", { hash: B })).why), "a page whose file is known to be another one says that");
 ok(/^You have z.safetensors. Check that/.test(L(linkOnly).why) && L(c({ link_only: true })).act === "page", "a match on another site that you have: check it; one you don't have: its page");
 
 const d = { name: "E:", free: 100, waiting: 20 }, e = { name: "F:", free: 10, waiting: 0 };

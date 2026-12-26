@@ -18,7 +18,7 @@ import os
 import re
 import time
 
-from . import config, hashing, infer, paths, registry, workflows
+from . import config, hashing, infer, mentions, paths, registry, workflows
 
 NOTE = "swap.json"
 _RUN = re.compile(r"\d{8}-\d{6}(-\d+)?")
@@ -114,11 +114,11 @@ class _Swap:
         if not isinstance(wf.get("nodes"), list):  # saved in the API format, which ComfyUI doesn't list as a workflow
             return 0, int(self._named_in([n.get("inputs") for n in wf.values() if isinstance(n, dict) and "class_type" in n]))
         for graph in workflows.graphs(wf):
-            for n in graph.get("nodes") or []:
-                if isinstance(n, dict) and "Note" not in str(n.get("type", "")):
+            for n in workflows.nodes(graph):
+                if "Note" not in str(n.get("type", "")):
                     d, x = self._node(n)
-                    if d and not x:
-                        self._links((n.get("properties") or {}).get("models"), _base(self.old))
+                    if d and not x and isinstance(n.get("properties"), dict):
+                        self._links(n["properties"].get("models"), _base(self.old))
                     done, left = done + d, left + x
         if done and not left and isinstance(wf.get("models"), list):
             self._links(wf["models"], _base(self.old))
@@ -146,6 +146,8 @@ class _Swap:
                     again = first.get(x) if at else None
                     place = None if c is not wv else -1 if isinstance(i, str) and widget != i else i
                     new = next(iter(again)) if again and len(again) == 1 else self._new_for(x, ntype, widget, place)
+                    if new is False and self._among(x):
+                        new = None
                     if new:
                         c[k] = new
                     if not at:
@@ -154,16 +156,20 @@ class _Swap:
                         done, left = done + bool(new), left + (new is None)
                 elif at and x in first:
                     continue
-                elif self.section == "loras" and any(_base(paths.strip_lm_ext(m.group(2).strip())) == self.old_stem.lower() for m in _SYNTAX.finditer(x)):
-                    left += 1  # a <lora:...> in another node's text: what reads it isn't known
+                elif self._among(x) or self.section == "loras" and any(_base(paths.strip_lm_ext(m.group(2).strip())) == self.old_stem.lower() for m in _SYNTAX.finditer(x)):
+                    left += 1  # a <lora:...> in another node's text, or JSON text: what reads it isn't known
                     first.setdefault(x, set()).add(None)
         return done, left
+
+    def _among(self, x: str) -> bool:
+        """Is the old file one of several things this text says (JSON text, more than one name)?"""
+        return _base(x) != _base(self.old) and paths.norm_rel(x) not in self.slash and any(_base(n) == _base(self.old) for n in mentions.file_names(x))
 
     def _named_in(self, values, what: str | None = None) -> bool:
         """Is the old file (or this name) one of the texts in here?"""
         what = (what or _base(self.old)).lower()
         hit: list = []
-        workflows._walk_values(values, lambda c, k, x: hit.append(1) if _base(x) == what else None)
+        workflows._walk_values(values, lambda c, k, x: hit.append(1) if _base(x) == what or what == _base(self.old) and self._among(x) else None)
         return bool(hit)
 
     def _in_list(self, values, stem: str) -> bool:

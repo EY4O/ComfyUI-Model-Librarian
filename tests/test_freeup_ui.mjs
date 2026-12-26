@@ -19,11 +19,12 @@ const g = F.groupsOf(p), all = g.flatMap((x) => x.rows);
 ok(all.filter((r) => r.tick).map((r) => r.name).join() === "x.smf-part,c.safetensors", "ticked to begin with: our own leftovers and copies that no workflow names; never a model you'd miss", all.filter((r) => r.tick).map((r) => r.name));
 ok(/tray can go on/.test(all[1].notes[0]) && /Chrome/.test(all[2].notes[0]) && /doesn't load/.test(all[3].notes[0]), "leftovers say what they are", all.slice(0, 4).map((r) => r.notes[0]));
 ok(all.find((r) => r.id === "cl").size === 0 && F.sizeOf(g[1].rows) === 2 * 2 ** 30, "a hard link frees nothing and isn't counted");
-ok(all.find((r) => r.id === "o").notes[0] === "You have v2; this is v1" && /3 of your pictures/.test(all.find((r) => r.id === "u").notes.join()), "an old version names the newer one; pictures are told");
+ok(all.find((r) => r.id === "o").notes[0] === "You have v2 (n); this is v1" && /3 of your pictures/.test(all.find((r) => r.id === "u").notes.join()), "an old version names the newer one; pictures are told");
 const ask = F.askText(g[1].rows, "Recycle Bin");
-ok(/^Move 3 files, 2.00 GB, to the Recycle Bin\?/.test(ask) && /load one of them by name/.test(ask) && /once you empty the Recycle Bin/.test(ask), "it asks with the number, the size, what breaks and when the space is free", ask);
+ok(/^Move 3 files, 2.00 GB, to the Recycle Bin\?/.test(ask) && /Saved workflows name one of them, and/.test(ask) && /once you empty the Recycle Bin/.test(ask), "it asks with the number, the size, what breaks and when the space is free", ask);
 ok(F.doneText({ ok: 2, bytes: 2 ** 30, results: [{ ok: true }] }, "trash") === "2 files, 1.00 GB, are in the trash. Empty it to free the space.", "done", F.doneText({ ok: 2, bytes: 2 ** 30 }, "trash"));
 ok(/x was deleted without being kept/.test(F.doneText({ ok: 0, results: [{ name: "x", lost: true }] }, "Recycle Bin")) && /Nothing went/.test(F.doneText({ results: [] }, "trash")), "a file that wasn't kept is said, and nothing moved is nothing");
+ok(!F.groupsOf({ ...p, leftovers: [{ ...p.leftovers[0], age_days: 0.4 }] })[0].rows[0].tick, "a download from today starts unticked: another ComfyUI may go on with it");
 const ticked = (x) => F.groupsOf({ ...p, leftovers: [], copies: [m("c", { of: { rel: "k", section: "loras" }, ...x })] })[1].rows[0];
 ok([{ last_used: 5 }, { used: true }, { needed_by: "enc.gguf" }, { rating: 5 }, { note: true }, { section: "embeddings", of: { rel: "k", section: "embeddings" } }, { of: { rel: "k", section: "checkpoints" } }].every((x) => !ticked(x).tick) && ticked({}).tick, "a copy that was used, starred or noted, an embedding, and a copy whose twin is another type start unticked");
 ok(/in checkpoints, which the loaders for loras don't list/.test(ticked({ of: { rel: "k", section: "checkpoints" } }).notes[0]), "...and the other type is named");
@@ -63,6 +64,13 @@ await btn("Refresh").on.click();
 plan = { ...plan, id: "four", copies: [m("b", { of: { rel: "k", section: "loras" } })], unused: [m("u")] };
 await btn("Refresh").on.click();
 ok(!box("u.saf").checked && !box("b.saf").checked, "a file that went and came back isn't ticked again; one you unticked stays unticked");
+
+// ---- used meanwhile
+tick("b.saf", true); tick("u.saf", true);
+plan = { ...plan, id: "five", unreadable: 2, copies: [m("b", { last_used: 5, of: { rel: "k", section: "loras" } })] };
+await btn("Refresh").on.click();
+ok(!box("b.saf").checked && box("u.saf").checked, "what was used since you ticked it isn't ticked any more; the rest is");
+ok(/2 saved workflows or recipes couldn't be read/.test(root.textContent), "workflows that can't be read are told");
 
 // ---- started again while files move
 tick("u.saf", true);

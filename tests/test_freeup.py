@@ -179,17 +179,137 @@ def main():
         d["civitai"]["name"], d["base_model"] = name, base_
         json.dump(d, open(s, "w"))
         return q
-    made = [page("p1.safetensors", 1, "V6.0 B1 Inpainting"), page("p2.safetensors", 2, "V6.0 B1"), page("p3.safetensors", 3, "Ponytail"), page("p4.safetensors", 4, "Twin braids"),
-            page("u1.safetensors", 5, "v1", "Unknown"), page("u2.safetensors", 6, "v2", "Unknown"), page("n_inpainting.safetensors", 7, "v7"), page("n.safetensors", 8, "v8"),
-            page("k1.safetensors", 9, "1.0 髪"), page("k2.safetensors", 10, "2.0 服"), page("s5.safetensors", 11, "V5.1 B1"),
+    made = [page("d_v60B1Inpainting.safetensors", 1, "V6.0 B1 Inpainting"), page("d_v60B1.safetensors", 2, "V6.0 B1"), page("d_ponytail.safetensors", 3, "Ponytail"), page("d_twinBraids.safetensors", 4, "Twin braids"),
+            page("u_v1.safetensors", 5, "v1", "Unknown"), page("u_v2.safetensors", 6, "v2", "Unknown"), page("n_inpainting_v7.safetensors", 7, "v7"), page("n_v8.safetensors", 8, "v8"),
+            page("k_10髪.safetensors", 9, "1.0 髪"), page("k_20服.safetensors", 10, "2.0 服"), page("d_v51B1.safetensors", 11, "V5.1 B1"),
+            page("w_v1_HighNoise.safetensors", 21, "v1"), page("w_v2_LowNoise.safetensors", 22, "v2"), page("r_v1_480p.safetensors", 23, "v1"), page("r_v2_720p.safetensors", 24, "v2"),
+            page("s_v1_480.safetensors", 27, "v1"), page("s_v2_720.safetensors", 28, "v2"), page("z_v1.safetensors", 25, "v1"), page("z_v2_Lightning.safetensors", 26, "v2"),
             page("r32.safetensors", 13, "Rank 32"), page("r128.safetensors", 14, "Rank 128"), page("e1.safetensors", 15, ""), page("e2.safetensors", 16, "")]
     p = F.plan()
     check(names(p["old"]) == [], f"other things on one model page aren't old versions ({names(p['old'])})")
-    made.append(page("s7.safetensors", 12, "V7.0 B1"))
+    made.append(page("d_v70B1.safetensors", 12, "V7.0 B1"))
     p = F.plan()
-    check(names(p["old"]) == ["p2.safetensors", "s5.safetensors"] and {x["newer"]["name"] for x in p["old"]} == {"s7.safetensors"}, f"...and the same thing in an older version is ({names(p['old'])})")
+    check(names(p["old"]) == ["d_v51B1.safetensors", "d_v60B1.safetensors"] and {x["newer"]["name"] for x in p["old"]} == {"d_v70B1.safetensors"}, f"...and the same thing in an older version is ({names(p['old'])})")
     for x in made:
         os.remove(x)
+
+    made = [page("q_v1_5.safetensors", 41, "v1.5"), page("q_v2_0.safetensors", 42, "v2.0"), page("q_v3.safetensors", 43, "v3.0")]
+    check(names(F.plan()["old"]) == ["q_v1_5.safetensors", "q_v2_0.safetensors"], "v1_5 is a version 1.5 where the page calls it that")
+    for x in made:
+        os.remove(x)
+
+    # ---- the newer one is still being written
+    a, b = page("y_v1.safetensors", 31, "v1"), page("y_v2.safetensors", 32, "v2")
+    check("y_v1.safetensors" in names(F.plan()["old"]), "an old version")
+    os.utime(b, (time.time() - 60,) * 2)
+    check("y_v1.safetensors" not in names(F.plan()["old"]), "...not while the newer one came in just now")
+    os.utime(b, (OLD, OLD))
+
+    # ---- used or named after the list was made
+    put("idle2.safetensors", b"idle2")
+    recipe = smf.recipe_store.save({"title": "Old", "loras": [{"name": "Y", "file": "y_v1.safetensors", "weight": 1}]})
+    p = F.plan()
+    wild = os.path.join(wdir, "wild.json")
+    json.dump({"nodes": [{"id": 1, "type": "ImpactWildcardEncode", "widgets_values": ["a cat <lora:y_v1:0.8>"]}]}, open(wild, "w"))
+    r = asyncio.run(go([by(p, "old", "y_v1.safetensors")]))
+    check(r["ok"] == 0 and "names it" in r["results"][0]["error"], f"an old version that a recipe named already stays once a workflow names it too ({r['results']})")
+    open(wild, "w").write('{"nodes": [{"id')
+    p = F.plan()
+    open(os.path.join(wdir, "wild2.json"), "w").write('{"nodes": [{"id')
+    r = asyncio.run(go([by(p, "unused", "idle2.safetensors")]))
+    check(p["unreadable"] == 1 and r["ok"] == 0 and "can't be read" in r["results"][0]["error"], f"one more workflow that can't be read since: nothing goes ({r['results']})")
+    os.remove(wild), os.remove(os.path.join(wdir, "wild2.json"))
+    p = F.plan()
+    sure = config.read_sure
+
+    def locked(name, default):
+        raise PermissionError(13, "in use", name)
+    config.read_sure = locked
+    r = asyncio.run(go([by(p, "unused", "idle2.safetensors")]))
+    try:
+        F.plan()
+        listed = True
+    except OSError:
+        listed = False
+    config.read_sure = sure
+    check(r["ok"] == 0 and not listed, "while the record of what was run can't be read, nothing is unused")
+    rid = recipe["id"] if isinstance(recipe, dict) else recipe
+    os.remove(os.path.join(smf.recipe_store.folder(), f"{rid}.json"))
+    late = [put(f"late{i}.safetensors", str(i).encode()) for i in range(4)]
+    p = F.plan()
+    ids = [by(p, "unused", f"late{i}.safetensors") for i in range(4)] + [by(p, "old", "y_v1.safetensors")]
+    smf.tiering.record_use([("loras", "late0.safetensors")])
+    json.dump({"nodes": [{"id": 1, "type": "LoraLoader", "widgets_values": ["late1.safetensors", 1]}]}, open(os.path.join(wdir, "late.json"), "w"))
+    run_ = [1, "id", {"1": {"class_type": "X", "inputs": {"a": json.dumps({"lora": "late2.safetensors"})}}, "2": {"class_type": "X", "inputs": {"b": "y_v1.safetensors"}}}, {}, []]
+    queue = type("Q", (), {"get_current_queue": lambda self: ([], [run_])})()
+    smf.runs._queue, was_q = lambda: queue, smf.runs._queue
+    r = asyncio.run(go(ids))
+    smf.runs._queue = was_q
+    why = {x["name"]: x.get("error") for x in r["results"]}
+    check([os.path.isfile(x) for x in late] == [True, True, True, False] and os.path.isfile(a) and r["ok"] == 1, f"what was run, saved in a workflow or queued since the list was made stays ({why})")
+    check("it was used" in why["late0.safetensors"] and "names it" in why["late1.safetensors"] and "waiting" in why["late2.safetensors"], "...and says why")
+    p = F.plan()
+    late1 = [x["name"] for k in ("copies", "old", "unused") for x in p[k]]
+    check("late0.safetensors" not in late1 and "late1.safetensors" not in late1 and "late2.safetensors" in late1, "the next list has it right")
+    for x in (a, b, late[0], late[1], late[2]):
+        os.remove(x)
+    os.remove(os.path.join(wdir, "late.json"))
+
+    # ---- named in ways that no loader's field shows
+    said = {"jsontext": [json.dumps([{"lora": "jsontext.safetensors", "strength": 1}])], "deep": [{"a": {"b": {"c": {"d": {"e": {"f": "deep.safetensors"}}}}}}], "bom": ["bom.safetensors"],
+            "two_a": ["two_a.safetensors\nother.safetensors"], "two_b": ["x.safetensors, sub/two_b.safetensors and more"], "note_v3": ["a note on note_v3"], "shards": ["llava-llama"], "cut": ["cut_1.safetensors"],
+            "wildcard": ["a cat <lora:sub/wildcard>, more"]}
+    odd = [put(f"{n}.safetensors", n.encode()) for n in said if n not in ("shards", "cut")] + [put("cut_1.safetensors"), put("llava-llama/model-00001-of-00002.safetensors"), put("qwen/model-00001-of-00002.safetensors"), put("semi-real.safetensors"), put("word.safetensors"), put("afterbreak.safetensors"), put("qwenvl/model-00001-of-00002.safetensors"), put("hero.safetensors")]
+    said["cut"] += ["x\nafterbreak.safetensors", "qwenvl", "\u9aea"]
+    for n, wv in said.items():
+        text = json.dumps({"nodes": [{"id": 1, "type": "X", "widgets_values": wv}]})
+        with open(os.path.join(wdir, f"odd_{n}.json"), "w", encoding="utf-8-sig" if n == "bom" else "utf-8") as fh:
+            fh.write(text[:-3] if n == "cut" else text)
+    json.dump({"nodes": 5, "models": 7}, open(os.path.join(wdir, "odd_shape.json"), "w"))
+    json.dump({"nodes": [{"id": 1, "type": "X", "properties": 3, "widgets_values": ["a word, semi-real style"]}, 4]}, open(os.path.join(wdir, "odd_prompt.json"), "w"))
+    broken = os.path.join(smf.recipe_store.folder(), "a" * 12 + ".json")
+    open(broken, "w").write(json.dumps({"title": "t", "loras": [{"name": "hero"}], "z": 1})[:-6])
+    p = F.plan()
+    os.remove(broken)
+    un = {x["rel"] for x in p["unused"]}
+    check(un & {os.path.relpath(x, T.LORA).replace(os.sep, "/") for x in odd} == {"qwen/model-00001-of-00002.safetensors", "semi-real.safetensors", "word.safetensors"},
+          f"a name inside JSON text, deep down, after a byte order mark, among others in one text, in a note, a folder's name, in a file cut short; a word of a prompt names nothing ({sorted(un)})")
+    check(p["unreadable"] == 2, "a workflow and a recipe that can't be read are counted")
+    check(smf.usage.unused("loras")["unreadable"] == 1 and smf.workflows.health()["workflows"] and smf.workflows.scan(True) is not None, "the Unused filter, the check and the repair get over odd files too")
+    for x in odd:
+        os.remove(x)
+    for n in os.listdir(wdir):
+        if n.startswith("odd_"):
+            os.remove(os.path.join(wdir, n))
+
+    # ---- one folder listed for two types, as it is and through a link
+    link = os.path.join(T.MODELS, "Again")
+    pair = [put("pair_a.safetensors", big[:-7]), put("Pony/pair_b.safetensors", big[:-7])]
+    y1, y2 = page("y_v1.safetensors", 31, "v1"), page("y_v2.safetensors", 32, "v2")
+    try:
+        import _winapi
+        _winapi.CreateJunction(T.LORA, link)
+    except ImportError:
+        os.symlink(T.LORA, link)
+    for again in (T.LORA, link):
+        types["checkpoints"] = again
+        asyncio.run(scan(["loras", "checkpoints"]))
+        p = F.plan()
+        got = [x["name"] for k in ("copies", "old", "unused") for x in p[k]]
+        check(got.count("y_v1.safetensors") == got.count("y_v2.safetensors") == 1 and got.count("pair_a.safetensors") == got.count("pair_b.safetensors") == 1, f"each file is listed once ({got})")
+        every = [e["id"] for e in L._index.values() if e["name"] in ("y_v1.safetensors", "y_v2.safetensors", "pair_a.safetensors", "pair_b.safetensors")]
+        rows = F._plan["rows"]
+        one = next(i for i in every if i in rows and rows[i]["kind"] == "copies")
+        r = asyncio.run(go([one] + [i for i in every if i != one]))
+        check(sum(map(os.path.isfile, pair)) == 1 and os.path.isfile(y1) + os.path.isfile(y2) >= 1, f"all ids ticked: one of the two copies stays ({r['results']})")
+        pair = [put("pair_a.safetensors", big[:-7]), put("Pony/pair_b.safetensors", big[:-7])]
+        y1, y2 = page("y_v1.safetensors", 31, "v1"), page("y_v2.safetensors", 32, "v2")
+    del types["checkpoints"]
+    os.rmdir(link) if os.name == "nt" else os.remove(link)
+    for x in pair + [y1, y2]:
+        os.remove(x)
+    smf.organize._dup.clear()
+    smf.organize._dup["status"] = "idle"
 
     # ---- what a recipe, a character or a workflow saved for the API names, and what goes with a model that is used
     for n in ("mine", "aqua", "api", "starred", "linked", "inside", "byhash"):

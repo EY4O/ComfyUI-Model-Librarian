@@ -207,6 +207,40 @@ const state = (g) => JSON.stringify([g._nodes.map((n) => [n.id, n.mode, n.widget
   low.widgets[0].value = "low.safetensors"; low.connect(0, ks2, 0);
   eq(U.places([top, g]).places.map((p) => p.label), ["Load my model", "low"], "one model in a subgraph, one in the open: both are offered");
 }
+// a model loaded in a subgraph and used outside it, its LoRAs in there
+{
+  const boxed = (sub, ins = [], outs = ["MODEL"], widgets = []) => (top) => { const b = top.make("UNETLoader", 10); Object.assign(b, { type: sub.id, title: "Box", widgets, subgraph: sub, isVirtualNode: true, inputs: ins.map((type) => ({ name: "model", type, link: null })), outputs: outs.map((type) => ({ type, links: [] })) }); return b; };
+  const leave = (g, n) => { const id = g.next++; g.links.set(id, { id, origin_id: n.id, origin_slot: 0, target_id: -20, target_slot: 0 }); n.outputs[0].links.push(id); };
+  const inside = (type) => { const g = graph(); g.id = "in"; const a = g.make("CheckpointLoaderSimple", 1), b = g.make(type, 2); g.chain(a, b); leave(g, b); return [g, b]; };
+  const outside = (box) => { const top = graph(), b = box(top), ks = top.make("KSampler", 11); top.chain(b, ks); return [top, b, ks]; };
+  const [g, lo] = inside("LoraLoader"); lo.widgets[0].value = ink.name;
+  const [top] = outside(boxed(g));
+  const p = U.places([top, g]).places;
+  eq([p.map((x) => x.label), U.already(p[0], true, ink)?.on], [["Box"], true], "a LoRA inside the subgraph is in the workflow already");
+  const [g2, pw] = inside("Power Lora Loader (rgthree)"); pw.addNewLoraWidget("old.safetensors");
+  const [top2] = outside(boxed(g2));
+  const q = U.places([top2, g2]).places;
+  eq([q.length, U.addLora(q[0], ink, () => null).node === pw], [1, true], "a list inside it: one place, that list");
+  // two boxes deep
+  const mid = graph(); mid.id = "mid"; const mb = boxed(g)(mid); leave(mid, mb);
+  const [top3] = outside(boxed(mid));
+  const r = U.places([top3, mid, g]).places;
+  eq([r.length, r[0]?.graph === top3, U.already(r[0], true, ink)?.on], [1, true, true], "a subgraph in a subgraph: still one, and its LoRA is seen");
+  // a list outside, behind the box
+  const [top4, b4, ks4] = outside(boxed(g2)), pw4 = top4.make("Power Lora Loader (rgthree)", 12);
+  b4.connect(0, pw4, 0); pw4.connect(0, ks4, 0);
+  const s = U.places([top4, g2]).places;
+  eq([s.length, s[0]?.into === pw4], [1, true], "a list behind the box comes before the one inside");
+  // a box in the model's way, showing the LoRA loader inside it
+  const g5 = graph(); g5.id = "way"; const l5 = g5.make("LoraLoaderModelOnly", 2); l5.widgets[0].value = ink.name;
+  g5.links.set(1, { id: 1, origin_id: -10, origin_slot: 0, target_id: 2, target_slot: 0 }); l5.inputs[0].link = 1; g5.next = 2; leave(g5, l5);
+  const top5 = graph(), un = top5.make("UNETLoader", 1), b5 = boxed(g5, ["MODEL"], ["MODEL"], [{ name: "lora_name", value: "x", options: { values: LORAS } }])(top5), ks5 = top5.make("KSampler", 3);
+  top5.chain(un, b5, ks5);
+  const t = U.places([top5, g5]).places, asked = [];
+  eq([t.length, U.already(t[0], false, ink)?.on], [1, true], "a LoRA in a box on the model's way is seen");
+  U.addLora(t[0], { name: LORAS[0], stem: "soft_pastel" }, (type) => (asked.push(type), top5.make(type)));
+  eq(asked, ["LoraLoaderModelOnly"], "...and the new loader is a loader, not a copy of the box");
+}
 // ---- refused, with the workflow untouched
 for (const [what, type, lora, re] of [["not in ComfyUI's list yet", "UNETLoader", { name: "new.safetensors", stem: "new" }, /Press R/], ["a Nunchaku model", "NunchakuFluxDiTLoader", ink, /Nunchaku/]]) {
   const g = graph(); g.chain(g.make(type, 1), g.make("KSampler", 2));

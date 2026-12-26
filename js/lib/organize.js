@@ -77,6 +77,7 @@ function workflowsPanel() {
     [...fixed, ...fixable].map((w) => h("div.smf-dupgroup",
       h("b", w.file), w.written ? pill("fixed", "ok") : null,
       w.fixes.map((f) => h("div.smf-dim.small", f.old, " → ", h("span", { style: { color: "var(--smf-fg)" } }, f.new))),
+      w.error ? h("div.smf-warnline.small", `Couldn't be changed: ${w.error}`) : null,
       w.ambiguous.length ? h("div.smf-warnline.small", `${w.ambiguous.length} name(s) match more than one file — left alone`) : null)),
     other.length ? h("div.smf-dim.small", `${other.length} other workflow(s) reference models that aren't installed (open them and use the Workflow tab to download).`) : null,
     r?.backup_dir ? h("div.smf-dim.small", "Backups: ", h("code", r.backup_dir)) : null);

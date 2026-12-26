@@ -12,22 +12,22 @@ const LEFT = { partial: "an unfinished download", leftover: "a copy that was cut
 // The list as shown: [{key, title, help, rows: [{key, id or path, name, where, notes, size, model, tick}]}]. tick: ticked to begin
 // with, which only holds for what nothing needs any more; models are always your call.
 export function groupsOf(p, now = Date.now() / 1000) {
-  const model = (x, why, tick) => ({ key: x.id, id: x.id, name: x.title || x.name, family: x.family, where: `${x.section} · ${x.rel}`, size: x.linked ? 0 : x.size, model: true,
+  const model = (x, why, tick) => ({ use: [x.in_workflows, x.used, x.last_used, x.needed_by].join(), key: x.id, id: x.id, name: x.title || x.name, family: x.family, where: `${x.section} · ${x.rel}`, size: x.linked ? 0 : x.size, model: true,
     named: x.in_workflows, tick: tick && !x.in_workflows && !x.used && !x.needed_by && !x.linked && !x.last_used && !x.rating && !x.note,
-    notes: [why, x.rating ? `You gave it ${many(x.rating, "star")}` : "", x.note ? "Has a note of yours" : "", x.in_workflows ? "A saved workflow loads a file of this name" : x.used ? "One of your recipes or characters uses it" : "",
+    notes: [why, x.rating ? `You gave it ${many(x.rating, "star")}` : "", x.note ? "Has a note of yours" : "", x.in_workflows ? "A saved workflow names it" : x.used ? "One of your recipes or characters uses it" : "",
       x.needed_by ? `${x.needed_by} needs it in the same folder` : "", x.linked ? "Hard-linked: its space is shared with another name, so this frees nothing" : "",
       x.last_used ? `Last used ${ago(x.last_used, now)}` : "", x.pictures ? inPictures(x.pictures) : ""].filter(Boolean) });
   return [
     { key: "leftovers", title: "Leftovers", help: "Unfinished downloads and copies. A download in the tray that can go on starts unticked.",
       rows: p.leftovers.map((x) => ({ key: x.path, path: x.path, name: x.path.split(/[\\/]/).pop(), where: x.path, size: x.size, model: false,
-        tick: (x.kind === "partial" && !x.retryable) || x.kind === "leftover",
+        tick: ((x.kind === "partial" && !x.retryable) || x.kind === "leftover") && x.age_days >= 1, // (another ComfyUI may still go on with one from today)
         notes: [`${LEFT[x.kind] || `an unfinished download, usually from ${x.app}`}`.replace(/^./, (c) => c.toUpperCase()) + (x.retryable ? "; the tray can go on with it" : ""), x.age_days < 1 ? "From today" : `${many(Math.round(x.age_days), "day")} old`] })) },
     { key: "copies", title: "Copies", help: "The same file more than once. One always stays: \"Keep this one instead\" in the Duplicates tab chooses which.",
       // (prompts name embeddings in ways that can't be told for sure, and a loader of one type doesn't list another type's files)
       rows: p.copies.map((x) => model(x, `The same file as ${x.of.rel}${x.of.section !== x.section ? ` in ${x.of.section}, which the loaders for ${x.section} don't list` : ""}`, x.section !== "embeddings" && x.of.section === x.section)) },
     { key: "old", title: "Old versions", help: "You also have a newer version of the same model. Your workflows can be given the new one first: open the new one's details in the Library.",
-      rows: p.old.map((x) => model(x, `You have ${x.newer.version || x.newer.name}${x.version ? `; this is ${x.version}` : ""}`, false)) },
-    { key: "unused", title: "Not used", help: "In no saved workflow, recipe or run that this ComfyUI knows of, no character's LoRA, and here for more than two weeks. Another ComfyUI or program may still use them.",
+      rows: p.old.map((x) => model(x, `You have ${x.newer.version ? `${x.newer.version} (${x.newer.name})` : x.newer.name}${x.version ? `; this is ${x.version}` : ""}`, false)) },
+    { key: "unused", title: "Not used", help: "In no saved workflow, recipe or run that this ComfyUI knows of, no character's LoRA, and here for more than two weeks. Runs count from when Model Librarian was installed. Another ComfyUI or program may still use them.",
       rows: p.unused.map((x) => model(x, "", false)) },
   ];
 }
@@ -37,7 +37,7 @@ export const sizeOf = (rows) => rows.reduce((a, r) => a + r.size, 0);
 export function askText(rows, bin) {
   const named = rows.filter((r) => r.named).length;
   return `Move ${many(rows.length, "file")}, ${fmtSize(sizeOf(rows))}, to the ${bin}?\n\n` +
-    (named ? `Saved workflows load ${named === 1 ? "one of them" : `${named} of them`} by name, and won't find ${named === 1 ? "it" : "them"} any more.\n\n` : "") +
+    (named ? `Saved workflows name ${named === 1 ? "one of them" : `${named} of them`}, and won't find ${named === 1 ? "it" : "them"} any more.\n\n` : "") +
     `You can restore them from there. The space is free once you empty the ${bin}.`;
 }
 
@@ -73,10 +73,12 @@ async function look(keep = false) {
   try {
     const kept = keptCopies();
     f.kept = kept.join();
+    const before = new Map(f.plan ? rows().map((r) => [r.key, r.use]) : []);
     f.plan = await call(`/freeup${kept.length ? `?keep=${kept.map(encodeURIComponent).join(",")}` : ""}`);
     // what went is forgotten: a file you bring back from the bin is one you need, and isn't ticked again
-    const now = new Set(groupsOf(f.plan).flatMap((g) => g.rows.map((r) => `${g.key} ${r.key}`)));
-    for (const [k, on] of f.mine) if (on && !now.has(k)) f.mine.delete(k);
+    // ...nor is one that was used or named meanwhile
+    const now = new Map(groupsOf(f.plan).flatMap((g) => g.rows.map((r) => [`${g.key} ${r.key}`, r])));
+    for (const [k, on] of f.mine) if (on && (!now.has(k) || before.has(now.get(k).key) && before.get(now.get(k).key) !== now.get(k).use)) f.mine.delete(k);
     f.on = new Set(groupsOf(f.plan).flatMap((g) => g.rows.filter((r) => f.mine.get(`${g.key} ${r.key}`) ?? r.tick)).map((r) => r.key));
   } catch (e) {
     toast("error", "Free up space", e.message, 7000);
@@ -240,6 +242,7 @@ function draw() {
       h("button.smf-btn", { onclick: copies, disabled: !!f.busy, title: "Compares files of the same size by their contents, which can take a while on a slow drive" }, p.scanned ? "Look for copies again" : "Look for copies too"),
       h("button.smf-btn.ghost", { onclick: () => look(), disabled: !!f.busy }, "Refresh")),
     some.length ? some.map(group) : h("div.smf-dim", "Nothing found that you could do without."),
+    p.unreadable ? h("div.smf-warnline", `${p.unreadable === 1 ? "1 saved workflow or recipe" : `${p.unreadable} saved workflows or recipes`} couldn't be read. Models that only ${p.unreadable === 1 ? "it uses" : "they use"} may be listed as not used.`) : null,
     p.workflows ? null : h("div.smf-warnline", "No saved workflows were found, so \"Not used\" only goes by recipes, characters and what was run."));
   if (inside) status.focus(); // (the button that was pressed is a new one now)
 }

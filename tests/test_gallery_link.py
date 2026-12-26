@@ -55,6 +55,8 @@ def main():
     A.tiering.reset_cache()
     d = L.publish()
     check(d["archive"]["loras"] == [os.path.join(arch, "Lora")], "away: still listed, under the name it has there")
+    A.config.update_json(L.FILE, {}, lambda x: x["installs"][next(iter(x["installs"]))]["archive"].update(loras=5))
+    check(L.publish()["archive"]["loras"], "away, and what was said about it can't be read: the archive's own folder")
     A.config.save({"archive_dir": arch + "2"})
     A.tiering.reset_cache()
     d = L.publish()

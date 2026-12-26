@@ -2,6 +2,14 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.36.1** — Free up space looks again before a file goes, and other fixes
+  - **Free up space**: a model that you ran, queued or saved in a workflow after the list was made stays, and the list says why
+  - A model counts as used in more cases: its name is inside a node's settings text, one of several in a text box, in a note, in a `<lora:...>` of any node's text, or in a workflow or recipe file that can't be read whole; or the workflow loads it by its folder's name. The Library's **Unused** filter knows them too
+  - Old versions: files whose names differ in more than the version, such as HighNoise and LowNoise or 480p and 720p, are no longer taken for an old and a new one. The list names the newer file
+  - A folder that ComfyUI lists for two kinds of models is counted once. Unfinished downloads from today start unticked
+  - **Use in this workflow** sees a LoRA inside a subgraph that loads the model, and doesn't add it a second time
+  - **Fix moved paths** leaves your notes, links and texts alone when they end in a model file's name (it replaced the whole text). It goes on when one workflow can't be changed, and says which. A CLIP vision model shown on a subgraph's box is no longer called missing
+  - **Use the new version in my workflows** counts workflows that name the old file inside a node's settings text, which it doesn't change
 - **1.36** — Free up space
   - **Storage → Free up space** puts leftovers, copies, old versions and models you don't use in one list, with their sizes. Tick what may go: it moves to the Recycle Bin, or to the archive drive when you have one. Nothing is deleted for good
   - One copy of a file always stays: before a copy goes, it is compared with that one byte by byte. A file the Recycle Bin can't take, because the bin is off, too small or the drive has none, stays where it is, and the list says why

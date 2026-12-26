@@ -50,6 +50,7 @@ HEURISTICS = [
     ("ckpt", "checkpoints"),
     ("checkpoint", "checkpoints"),
     ("clip_vision", "clip_vision"),
+    ("clipvision", "clip_vision"),
     ("vae", "vae"),
     ("unet", "diffusion_models"),
     ("diffusion", "diffusion_models"),
@@ -160,6 +161,14 @@ def widget_names(node_type: str) -> list[str]:
                 if t == "INT" and (opts.get("control_after_generate") or name in ("seed", "noise_seed")):
                     names.append("control_after_generate")
     return names
+
+
+def is_text(node_type: str, at: int | str) -> bool:
+    """Is this widget (its place in widgets_values, or its name) a text box of a node that is known here?"""
+    names = widget_names(node_type)
+    name = names[at] if isinstance(at, int) and at < len(names) else at
+    inp = next((g[name] for g in ((_spec(node_type) or {}).get(k) or {} for k in ("required", "optional")) if name in g), None)
+    return isinstance(inp, (list, tuple)) and bool(inp) and inp[0] == "STRING"
 
 
 def widget_called(node_type: str, name: str) -> str:

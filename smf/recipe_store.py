@@ -120,19 +120,22 @@ def set_thumb(rid: str, thumb: bytes) -> bool:
     return True
 
 
-def everything() -> list[dict]:
-    """Every saved recipe that can be read, whole."""
+def everything(damaged: list[bytes] | None = None) -> list[dict]:
+    """Every saved recipe that can be read, whole. damaged: gets what is in the files of the others."""
     out = []
     for fn in os.listdir(folder()):
         if fn.endswith(".json") and _ID.match(fn[:-5]):
+            raw = b""
             try:
-                with open(os.path.join(folder(), fn), encoding="utf-8") as f:
-                    r = json.load(f, parse_constant=lambda _c: None)
+                with open(os.path.join(folder(), fn), "rb") as f:
+                    raw = f.read()
+                r = json.loads(raw.decode("utf-8"), parse_constant=lambda _c: None)
                 if not isinstance(r, dict):
                     continue
                 out.append({**r, "id": fn[:-5]})
             except (OSError, ValueError):
-                continue
+                if damaged is not None:
+                    damaged.append(raw)
     return out
 
 
