@@ -20,6 +20,10 @@ const SPECS = {
   CLIPTextEncode: { w: { text: "a cat" }, in: [["clip", "CLIP"]], out: ["CONDITIONING"] },
   KSampler: { w: { seed: 0 }, in: [["model", "MODEL"], ["positive", "CONDITIONING"], ["negative", "CONDITIONING"]], out: ["LATENT"] },
   "Lora Loader (LoraManager)": { w: { text: "<lora:old:0.5>", loras: null }, in: MC, out: ["MODEL", "CLIP"] },
+  Reroute: { w: {}, in: [["", "*"]], out: ["MODEL"] },
+  Dual: { w: {}, out: ["MODEL", "MODEL"] },
+  Stack: { w: { lora_01: ["Illustrious/ink.safetensors"], strength_01: 1 }, in: M, out: ["MODEL"] },
+  ControlNet: { w: { strength: 1 }, in: [["positive", "CONDITIONING"], ["negative", "CONDITIONING"]], out: ["CONDITIONING", "CONDITIONING"] },
   "Power Lora Loader (rgthree)": { w: {}, in: MC, out: ["MODEL", "CLIP"] },
 };
 function graph() {
@@ -30,6 +34,8 @@ function graph() {
     const n = { id, type, mode: 0, pos, size: [200, 100],
       widgets: Object.entries(s.w).map(([name, v]) => (Array.isArray(v) ? { name, value: v[0], options: { values: v } } : { name, value: v, options: {} })),
       inputs: (s.in || []).map(([name, type]) => ({ name, type, link: null })), outputs: s.out.map((type) => ({ type, links: [] })) };
+    if (type === "Dual") n.outputs.forEach((o, i) => (o.name = ["high", "low"][i]));
+    if (type === "ControlNet") n.outputs.forEach((o, i) => (o.name = ["positive", "negative"][i]));
     if (type.startsWith("Lora Loader")) n.widgets[1].value = [{ name: "old", strength: 0.5, clipStrength: 0.5, active: true }];
     if (type.startsWith("Power")) n.addNewLoraWidget = (lora) => { const w = { name: "lora_" + (n.widgets.length + 1), value: { on: true, lora, strength: 1, strengthTwo: null } }; n.widgets.push(w); return w; };
     n.connect = (slot, target, tslot) => {
@@ -112,7 +118,13 @@ const state = (g) => JSON.stringify([g._nodes.map((n) => [n.id, n.mode, n.widget
   had.enable();
   eq([had.on, w(lm, "loras")[0].active], [false, true], "one that is in the list, turned off, is turned on");
   lm.mode = 4;
-  eq(use(g).r.node.type, "LoraLoader", "a bypassed list isn't used: a loader behind it is");
+  eq(use(g).r.node.type, "LoraLoaderModelOnly", "a bypassed list isn't used: a loader behind it is, without CLIP when none goes through the list");
+}
+{
+  const g = graph(), ck = g.make("CheckpointLoaderSimple", 1), lm = g.make("Lora Loader (LoraManager)", 2), ks = g.make("KSampler", 3), tx = g.make("CLIPTextEncode", 4);
+  g.chain(ck, lm, ks); ck.connect(1, lm, 1); lm.connect(1, tx, 0); lm.mode = 4;
+  const { r } = use(g);
+  eq([r.node.type, from(g, tx, "clip") === r.node], ["LoraLoader", true], "...and with CLIP when it does");
 }
 {
   const g = graph(), ck = g.make("CheckpointLoaderSimple", 1), pw = g.make("Power Lora Loader (rgthree)", 2), ks = g.make("KSampler", 3);
@@ -122,6 +134,55 @@ const state = (g) => JSON.stringify([g._nodes.map((n) => [n.id, n.mode, n.widget
   const had = U.already(U.places([g]).places[0], true, ink);
   had.enable();
   eq([had.on, pw.widgets[0].value.on], [false, true], "a row that is off is turned on");
+  pw.addNewLoraWidget("other.safetensors");
+  for (const mode of [4, 2]) {
+    pw.mode = mode;
+    pw.widgets[1].value = { ...pw.widgets[1].value, on: true };
+    const off = U.already(U.places([g]).places[0], true, ink);
+    eq([off.on, off.enable(), pw.mode, pw.widgets.map((x) => x.value.on)], [false, 1, 0, [true, false]], `a ${mode === 4 ? "bypassed" : "muted"} list is turned on for this LoRA alone, and says how many others stay off`);
+  }
+}
+// ---- wires that only pass through, two models from one node, loaders with fixed places, what goes nowhere
+{
+  const g = graph(), un = g.make("UNETLoader", 1), rr = g.make("Reroute", 2), ks = g.make("KSampler", 3), get = g.make("Dual", 4);
+  un.connect(0, rr, 0); rr.connect(0, ks, 0);
+  get.type = "GetNode"; get.connect(0, g.make("KSampler", 5), 0);
+  const { p, r } = use(g);
+  eq([p.map((x) => x.label), from(g, rr, "") === r.node], [["flux"], true], "a Reroute and a Get node aren't models of their own; the LoRA goes before them");
+}
+{
+  const g = graph(), two = g.make("Dual", 1), k1 = g.make("KSampler", 2), k2 = g.make("KSampler", 3);
+  two.title = "High and low"; two.connect(1, k2, 0);
+  eq(use(g).r.node === from(g, k2, "model"), true, "a node with two models, one in use: the LoRA goes behind that one");
+  const h = graph(), both = h.make("Dual", 1), a = h.make("KSampler", 2), b = h.make("KSampler", 3);
+  both.title = "High and low"; both.connect(0, a, 0); both.connect(1, b, 0);
+  const p = U.places([h]).places, r = U.addLora(p[1], ink, (t) => h.make(t));
+  eq([p.map((x) => x.label), from(h, a, "model") === both, from(h, b, "model") === r.node], [["High and low: high", "High and low: low"], true, true], "both in use: two places, and only the one you chose changes");
+}
+{
+  const g = graph(), un = g.make("UNETLoader", 1), st = g.make("Stack", 2), ks = g.make("KSampler", 3);
+  g.chain(un, st, ks);
+  const had = U.already(U.places([g]).places[0], true, ink);
+  eq(had?.on, true, "a stack with fixed places (lora_01) that has it");
+  g.make("LoraLoader", 4).widgets[0].value = "Flux\\ink.safetensors";
+  eq(U.already(U.places([g]).places[0], true, { name: "Flux\\ink.safetensors", stem: "ink" }), null, "a loader that is wired to nothing isn't \"in the workflow\"");
+}
+{
+  const top = graph(), sub = graph(), box = top.make("Dual", 1); sub.id = "abc"; box.type = "abc";
+  sub.chain(sub.make("UNETLoader", 1), sub.make("KSampler", 2));
+  const n = () => U.places([top, sub]).places.length;
+  const on = n(); box.mode = 4;
+  eq([on, n()], [1, 0], "a model inside a subgraph that is bypassed isn't offered");
+}
+// ---- the negative prompt
+{
+  const g = graph(), a = g.make("CLIPTextEncode", 1), b = g.make("CLIPTextEncode", 2), cn = g.make("ControlNet", 3), ks = g.make("KSampler", 4);
+  b.widgets[0].value = "bad hands"; a.connect(0, cn, 0); b.connect(0, cn, 1); cn.connect(0, ks, 1); cn.connect(1, ks, 2);
+  const texts = () => T.positivePrompts(g).flatMap((x) => x.sources.map((s) => s.widget.value));
+  const on = texts(); cn.mode = 4;
+  eq([on, texts()], [["a cat"], ["a cat"]], "behind a ControlNet, on or bypassed, only the positive text is the prompt");
+  cn.inputs[0].link = null;
+  eq(texts(), [], "...and never the negative when the positive can't be found");
 }
 // ---- subgraphs
 {

@@ -31,7 +31,9 @@ const FOLDERS = [
 const state = { items: [], cands: {}, unasked: {}, open: {}, busy: false, root: null, swaps: {}, choice: {}, picked: {}, scope: "open", workflows: [], wfFilter: null, showWfs: true,
   compareKey: null, strengthText: "0, 0.4, 0.7, 1", runs: [] };
 const saved = () => state.scope === "saved";
-const itemKey = (it) => `${it.folder}|${it.value.toLowerCase()}`;
+// What was found for a model is kept under its name, folder and the file or link its workflow names: two workflows can mean
+// two files by one name. Worked out once: a folder you choose for it doesn't lose what was found.
+const itemKey = (it) => (it.key ??= `${it.folder}|${it.value.toLowerCase()}|${String(it.embedded?.hash || it.embedded?.url || "").toLowerCase()}`);
 
 // ---------------------------------------------------------------- graph walk
 export const allGraphs = (root) => graphs(root);
@@ -119,8 +121,8 @@ function refValue(key) {
 }
 
 // A download that will change the workflow when it arrives. By then another workflow can be open, whose nodes have the
-// same numbers, or another model can have been picked: only a loader that still names what it named now is changed.
-const later = (job, kind, keys, value) => pending.set(job.id, { kind, keys, value, was: new Map(keys.map((k) => [k, refValue(k)])) });
+// same numbers, or another model can have been picked: only a loader that still names this model is changed.
+const later = (job, kind, it, keys, value) => pending.set(job.id, { kind, keys, value, was: new Map(keys.map((k) => [k, it.value])) });
 
 function setRefValue(key, value) {
   const r = refMap.get(key);
@@ -215,6 +217,11 @@ export async function scan() {
   }
   const res = await call("/scan", { method: "POST", body: { refs: collectRefs() } });
   if (stale()) return res.items;
+  const open = (ctx.app.rootGraph ?? ctx.app.graph)?.id;
+  if (open !== state.pickedIn) { // what you picked was for the workflow that was open then
+    for (const k of Object.keys(state.picked)) if (state.picked[k]) for (const m of ["cands", "choice", "picked", "unasked"]) delete state[m][k];
+    state.pickedIn = open;
+  }
   state.items = res.items;
   state.budget = res.budget;
   state.smMode = res.sm_mode;
@@ -366,7 +373,7 @@ async function download(it, cand, quiet = false) {
       url: cand.url, folder, rel, sha256: cand.sha256, size: cand.size, source: cand.source,
       page_url: cand.page_url, title: cand.title, meta: cand.meta,
     });
-    if (!saved() && !it.lm && rel !== it.value) later(job, "repoint", it.refs, rel);
+    if (!saved() && !it.lm && rel !== it.value) later(job, "repoint", it, it.refs, rel);
     if (!quiet) toast("info", "Download queued", rel, 2500); // (the sheet says it once for all of them)
     return true;
   } catch (e) {
@@ -417,7 +424,8 @@ function getMissing() {
     },
     rel: relFor,
     download: (it, c) => download(it, c, true),
-    use: (it, name) => it.refs.forEach((r) => setRefValue(r, name)),
+    use: (it, name) => it.refs.filter((r) => refValue(r) === it.value && setRefValue(r, name)).length, // (another workflow can be open by now)
+    back: () => state.root?.querySelector?.(".smf-getmissing"),
     done: () => scan().catch(() => {}),
     folders: FOLDERS,
     open: !saved(),
@@ -644,10 +652,10 @@ async function downloadSwap(it, opt) {
     });
     if (opt.action === "repoint") {
       const sep = ctx.status?.sep || "/";
-      later(job, "repoint", it.refs.filter((k) => !refMap.get(k)?.lm), opt.filename.split("/").join(sep));
+      later(job, "repoint", it, it.refs.filter((k) => !refMap.get(k)?.lm), opt.filename.split("/").join(sep));
     } else if (opt.action === "swap") {
       const swappable = it.refs.filter((k) => refMap.get(k)?.node?.type === "UNETLoader");
-      if (swappable.length) later(job, "swap", swappable, opt.filename);
+      if (swappable.length) later(job, "swap", it, swappable, opt.filename);
     }
     toast("info", `${opt.quant} download queued`, `${opt.filename} (${fmtSize(opt.size)})` +
       (opt.action === "download" ? " — load it with CLIPLoader (GGUF)" : ""), 4000);
@@ -952,7 +960,7 @@ export function render() {
     h("div.smf-actions",
       h("button.smf-btn", { onclick: () => scan() }, saved() ? "Check again" : "Rescan"),
       !saved() ? arrangeMenu() : null,
-      missing.length ? h("button.smf-btn.primary", { onclick: getMissing, title: "Searches for all of them, then shows what it found with sizes and free space. Nothing is downloaded before you say so" }, "Get what's missing") : null,
+      missing.length ? h("button.smf-btn.primary.smf-getmissing", { onclick: getMissing, title: "Searches for all of them, then shows what it found with sizes and free space. Nothing is downloaded before you say so" }, "Get what's missing") : null,
       moved.length ? h("button.smf-btn", { onclick: saved() ? fixSaved : fixMoved, title: saved() ? "Repoint saved workflows on disk (backed up first)" : "" }, "Fix moved paths") : null,
       !saved() ? fast.workflowButton(items, state.fast) : null,
       !saved() && shareItems().length

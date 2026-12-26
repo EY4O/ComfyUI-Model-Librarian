@@ -34,6 +34,12 @@ ok(L(c({ local: "x.safetensors", local_sure: false })).act === "ask" && !L(c({ l
 ok(L(c({ local: "y.safetensors", local_sure: true }), {}, { ...it("x"), lm: true }).act === "download", "a LoRA Manager node finds LoRAs by name: it needs a copy under that name");
 ok(line(it("x"), [], 0).act === "none" && line(it("x"), { error: "no" }, 0).note === "no", "nothing found, and a search that failed");
 
+const low = L(c({ local: "style_v1.safetensors", local_sure: true, confidence: "low" }));
+ok(low.act === "ask" && !low.on && /You have style_v1/.test(low.why), "a file you have, but only a guess at what is asked for: you choose");
+const other = L(c({ sha256: B, local: "x.safetensors", local_sure: true }), {}, it("x.safetensors", { hash: A }));
+ok(other.act === "ask" && !other.on && /SHA256 is another/.test(other.why), "...or known to be another file than the workflow names");
+ok(L(c({ local: "y.safetensors", local_sure: true, confidence: "low" }), { open: false }).act === "here", "...in a saved workflow it is only named");
+
 const d = { name: "E:", free: 100, waiting: 20 }, e = { name: "F:", free: 10, waiting: 0 };
 const s = sum([{ on: true, act: "download", c: { size: 50 }, drive: d }, { on: true, act: "download", c: { size: 20 }, drive: d }, { on: true, act: "download", c: {}, drive: e },
   { on: true, act: "use", c: { size: 999 } }, { on: false, act: "download", c: { size: 999 }, drive: d }]);

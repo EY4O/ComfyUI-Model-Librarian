@@ -2,6 +2,11 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.34.1** — Fixes in the three newest features
+  - **Get what's missing**: another version of a model that you have is no longer used without asking; choosing a folder keeps what was found; the match you picked is the one that is downloaded, also when a site didn't answer; links pasted for other models stay in their boxes; a workflow with its own link for a common name gets its own file; a model that is downloading isn't counted twice
+  - **Use in this workflow**: nothing is added when the workflow was changed or switched while it was asking; Reroute and Get nodes no longer count as models of their own; no loader with an empty CLIP behind a bypassed list; turning on a bypassed list leaves its other LoRAs off; nodes with two models, rgthree's Lora Loader Stack and bypassed subgraphs are understood
+  - Trigger words never go into the negative prompt behind a ControlNet
+  - The Gallery is told as soon as the first model of a type is archived, and old archive folders are no longer listed. A model in none of your pictures says when the Gallery counted
 - **1.34** — Your pictures with a model
   - With Model Librarian Gallery on this PC (1.40 or later), a model says how many of your pictures were made with it, when the last one was, and at what strength: on its card and in its details, in the list of models to archive, and before old versions are archived. The Chrome extension is told too
   - A CivitAI picture's recipe sent by the Chrome extension says "Opened from CivitAI"

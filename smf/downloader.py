@@ -285,7 +285,7 @@ def _drive_name(d: str) -> str:
 
 def preview(files: list) -> dict:
     """Where these downloads ({folder, rel, size}) would land, before any is started: {"files": [{dest, drive,
-    exists} or {error}], "drives": {number: {name, free, waiting}}}. free: bytes free now; waiting: what the
+    exists, running} or {error}], "drives": {number: {name, free, waiting}}}. free: bytes free now; waiting: what the
     running downloads still take of that. Looks at the drives, so never on ComfyUI's own thread."""
     drives: dict[str, dict] = {}
     out = []
@@ -299,7 +299,8 @@ def preview(files: list) -> dict:
     for f in files:
         try:
             dest, shared = paths.dest_path(f["folder"], f["rel"])
-            out.append({"dest": dest, "shared": shared, "drive": drive_of(dest), "exists": os.path.exists(dest)})
+            out.append({"dest": dest, "shared": shared, "drive": drive_of(dest), "exists": os.path.exists(dest),
+                        "running": any(j["status"] in _ACTIVE and os.path.normcase(j["dest"]) == os.path.normcase(dest) for j in list(_jobs.values()))})
         except OSError:
             out.append({"error": "That folder's drive can't be reached"})
         except (KeyError, TypeError, ValueError) as ex:

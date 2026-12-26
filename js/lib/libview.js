@@ -111,9 +111,9 @@ export function updatesNotice(job, labels = {}) {
 const strength = (v) => String(Math.round(v * 100) / 100);
 export function inPictures(p, now = new Date()) {
   if (!p) return "";
-  if (!p.n) return "In none of your Gallery's pictures.";
-  const d = p.last ? new Date(p.last * 1000) : null;
-  const on = d ? `, last on ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}` : "";
+  const day = (t) => { const d = new Date(t * 1000); return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) }); };
+  if (!p.n) return `In none of the pictures your Gallery counted${p.at ? ` on ${day(p.at)}` : ""}.`;
+  const on = p.last ? `, last on ${day(p.last)}` : "";
   const at = [p.s != null ? `usually at ${strength(p.s)}` : "", p.best != null ? `your best rated at ${strength(p.best)}` : ""].filter(Boolean).join("; ");
   return `In ${p.n.toLocaleString("en")} of your pictures${on}.${at ? ` ${at[0].toUpperCase()}${at.slice(1)}.` : ""}`;
 }

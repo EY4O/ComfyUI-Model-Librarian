@@ -87,15 +87,15 @@ export const outSlot = (n, type) => (n.outputs || []).findIndex((o) => o.type ==
 export const lmLoader = (n) => /LoraManager/.test(n.type || "") && !/Randomizer/.test(n.type || "") && widget(n, "loras");
 
 // Inserts a LoraLoader right after `after` (a checkpoint or LoRA loader): its
-// MODEL and CLIP consumers are moved onto the new node.
-export function insertLoader(graph, after, createNode) {
+// MODEL and CLIP consumers are moved onto the new node. slot: which of its outputs, when it has several models.
+export function insertLoader(graph, after, createNode, slot = outSlot(after, "MODEL")) {
   const n = createNode("LoraLoader");
   if (!n) return null;
   graph.add(n);
   const [x, y] = after.pos || [0, 0];
   n.pos = [x + 40, y + (after.size?.[1] || 120) + 40];
   for (const type of ["MODEL", "CLIP"]) {
-    const from = outSlot(after, type), to = outSlot(n, type);
+    const from = type === "MODEL" ? slot : outSlot(after, type), to = outSlot(n, type);
     const inp = (n.inputs || []).findIndex((i) => i.type === type);
     if (from < 0 || to < 0 || inp < 0) continue;
     for (const id of [...(after.outputs[from].links || [])]) {

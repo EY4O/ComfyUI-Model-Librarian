@@ -811,6 +811,8 @@ def _run_job(kind: str, ids: list[str]) -> None:
         _job["done"] = _job.get("done", 0) + 1
     run.close()
     paths.invalidate()
+    from . import gallery_link  # late import: gallery_link imports this module
+    gallery_link.publish_soon()  # (the first model of a type in the archive makes a folder there)
     _job.update(results=results, ok=sum(r["ok"] for r in results), failed=sum(not r["ok"] for r in results))
 
 

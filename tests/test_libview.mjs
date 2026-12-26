@@ -81,6 +81,6 @@ const y = new Date("2026-12-26T12:00:00"), t = (s) => new Date(s).getTime() / 10
 ok(V.inPictures({ n: 340, last: t("2026-12-12T12:00:00"), s: 0.7, best: 0.7 }, y) === "In 340 of your pictures, last on 12 December. Usually at 0.7; your best rated at 0.7.", "in your pictures: how many, when, at what strength", V.inPictures({ n: 340, last: t("2026-12-12T12:00:00"), s: 0.7, best: 0.7 }, y));
 ok(V.inPictures({ n: 1200, last: t("2025-03-01T12:00:00"), s: null, best: null }, y) === "In 1,200 of your pictures, last on 1 March 2025.", "a checkpoint has no strengths; another year is said", V.inPictures({ n: 1200, last: t("2025-03-01T12:00:00") }, y));
 ok(V.inPictures({ n: 2, last: null, s: null, best: 0.85 }, y) === "In 2 of your pictures. Your best rated at 0.85.", "what isn't known is left out");
-ok(V.inPictures({ n: 0 }) === "In none of your Gallery's pictures." && V.inPictures(undefined) === "", "in none; and nothing at all without the Gallery's counts");
+ok(V.inPictures({ n: 0, at: t("2026-12-12T12:00:00") }, y) === "In none of the pictures your Gallery counted on 12 December." && V.inPictures({ n: 0 }) === "In none of the pictures your Gallery counted." && V.inPictures(undefined) === "", "in none, with the day it counted; and nothing at all without the Gallery's counts");
 ok(V.someInPictures([{ pictures: { n: 3 } }, { pictures: { n: 0 } }, {}]) === "1 of them is in your Gallery's pictures." && V.someInPictures([{ pictures: { n: 0 } }, {}]) === "", "several models: how many of them are");
 process.exit(fail ? 1 : 0);

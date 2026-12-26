@@ -52,7 +52,7 @@ export function positivePrompts(graph, only = () => true) {
   const nodes = graph?._nodes ?? graph?.nodes ?? [];
   const byId = (id) => graph.getNodeById?.(id) ?? nodes.find((n) => n.id === id);
   const link = (id) => (id == null ? null : graph.getLink?.(id) ?? (graph.links?.get ? graph.links.get(id) : graph.links?.[id]));
-  const from = (inp) => byId(link(inp.link)?.origin_id);
+  const from = (inp) => { const l = link(inp.link); return [byId(l?.origin_id), l?.origin_slot ?? 0]; };
   const prompts = [], used = new Set();
   for (const sampler of nodes) {
     if (OFF(sampler) || !only(sampler)) continue;
@@ -60,18 +60,25 @@ export function positivePrompts(graph, only = () => true) {
     const pos = (sampler.inputs ?? []).find((i) => i.link != null && (i.name === "positive" || (i.name === "conditioning" && /Guider/i.test(sampler.type || ""))));
     if (!pos) continue;
     const sources = [], seen = new Set();
-    const walk = (n, depth) => {
+    const walk = ([n, slot], depth) => {
       if (!n || seen.has(n) || depth > 10 || n.mode === 2) return;
       seen.add(n);
       if (n.mode === 4 || /^Reroute/i.test(n.type || "")) { // passed straight through
-        for (const i of n.inputs ?? []) if (i.link != null) walk(from(i), depth + 1);
+        // a bypassed node hands on the input beside that output, or the first of its kind
+        const type = n.outputs?.[slot]?.type, ins = n.inputs ?? [];
+        const same = (i) => i && (!type || type === "*" || i.type === "*" || i.type === type);
+        const i = same(ins[slot]) ? ins[slot] : ins.find(same);
+        if (i && i.link != null) walk(from(i), depth + 1);
         return;
       }
       const fed = (n.inputs ?? []).find((i) => TEXT_INPUT.test(i.name) && i.link != null);
       if (fed) return walk(from(fed), depth + 1); // the text comes from another node
       const w = (n.widgets ?? []).find((x) => typeof x.value === "string" && TEXT_WIDGET.test(x.name));
       if (w) return void sources.push({ node: n, widget: w });
-      for (const i of n.inputs ?? []) if (i.link != null && /CONDITIONING|STRING/i.test(String(i.type ?? ""))) walk(from(i), depth + 1);
+      // a node with a positive and a negative (ControlNet): only the one that comes out where the wire starts
+      const both = ["positive", "negative"].map((k) => (n.inputs ?? []).find((i) => i.name === k));
+      const other = both.every(Boolean) ? both[/^neg/i.test(n.outputs?.[slot]?.name || "") ? 0 : 1] : null;
+      for (const i of n.inputs ?? []) if (i !== other && i.link != null && /CONDITIONING|STRING/i.test(String(i.type ?? ""))) walk(from(i), depth + 1);
     };
     walk(from(pos), 0);
     const key = sources.map((s) => `${s.node.id}:${s.widget.name}`).join("|");

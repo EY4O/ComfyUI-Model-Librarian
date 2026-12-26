@@ -39,6 +39,8 @@ export function line(it, cands, choice, { picked = false, has = {}, open = true 
   if (!c) return { it, act: "none", on: false, note: cands?.error || "" };
   const { exact, why } = judge(it, list, c, picked);
   const l = { it, c, exact, why, act: "download", on: exact, folder: it.folder || c.folder || "" };
+  // the file you have is this match. Whether the match is what the workflow asked for is another question
+  if (c.local && !it.lm && c.local_sure && !exact) return { ...l, act: open ? "ask" : "here", on: false, mine: true, why: `You have ${c.local}. ${why}` };
   if (c.local && !it.lm && c.local_sure) return open ? { ...l, act: "use", on: true, why: "" } : { ...l, act: "here", on: false, why: "" };
   if (c.local && !it.lm) return { ...l, act: open ? "ask" : "download", on: false, why: `You have a file with this name (${c.local}). It isn't known to be the same one` };
   if (c.link_only) return { ...l, act: "page", on: false };
@@ -115,14 +117,15 @@ export function askKey(which, done) {
 //   link(it, url)               takes a pasted link as its source -> did it work?
 //   rel(it, c)                  the name its download gets
 //   download(it, c)             starts it -> did it start?
-//   use(it, name)               points the workflow at a file that is here
+//   use(it, name)               points the workflow at a file that is here -> in how many places
+//   back()                      the button to go back to when the sheet closes
 //   open                        the workflow on the canvas (not the saved ones)
 //   done()                      something was changed or started
 export async function openSheet(w) {
   const host = document.querySelector(".smf-modal") || document.body;
   let alive = true, busy = false;
   const back = document.activeElement;
-  const close = () => { alive = false; box.remove(); back?.isConnected && back.focus?.(); };
+  const close = () => { alive = false; box.remove(); (back?.isConnected ? back : w.back?.())?.focus?.(); }; // (a search redraws the tab, button and all)
   const body = h("div.smf-get");
   const box = h("div.smf-hf-pop", { onclick: (e) => e.target === box && close() },
     h("div.smf-hf-card.smf-get-card", { role: "dialog", "aria-modal": "true", "aria-label": "Get what's missing" },
@@ -131,8 +134,8 @@ export async function openSheet(w) {
   host.append(box);
 
   const items = w.items();
-  // what was found before is used again; what failed or wasn't complete is searched again
-  const todo = items.filter((it) => !Array.isArray(w.cands(it)) || w.unasked(it));
+  // what was found before is used again; what failed or wasn't complete is searched again, unless you picked one of them
+  const todo = items.filter((it) => !Array.isArray(w.cands(it)) || (w.unasked(it) && !w.picked(it)));
   let at = 0, ready = 0;
   const said = h("span");
   const tell = () => clear(said, ` Looking for ${todo.length === 1 ? "it" : `${todo.length} models`}: ${ready} of ${todo.length} done`);
@@ -140,7 +143,7 @@ export async function openSheet(w) {
     tell();
     clear(body, h("div.smf-empty", { role: "status" }, spinner(), said));
     const worker = async () => {
-      while (alive && at < todo.length) {
+      while (alive && box.isConnected && at < todo.length) { // (the whole window can be closed under it)
         await w.resolve(todo[at++]);
         ready++;
         tell();
@@ -148,44 +151,48 @@ export async function openSheet(w) {
     };
     await Promise.all([worker(), worker(), worker()]);
   }
-  if (!alive) return;
+  if (!alive || !box.isConnected) return;
 
-  let lines = [];
+  let lines = [], drawing = 0;
+  const typed = new Map(); // links in the boxes, kept while the sheet is drawn again
   const has = () => ({ civitai_token: !!ctx.status?.config?.has_civitai_token, hf_token: !!ctx.status?.config?.has_hf_token });
-  const make = () => {
+  const make = () => items.map((it) => line(it, w.cands(it), w.choice(it), { picked: w.picked(it), has: has(), open: w.open }));
+  // What you ticked or chose stays, also while the new lines were being worked out
+  const keep = (next) => {
     const old = new Map(lines.map((l) => [l.it, l]));
-    lines = items.map((it) => {
-      const l = line(it, w.cands(it), w.choice(it), { picked: w.picked(it), has: has(), open: w.open });
-      const o = old.get(it);
-      if (o?.touched) { // what you ticked or chose stays
-        l.touched = true;
-        l.on = o.on;
-        if (o.act !== "none" && l.act !== "none" && l.act !== "page") l.act = o.act;
-      }
-      return l;
-    });
+    for (const l of next) {
+      const o = old.get(l.it);
+      if (!o?.touched) continue;
+      l.touched = true;
+      if (["download", "use", "ask"].includes(o.act) && ["download", "use", "ask"].includes(l.act) && !(l.mine && o.act === "download")) l.act = o.act;
+      l.on = o.on && l.act !== "ask" && !(l.stop && l.act === "download");
+    }
   };
   // Where each one would go, and the room there
-  const place = async () => {
-    const ask = lines.filter((l) => l.c && l.folder && ["download", "ask"].includes(l.act));
+  const place = async (next) => {
+    const ask = next.filter((l) => l.c && l.folder && ["download", "ask"].includes(l.act));
     const p = await call("/download-plan", { method: "POST", body: { files: ask.map((l) => ({ folder: l.folder, rel: w.rel(l.it, l.c), size: l.c.size })) } });
     ask.forEach((l, i) => {
       const f = p.files[i];
       l.dest = f.dest;
       l.drive = f.drive === undefined ? null : p.drives[f.drive];
+      if (f.running) return Object.assign(l, { act: "running", on: false });
       l.stop = f.error || (f.exists ? "Another file has this name in that folder. Rename or move it first" : "");
       if (l.stop && l.act === "download") l.on = false;
     });
   };
   const draw = async (first) => {
+    const turn = ++drawing;
+    const next = make();
     try {
-      make();
-      await place();
+      await place(next);
     } catch (e) {
-      if (alive) clear(body, h("div.err", `Couldn't look at your drives: ${e.message}`), h("div.smf-toolbar", h("button.smf-btn", { onclick: () => draw(first) }, "Try again")));
+      if (alive && turn === drawing) clear(body, h("div.err", `Couldn't look at your drives: ${e.message}`), h("div.smf-toolbar", h("button.smf-btn", { onclick: () => draw(first) }, "Try again")));
       return;
     }
-    if (!alive) return;
+    if (!alive || turn !== drawing) return; // (drawn again since, with more that is known)
+    keep(next);
+    lines = next;
     const foot = h("div.smf-get-foot", { "aria-live": "polite" });
     const go = h("button.smf-btn.primary", { onclick: () => start(go) });
     const count = () => {
@@ -228,21 +235,28 @@ export async function openSheet(w) {
     let note, say = l.why;
     if (l.act === "none") {
       say = l.note ? `The search failed: ${l.note}` : w.unasked(it) ? `Nothing found yet. ${w.unasked(it)}` : "No source found. If you know its page or download link, paste it here";
-      const url = h("input.smf-input", { placeholder: "https:// link on CivitAI or HuggingFace", "aria-label": `Link for ${base(it.value)}`, onkeydown: (e) => { if (e.key === "Enter") take(); } });
+      const url = h("input.smf-input", { placeholder: "https:// link on CivitAI or HuggingFace", "aria-label": `Link for ${base(it.value)}`, value: typed.get(it) || "", oninput: () => typed.set(it, url.value), onkeydown: (e) => { if (e.key === "Enter") take(); } });
       const take = async () => {
         if (await w.link(it, url.value)) {
           l.touched = false;
+          typed.delete(it);
           draw();
         }
       };
       note = h("div.smf-row", url, h("button.smf-btn.small", { onclick: take }, "Use link"));
+    } else if (l.act === "running") {
+      say = "Downloading now";
+    } else if (l.mine && l.act === "here") {
+      say = `${l.why}. Open the workflow to use it`;
+    } else if (l.mine && l.act === "use") {
+      say = l.why;
     } else if (l.act === "use" || l.act === "here") {
       say = l.act === "use" ? `Already here as ${c.local}: the workflow will use it` : `Already here as ${c.local}. Open the workflow to use it`;
     } else if (l.stop && l.folder && l.act === "download") say = l.stop;
     if (!l.folder && l.act === "download") {
       note = h("select.smf-select", { "aria-label": `Folder for ${base(it.value)}`, onchange: (e) => { it.folder = e.target.value || null; draw(); } },
         h("option", { value: "" }, "— choose folder —"), w.folders.map((f) => h("option", { value: f }, f)));
-    } else if (c?.local && !it.lm && !c.local_sure && w.open) {
+    } else if (c?.local && !it.lm && (l.mine || !c.local_sure) && w.open && l.act !== "running") {
       note = h("select.smf-select", { "aria-label": `What to do for ${base(it.value)}`,
         onchange: (e) => {
           l.act = e.target.value;
@@ -250,17 +264,17 @@ export async function openSheet(w) {
           l.on = l.act !== "ask";
           set();
         } },
-      [["ask", "— choose —"], ["use", "Use the one you have"], ["download", "Download this one"]].map(([v, t]) => h("option", { value: v, selected: l.act === v, disabled: v === "download" && !!l.stop }, t)));
+      [["ask", "— choose —"], ["use", "Use the one you have"], ...(l.mine ? [] : [["download", "Download this one"]])].map(([v, t]) => h("option", { value: v, selected: l.act === v, disabled: v === "download" && !!l.stop }, t)));
     }
     return h("div.smf-get-row", { title: l.dest || "" },
       tick,
       h("div.smf-get-main",
         h("b", { title: it.value }, base(it.value)),
         c && base(c.filename).toLowerCase() !== base(it.value).toLowerCase() && l.act !== "use" ? h("div.small", "→ ", c.filename) : null,
-        h("div.small." + (l.act === "none" || l.stop || (c && !l.exact && l.act !== "use" && l.act !== "here") ? "smf-warnline" : "smf-dim"), say),
+        h("div.small." + (l.act === "none" || l.stop || (c && !l.exact && l.act !== "running" && (l.mine || (l.act !== "use" && l.act !== "here"))) ? "smf-warnline" : "smf-dim"), say),
         note ? h("div", note) : null),
       h("div.smf-get-side.small",
-        h("div", l.act === "use" || l.act === "here" ? pill("already here", "ok") : c ? (c.size ? fmtSize(c.size) : "size unknown") : ""),
+        h("div", l.act === "running" ? pill("downloading") : l.act === "use" || l.act === "here" ? pill("already here", "ok") : c ? (c.size ? fmtSize(c.size) : "size unknown") : ""),
         h("div.smf-dim", l.folder, l.folder && page ? " · " : "", page)));
   };
 
@@ -272,8 +286,7 @@ export async function openSheet(w) {
     let started = 0, used = 0;
     for (const l of todoNow) {
       if (l.act === "use") {
-        w.use(l.it, l.c.local);
-        used++;
+        if (w.use(l.it, l.c.local)) used++;
       } else if (l.act === "download") {
         if (await w.download(l.it, { ...l.c, folder: l.folder })) started++;
       }
@@ -281,11 +294,12 @@ export async function openSheet(w) {
     const failed = todoNow.length - started - used;
     if (started || used) {
       toast(failed ? "warn" : "success", [started ? `${started} downloading` : "", used ? `${used} already here` : ""].filter(Boolean).join(", "),
-        (started ? "The workflow is pointed at each file when it arrives. " : "The workflow now uses the files you have. ") + (failed ? `${failed} couldn't be started.` : ""), 6000);
+        (started ? "The workflow is pointed at each file when it arrives. " : "The workflow now uses the files you have. ") + (failed ? `${failed} couldn't be done.` : ""), 6000);
       close();
       w.done();
     } else {
       busy = false;
+      if (todoNow.some((l) => l.act === "use")) toast("warn", "Nothing was changed", "The open workflow doesn't name these models any more.", 6000);
       draw();
     }
   };

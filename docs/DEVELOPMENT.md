@@ -58,6 +58,7 @@ The run keeps to the repository: the suites' throwaway folders go into `tests/ou
 | `test_waits.py` | a slow drive doesn't hold up ComfyUI's own thread (every route that looks at files is called with slowed-down answers while a clock ticks), one reading of the registry for all models, two models of one name moved together, Retry keeps the numbers a download had, room shared by downloads, copies cut short, offline in words |
 | `test_retry.mjs` | after a Retry the workflow is pointed at the file, unless the loader names something else by then or another workflow is open; "Get what's missing" searches once, ticks only exact matches, says when the drive has no room, and uses a file you have only when its SHA256 is the one asked for |
 | `test_getmissing.mjs` | which match counts as the very file (`judge`), what each line of the sheet would do (`line`), and the sums and room per drive (`sum`) |
+| `test_getmissing_sheet.mjs` | the sheet of "Get what's missing" on a stand-in page: what you picked, typed and unticked stays, another workflow isn't changed, focus, a window closed during the search |
 | `test_desktop.py` | ComfyUI Desktop folder-key handling |
 | `test_video.py` | recipes from videos written like ComfyUI does (Save Video MP4, Video Helper Suite comment, WebM tags, animated WebP), streamed uploads |
 | `test_notes.py` | your ratings, notes and tags; use counts; the Library routes |

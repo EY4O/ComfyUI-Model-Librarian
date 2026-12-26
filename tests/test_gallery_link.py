@@ -64,6 +64,14 @@ def main():
     A.config.save({"archive_dir": arch})
     A.tiering.reset_cache()
 
+    # ---- the first model of a type goes to the archive: told without a restart
+    os.makedirs(os.path.join(T.MODELS, "StableDiffusion"), exist_ok=True)
+    told = []
+    real, A.gallery_link.publish_soon = A.gallery_link.publish_soon, lambda *a: told.append(1)
+    A.tiering._run_job("archive", [])
+    A.gallery_link.publish_soon = real
+    check(told == [1], "after models went to the archive or came back, the Gallery is told")
+
     # ---- the fast drive's copies are copies
     fast = os.path.join(T.ROOT, "Fast")
     os.makedirs(os.path.join(fast, "loras"))
@@ -77,7 +85,20 @@ def main():
     d = B.gallery_link.publish()
     check(d["folders"]["loras"] == [ownB, T.LORA, ownA], f"a second ComfyUI: both ones' folders ({d['folders']['loras']})")
     check(d["archive"]["loras"] == [os.path.join(arch, "Lora")], "...and the archive they share")
+    # B isn't started again: what it said about the archive is old once the setting they share is changed
     A, _ = load("ComfyA")
+    A.config.save({"archive_dir": ""})
+    A.tiering.reset_cache()  # (as the Settings route does)
+    check(A.gallery_link.publish()["archive"]["loras"] == [], "the archive turned off in one: gone, whatever the other said last")
+    A.config.save({"archive_dir": arch})
+    A.tiering.reset_cache()
+    A.gallery_link.publish()
+    was = os.stat(FILE).st_mtime_ns
+    B, _ = load("ComfyB")
+    B.gallery_link.publish()
+    A, _ = load("ComfyA")
+    A.gallery_link.publish()
+    check(os.stat(FILE).st_mtime_ns == was, "two that take turns don't write the same thing over and over")
     check(set(A.gallery_link.publish()["folders"]["loras"]) == {ownA, ownB, T.LORA}, "neither takes the other's out")
     shutil.rmtree(os.path.join(T.ROOT, "SM", "Data", "Packages", "ComfyB"))
     check(A.gallery_link.publish()["folders"]["loras"] == [ownA, T.LORA], "a ComfyUI that was removed goes from the list")
@@ -108,14 +129,17 @@ def main():
          "checkpoint": {"flux": {"n": 9, "last": 1766600001, "s": []}}}})
     check(L.pictures("loras", "Ink v1.5.safetensors") == {"n": 340, "last": 1766600000, "s": 0.7, "best": 1.0}, "how many, when, the usual strength and the best rated")
     check(L.pictures("diffusion_models", "Flux.gguf") == {"n": 9, "last": 1766600001, "s": None, "best": None}, "a diffusion model counts as a checkpoint; no strengths")
+    check(L.pictures("loras", "nope")["at"] == 1, "in none: with when the Gallery counted")
+    both = [{"folder": "diffusion_models", "rel": "flux.safetensors"}, {"folder": "diffusion_models", "rel": "flux.gguf"}]
+    check(L._with(both)["pictures"]["n"] == 9, "two files of one name with different endings share their count: said once")
     check(L.pictures("loras", "flux.safetensors")["n"] == 0 and L.pictures("vae", "flux.safetensors") is None, "no entry: in none; a type the Gallery doesn't count: nothing")
     two = [{"folder": "loras", "rel": "Pony\\ink v1.5.safetensors"}, {"folder": "loras", "rel": "two.safetensors"}, {"folder": "loras", "rel": "x/two.safetensors"}]
     check(L._with(two) == {"pictures": {"n": 345, "last": 1766600000, "s": 0.7}}, f"a model in several files: together, one name counted once ({L._with(two)})")
     for bad in ("{", "[]", {"v": 2, "models": {"lora": {}}}, {"v": 1, "models": 5}, "[" * 100000):
         put(bad)
         check(L.pictures("loras", "two.safetensors") is None and os.path.exists(use), f"a file that can't be used says nothing, and stays as the Gallery left it: {str(bad)[:30]}")
-    put({"v": 1, "models": {"lora": {"a": 5, "b": {"n": "x"}, "c": {"n": 2, "last": "y", "s": [[1], None, ["a", 2, 3], [0.6, 2, "z"]]}, "d": {"n": True}}, "checkpoint": None}})
-    check([L.pictures("loras", x)["n"] for x in "abd"] == [0, 0, 0] and L.pictures("loras", "c") == {"n": 2, "last": None, "s": 0.6, "best": None} and L.pictures("checkpoints", "a")["n"] == 0, "odd entries are left out")
+    put({"v": 1, "models": {"lora": {"a": 5, "b": {"n": "x"}, "c": {"n": 2, "last": "y", "s": [[1], None, ["a", 2, 3], [0.6, 2, "z"]]}, "d": {"n": True}, "e": {"n": int("9" * 400)}, "f": {"n": float("inf")}}, "checkpoint": None}})
+    check([L.pictures("loras", x)["n"] for x in "abdef"] == [0] * 5 and L.pictures("loras", "c") == {"n": 2, "last": None, "s": 0.6, "best": None} and L.pictures("checkpoints", "a")["n"] == 0, "odd entries are left out")
 
     # ---- the Gallery's own words for it, when its repository is beside this one
     there = os.path.join(T.PLUGIN, "..", "Model-Librarian-Gallery")

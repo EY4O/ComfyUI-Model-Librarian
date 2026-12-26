@@ -21,7 +21,6 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
-import math
 import os
 import threading
 import time
@@ -88,7 +87,9 @@ def _gone(base: str) -> bool:
 def _whole(installs: dict, me: str) -> dict:
     from . import ext  # late import: ext imports most modules
     order = [me] + sorted(k for k in installs if k != me)
-    lists = {part: {t: _unique(p for k in order for p in _list(installs[k], part, t)) for t in TYPES} for part in ("folders", "archive")}
+    lists = {"folders": {t: _unique(p for k in order for p in _list(installs[k], "folders", t)) for t in TYPES},
+             # the archive folder is one setting for all of them: what another ComfyUI said about it before it was changed is old
+             "archive": {t: _list(installs[me], "archive", t) for t in TYPES}}
     for t in TYPES:  # (one ComfyUI's archive can be a plain models folder of another: then it is archived)
         away = {_key(p) for p in lists["archive"][t]}
         lists["folders"][t] = [p for p in lists["folders"][t] if _key(p) not in away]
@@ -107,15 +108,23 @@ def publish() -> dict:
         me = _key(paths._comfy_base())
         out: dict = {}
 
+        before = config.read_json(FILE, {})
+        known = before.get("installs") if isinstance(before.get("installs"), dict) else {}
+        # the drives are looked at here, not while the file is held: one that is slow to answer would hold up every other file
+        mine, gone = _mine(known.get(me) if isinstance(known.get(me), dict) else {}), {k for k in known if k != me and _gone(k)}
+
         def fill(data: dict) -> dict:
             installs = data.get("installs") if isinstance(data.get("installs"), dict) else {}
-            mine = _mine(installs.get(me) if isinstance(installs.get(me), dict) else {})
-            return _whole({me: mine, **{k: v for k, v in installs.items() if k != me and isinstance(v, dict) and not _gone(k)}}, me)
+            return _whole({me: mine, **{k: v for k, v in installs.items() if k != me and isinstance(v, dict) and k not in gone}}, me)
+
+        def said(d: dict):
+            """What it says, whichever ComfyUI wrote it: they take turns, and the order of the folders isn't news."""
+            sets = lambda x: {t: sorted(_key(p) for p in _list({"x": x}, "x", t)) for t in TYPES}  # noqa: E731
+            return ([sets(d.get(part)) for part in ("folders", "archive")], d.get("v"), d.get("ml"), d.get("data_dir"), d.get("installs"))
 
         def same(a: dict, b: dict) -> bool:
-            return {k: v for k, v in a.items() if k != "at"} == {k: v for k, v in b.items() if k != "at"}
+            return said(a) == said(b)
 
-        before = config.read_json(FILE, {})
         out = fill(before)
         if same(before, out):
             return before
@@ -162,30 +171,39 @@ def _use() -> dict | None:
             return _use_cache[1]
         with open(p, encoding="utf-8") as f:
             d = json.load(f)
+        at = d.get("at") if isinstance(d, dict) else None
         models = d.get("models") if isinstance(d, dict) and d.get("v") == 1 else None
         out = {k: models[k] if isinstance(models.get(k), dict) else {} for k in ("lora", "checkpoint")} if isinstance(models, dict) else None
-    except (OSError, ValueError, RecursionError):
+        if out is not None:
+            out["at"] = at if _number(at) and at > 0 else None
+    except OSError:
         return None  # (asked again next time: the Gallery may be writing it)
+    except (ValueError, RecursionError):
+        out = None  # (not asked again until the file changes)
     _use_cache = (key, out)
     return out
 
 
 def _number(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e15  # (NaN and Infinity aren't)
+
+
+def _stem(name) -> str:
+    """The name the Gallery counts under: no folders, no ending, lower case."""
+    key = os.path.basename(str(name).replace("\\", "/")).lower()
+    return next((key[:-len(e)] for e in _ENDINGS if key.endswith(e)), key)
 
 
 def pictures(section: str, name: str) -> dict | None:
-    """{n, last, s: the strength most of them used, best: the one you rated highest} for this model, n = 0 when it is in
-    none. None: the Gallery says nothing, or not about this type."""
+    """{n, last, s: the strength most of them used, best: the one you rated highest} for this model; {n: 0, at: when the
+    Gallery counted} when it is in none. None: the Gallery says nothing, or not about this type."""
     kind, use = _KIND.get(section), _use()
     if not kind or use is None:
         return None
-    key = os.path.basename(str(name).replace("\\", "/")).lower()
-    key = next((key[:-len(e)] for e in _ENDINGS if key.endswith(e)), key)
-    m = use[kind].get(key)
+    m = use[kind].get(_stem(name))
     n = m.get("n") if isinstance(m, dict) else None
     if not _number(n) or n < 1:
-        return {"n": 0, "last": None, "s": None, "best": None}
+        return {"n": 0, "last": None, "s": None, "best": None, "at": use["at"]}
     rows = [r for r in (m.get("s") if isinstance(m.get("s"), list) else []) if isinstance(r, list) and len(r) >= 3 and _number(r[0]) and _number(r[1])]
     rated = [r for r in rows if _number(r[2])]
     return {"n": int(n), "last": m["last"] if _number(m.get("last")) and m["last"] > 0 else None,
@@ -204,14 +222,14 @@ def annotate(entries: list[dict]) -> list[dict]:
 
 def _with(where: list[dict]) -> dict:
     """"pictures" for the files of one model in /ext/lookup: {} or {"pictures": {n, last, s}}."""
-    got = [p for p in (pictures(w["folder"], w["rel"]) for w in {os.path.basename(w["rel"].replace("\\", "/")).lower(): w for w in where}.values()) if p]
+    got = [p for p in (pictures(w["folder"], w["rel"]) for w in {(_KIND.get(w["folder"]), _stem(w["rel"])): w for w in where}.values()) if p]
     if not got:
         return {}
     most = max(got, key=lambda p: p["n"])
     return {"pictures": {"n": sum(p["n"] for p in got), "last": max((p["last"] or 0 for p in got)) or None, "s": most["s"]}}
 
 
-_PASSED_ON = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "CF-Connecting-IP")
+_PASSED_ON = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "CF-Connecting-IP", "Via")
 
 
 def from_this_pc(request) -> bool:

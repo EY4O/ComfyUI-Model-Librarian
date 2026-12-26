@@ -10,69 +10,105 @@ const power = (n) => /^Power Lora Loader/.test(n.type || "") && typeof n.addNewL
 const single = (n) => !!widget(n, "lora_name") && outSlot(n, "MODEL") >= 0 && (n.inputs || []).some((i) => i.type === "MODEL");
 const lmList = (n) => { const v = widget(n, "loras")?.value; return Array.isArray(v) ? v : Array.isArray(v?.__value__) ? v.__value__ : []; };
 
-// Where a node's MODEL (or CLIP) goes. target: null for a wire that leaves the subgraph.
-const wires = (graph, n, type) => (n.outputs || []).filter((o) => o.type === type).flatMap((o) => o.links || [])
+// Nodes that only pass a wire on (a Reroute, KJNodes' Get): the model comes from somewhere else
+const passes = (n) => !!n.isVirtualNode || /^(Reroute|GetNode)/.test(n.type || "") || (n.inputs || []).some((i) => i.type === "*" && i.link != null);
+const wired = (n) => (n.outputs || []).some((o) => (o.links || []).length);
+
+// Where a node's MODEL (or CLIP) goes, from one output (slot) or all. target: null for a wire that leaves the subgraph.
+const wires = (graph, n, type, slot = null) => (n.outputs || []).filter((o, i) => (slot == null ? o.type === type || (o.type === "*" && passes(n)) : i === slot)).flatMap((o) => o.links || [])
   .map((id) => linkById(graph, id)).filter(Boolean).map((l) => ({ target: graph.getNodeById(l.target_id) || null }));
 
-// The LoRA in this node, if it is there -> { on, enable() } | null
+// The LoRA in this node, if it is there -> { on, enable() } | null. enable() -> how many others in a list that was off
+// were unticked, so that turning the node on brings in this LoRA alone
 function entry(n, lora) {
-  const awake = () => { if (n.mode === BYPASSED) n.mode = 0; };
+  const awake = () => { if (off(n)) n.mode = 0; };
   const w = widget(n, "lora_name");
+  // loaders and stacks with a fixed number of places: lora_01, lora_name_1 (+ switch_1)
+  for (const x of n.widgets || []) {
+    const at = /^lora_(?:name_)?(\d+)$/.exec(x.name || "");
+    if (!at || typeof x.value !== "string" || slashed(x.value) !== slashed(lora.name)) continue;
+    const sw = widget(n, `switch_${at[1]}`), use = String(sw?.value ?? "On") !== "Off";
+    return { on: use && !off(n), enable: () => { awake(); if (!use) setValue(sw, "On"); } };
+  }
   if (w && slashed(w.value) === slashed(lora.name)) return { on: !off(n), enable: awake };
   for (const x of n.widgets || []) {
     const v = x.value;
     if (v && typeof v === "object" && !Array.isArray(v) && slashed(v.lora) === slashed(lora.name)) {
-      return { on: !!v.on && !off(n), enable: () => { awake(); setValue(x, { ...v, on: true }); } };
+      return { on: !!v.on && !off(n), enable: () => {
+        let others = 0;
+        if (off(n)) for (const y of n.widgets) if (y !== x && y.value && typeof y.value === "object" && y.value.lora && y.value.on) { others++; setValue(y, { ...y.value, on: false }); }
+        awake();
+        setValue(x, { ...v, on: true });
+        return others;
+      } };
     }
   }
   if (/LoraManager/.test(n.type || "")) {
     const list = lmList(n), at = list.findIndex((l) => stem(l?.name).toLowerCase() === lora.stem.toLowerCase());
     if (at >= 0) {
       return { on: !!list[at].active && !off(n), enable: () => {
+        const alone = off(n), others = alone ? list.filter((l, i) => i !== at && l.active).length : 0;
         awake();
-        setValue(widget(n, "loras"), list.map((l, i) => (i === at ? { ...l, active: true } : l)));
+        setValue(widget(n, "loras"), list.map((l, i) => (i === at ? { ...l, active: true } : alone ? { ...l, active: false } : l)));
+        return others;
       } };
     }
   }
   return null;
 }
 
+// The graphs that run: the first, and the subgraphs of nodes in them that are on
+function inUse(graphs) {
+  const root = graphs[0], on = new Set(root ? [root] : []);
+  for (const g of on) { // (grows while it is walked)
+    for (const n of nodesOf(g)) {
+      if (off(n)) continue;
+      const sub = n.subgraph || graphs.find((x) => x !== root && x.id != null && x.id === n.type);
+      if (sub && graphs.includes(sub)) on.add(sub);
+    }
+  }
+  return [...on];
+}
+
 /**
- * The models in these graphs a LoRA can go behind, one per model loader.
- * -> { places: [{ graph, source, end, into, model, folder, reached }], leaves }   leaves: a model only goes out of a subgraph
+ * The models in these graphs (the workflow first, then its subgraphs) a LoRA can go behind, one per model loader; two for
+ * a node with two models. What is inside a subgraph that is off isn't one.
+ * -> { places: [{ graph, source, slot, end, into, model, folder, reached }], leaves }   leaves: a model only goes out of a subgraph
  *    end: the last of its LoRA loaders before its wire splits; into: a loader there that takes a list
  */
 export function places(graphs) {
   const out = [];
   let leaves = false;
-  for (const graph of graphs) {
-    for (const source of nodesOf(graph)) {
-      if (off(source) || outSlot(source, "MODEL") < 0 || (source.inputs || []).some((i) => i.type === "MODEL")) continue;
-      if (!wires(graph, source, "MODEL").length) continue;
+  const at = (graph, source) => (source.outputs || []).map((o, i) => (o.type === "MODEL" && (o.links || []).length ? { graph, source, slot: i } : null)).filter(Boolean);
+  for (const graph of inUse(graphs)) {
+    const all = nodesOf(graph).filter((n) => !off(n) && !passes(n) && !(n.inputs || []).some((i) => i.type === "MODEL")).flatMap((n) => at(graph, n));
+    for (const { source, slot } of all) {
+      const several = all.filter((p) => p.source === source).length > 1;
+      const go = (n) => wires(graph, n, "MODEL", n === source ? slot : null);
       let end = source, into = null;
       const seen = new Set([source]);
       for (;;) {
-        const to = wires(graph, end, "MODEL");
+        const to = go(end);
         const next = to.length === 1 ? to[0].target : null;
         if (!next || seen.has(next) || !(single(next) || lmLoader(next) || power(next))) break;
         seen.add(end = next);
         if (!off(next) && !single(next)) into = next;
       }
-      if (!into && [...wires(graph, end, "MODEL"), ...wires(graph, end, "CLIP")].some((w) => !w.target)) { leaves = true; continue; }
+      if (!into && [...go(end), ...wires(graph, end, "CLIP")].some((w) => !w.target)) { leaves = true; continue; }
       const reached = new Set();
-      const walk = (n) => { if (n && !reached.has(n)) { reached.add(n); wires(graph, n, "MODEL").forEach((w) => walk(w.target)); } };
+      const walk = (n) => { if (n && !reached.has(n)) { reached.add(n); go(n).forEach((w) => walk(w.target)); } };
       walk(source);
       const file = (source.widgets || []).find((w) => typeof w.value === "string" && /\.(safetensors|sft|gguf|ckpt|pt|pth|bin)$/i.test(w.value));
-      out.push({ graph, source, end, into, reached, model: file?.value || null, folder: file?.name === "ckpt_name" ? "checkpoints" : "diffusion_models",
-        label: file ? stem(file.value) : source.title || source.type });
+      out.push({ graph, source, slot, end, into, reached, model: file?.value || null, folder: file?.name === "ckpt_name" ? "checkpoints" : "diffusion_models",
+        label: (file ? stem(file.value) : source.title || source.type) + (several ? `: ${source.outputs[slot].label || source.outputs[slot].name || `model ${slot + 1}`}` : "") });
     }
   }
   return { places: out, leaves };
 }
 
-// Is it in the workflow already? With one model anywhere counts (a LoRA stack isn't on the model's wire).
+// Is it in the workflow already? With one model anywhere counts (a LoRA stack isn't on the model's wire), when it goes somewhere.
 export function already(place, only, lora) {
-  const found = [...(only ? nodesOf(place.graph) : place.reached)].map((n) => entry(n, lora)).filter(Boolean);
+  const found = [...(only ? nodesOf(place.graph) : place.reached)].filter(wired).map((n) => entry(n, lora)).filter(Boolean);
   return found.find((e) => e.on) || found[0] || null;
 }
 
@@ -111,7 +147,8 @@ export function addLora(place, lora, createNode) {
   // the same kind of loader as the workflow's own; else with CLIP where the model's file brings the CLIP the workflow uses
   const own = [...place.reached].find((n) => single(n) && !/^LoraLoader(ModelOnly)?$/.test(n.type || ""));
   if (!own && /nunchaku/i.test(source.type || "")) return { error: "A Nunchaku model needs Nunchaku's own LoRA loader. Add one to the workflow, then try again." };
-  const clip = outSlot(end, "CLIP") >= 0 && (end !== source || wires(graph, end, "CLIP").length > 0);
+  const clipIn = (end.inputs || []).find((i) => i.type === "CLIP"); // (a loader behind a bare diffusion model has none to pass on)
+  const clip = outSlot(end, "CLIP") >= 0 && (end === source ? wires(graph, end, "CLIP").length > 0 : clipIn ? clipIn.link != null : true);
   const type = own ? own.type : clip ? "LoraLoader" : "LoraLoaderModelOnly";
   const n = createNode(type);
   if (!n) return { error: `ComfyUI has no ${type} node here.` };
@@ -119,7 +156,7 @@ export function addLora(place, lora, createNode) {
   const listed = typeof w?.options?.values === "function" ? w.options.values(w, n) : w?.options?.values;
   const value = Array.isArray(listed) ? listed.find((v) => slashed(v) === slashed(lora.name)) : lora.name;
   if (!w || value == null) return { error: "ComfyUI hasn't listed this LoRA yet. Press R in ComfyUI to refresh its lists, then try again." };
-  insertLoader(graph, end, () => n);
+  insertLoader(graph, end, () => n, end === source ? place.slot : undefined);
   settle(graph, n, end);
   setValue(w, value);
   for (const k of ["strength_model", "strength_clip", "strength", "lora_strength"]) setValue(widget(n, k), s);
