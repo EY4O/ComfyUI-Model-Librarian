@@ -561,6 +561,9 @@ async def _run(job: dict) -> None:
                     if r.status == 200 and have:
                         # the whole file again: it changed (If-Range), or the server doesn't continue downloads
                         differs = _differs(tag, etag, modified, clen if plain else 0)
+                        # the old part goes before the note below names the new file: if this stops in between (no room),
+                        # a Retry would add the new file's rest to the old one's start
+                        await _retry(os.remove, part)
                         have, job["restarted"] = 0, _CHANGED if differs else _WHOLE_AGAIN
                     if not have:
                         # what the server says about this file goes beside the partial file, for a later Retry

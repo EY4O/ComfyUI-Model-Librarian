@@ -291,6 +291,19 @@ def main():
             files["dated"].update(data=B, modified="Tue, 22 Dec 2026 10:00:00 GMT")
             j, asked = await again(j)
             check(j["status"] == "done" and content("dated2.safetensors") == B and "has changed" in (j.get("restarted") or ""), "...and a newer date means the whole file again")
+            # ---- the file changed, and the drive has no room at that moment: the old part and the new file's note never lie side by side
+            files["full"] = {"data": A, "etag": '"v1"'}
+            j = await stopped(url("full"), "full.safetensors", 3000, "full")
+            files["full"].update(data=B, etag='"v2"')
+            usage, d.shutil.disk_usage = d.shutil.disk_usage, lambda p: type("U", (), {"free": 10, "total": 1, "used": 1})
+            try:
+                j, _ = await again(j)
+            finally:
+                d.shutil.disk_usage = usage
+            check(j["status"] == "error" and "Not enough" in j["error"] and not os.path.exists(spot("full.safetensors")[1]),
+                  f"the file changed and there is no room for it: it stops, and the old part is gone ({j['status']} {j['error']})")
+            j, asked = await again(j)
+            check(j["status"] == "done" and content("full.safetensors") == B, "...so the next Retry gets the new file whole, not two files joined")
             j = await wait(d.start(url=url("same"), folder="loras", rel="fresh.safetensors")["id"])
             check(j["status"] == "done" and content("fresh.safetensors") == A and "restarted" not in j, "a download with no partial file says nothing about starting again")
 

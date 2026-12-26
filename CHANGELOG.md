@@ -7,6 +7,7 @@ What each version of Model Librarian for ComfyUI added, fixed and changed. The G
   - Only exact matches start ticked. A similar name, a name many models share, or two different files with one name are left to you
   - Uses the files you already have, and takes a link you paste for what it didn't find
   - Says beforehand when a file may need your CivitAI key or HuggingFace token, and takes the key right there. A download refused for a missing key has an **Add key** button too, and is tried again once it's saved
+  - Fixed: Retry could join two different files into one model, when the file at the link had changed and the drive was full at that moment
 - **1.30** — A fast drive
   - Copies the models a workflow uses to your fastest drive, checks every copy, and leaves the originals where they are
   - Refuses a fast drive folder that is, holds or links to a models folder, so no model is listed twice
