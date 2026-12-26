@@ -36,6 +36,8 @@ What each version of Model Librarian for ComfyUI added, fixed and changed. The G
   - Fixed: A lookup without internet says so in plain words
   - Fixed: Esc closes a pop-up first, and the window after that
   - Fixed: The window can be read on light themes, fits a narrow screen, and shows a card's buttons when you reach them by keyboard
+  - Fixed: A download is no longer called "in your library" because another file has its name. The files are compared, and you are told when the name is taken by a different one
+  - Fixed: Two different files with one name, downloaded to one folder at the same time: the second says why it can't start (before: it was shown as the first one's download)
   - Reads recipes from more node packs: Efficiency Nodes, Easy-Use, WanVideoWrapper and Nunchaku
   - Fixed: Undo keeps what it couldn't put back, and says why
   - Fixed: A download only goes on from a part it can check, and only lands in a model folder

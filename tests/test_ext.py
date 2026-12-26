@@ -27,6 +27,9 @@ def main():
 
     async def serve(request):
         data = files.get(request.path)
+        if request.path.startswith("/slow"):
+            data = files["/te"]
+            await asyncio.sleep(0.6)
         return web.Response(body=data, headers={"Content-Type": "application/octet-stream"}) if data else web.Response(status=404)
 
     async def run():
@@ -282,6 +285,108 @@ def main():
             finally:
                 smf.paths.Inventory = real_inv
             check(hv["status"] == "have" and hv["rel"] == "Qwen/qwen_image_vae.safetensors", f"the same file name in a subfolder counts as yours, even unhashed ({hv['status']} {hv.get('rel')})")
+            check(hv.get("by_name") is True, "and the answer says that only the name is known to be the same")
+
+            # ---- another file with the same name isn't the one asked for
+            offer = {}
+
+            async def fake_from_url4(url):
+                return {"filename": "twin.safetensors", "source": "huggingface", **offer}
+            smf.sources.from_url = fake_from_url4
+            hf, enc = "https://huggingface.co/a/b/blob/main/twin.safetensors", os.path.dirname(j["dest"])
+
+            async def refused(coro):
+                try:
+                    return f"not refused: {await coro}"
+                except ValueError as ex:
+                    return str(ex)
+            twin = os.path.join(enc, "twin.safetensors")
+            other = bytes(reversed(te_bytes))
+            taken = "text_encoders already has a different file named twin.safetensors. Rename or move that one, then try again."
+            with open(twin, "wb") as f:
+                f.write(other)
+            offer.update(url=u("te"), sha256=sha(te_bytes), size=len(te_bytes))
+            for dry in (True, False):
+                got = await refused(ext.download_url(hf, "text_encoders", dry_run=dry))
+                check(got == taken, f"a different file with that name, same size: said, not called yours (dry_run {dry}: {got})")
+            check(smf.hashing.cached_strict(twin) == sha(other).lower(), "the file read for that is known by its SHA256 from then on")
+            offer.update(size=len(te_bytes) + 5000)
+            got = await refused(ext.download_url(hf, "text_encoders"))
+            check(got == taken, f"another size is enough to tell ({got})")
+            offer.update(url=u("te"), sha256=sha(other), size=len(other))
+            r = await ext.download_url(hf, "text_encoders")
+            check(r["status"] == "have" and "by_name" not in r, f"the very file: have ({r['status']})")
+            offer.update(sha256=None)
+            r = await ext.download_url(hf, "text_encoders")
+            check(r["status"] == "have" and r.get("by_name") is True, "no SHA256 listed: have, by its name")
+            keep, ext.READ_NOW = ext.READ_NOW, 1
+            with open(twin, "wb") as f:
+                f.write(b"another one" + other[11:])
+            os.utime(twin, (1, 1))
+            offer.update(sha256=sha(te_bytes), size=len(te_bytes))
+            r = await ext.download_url(hf, "text_encoders")
+            ext.READ_NOW = keep
+            check(r["status"] == "have" and r.get("by_name") is True, "a file too big to read while the browser waits: have, by its name")
+            os.remove(twin)
+            sub = os.path.join(enc, "Sub", "twin.safetensors")
+            os.makedirs(os.path.dirname(sub), exist_ok=True)
+            with open(sub, "wb") as f:
+                f.write(other)
+
+            class InvWithTwin:
+                base = {"text_encoders": {"twin.safetensors": "Sub/twin.safetensors"}}
+            real_full, smf.paths.Inventory, smf.paths.full_path = smf.paths.full_path, InvWithTwin, lambda *a: sub
+            try:
+                r = await ext.download_url(hf, "text_encoders", dry_run=True)
+                check(r["status"] == "planned", f"a different file of that name in a subfolder isn't in the way ({r['status']})")
+            finally:
+                smf.paths.Inventory, smf.paths.full_path = real_inv, real_full
+            os.remove(sub)
+
+            # ---- two files with one name on their way to one folder
+            way = "Another file named twin.safetensors is on its way into text_encoders. Try again when it's there and has another name, or cancel it first."
+            offer.update(url=u("slow1"), sha256=sha(te_bytes), size=len(te_bytes))
+            first = await ext.download_url(hf, "text_encoders")
+            again = await ext.download_url(hf, "text_encoders")
+            check(first["status"] == "started" and again["status"] == "downloading" and again["job"]["id"] == first["job"]["id"], "the same file asked for twice: its one download")
+            offer.update(url=u("slow2"), sha256=sha(other))
+            for dry in (True, False):
+                got = await refused(ext.download_url(hf, "text_encoders", dry_run=dry))
+                check(got == way, f"another file of that name while the first is on its way: said (dry_run {dry}: {got})")
+            before = len(smf.downloader.jobs())
+            try:
+                smf.downloader.start(url=u("slow2"), folder="text_encoders", rel="twin.safetensors", sha256=sha(other))
+                got = "started"
+            except ValueError as ex:
+                got = str(ex)
+            check(got == way and len(smf.downloader.jobs()) == before, "the window's own downloads and recipes hear the same")
+            check(smf.downloader.start(url=u("slow1"), folder="text_encoders", rel="twin.safetensors")["id"] == first["job"]["id"], "the same link without a SHA256 is the same file")
+            smf.downloader._jobs["old"] = {**smf.downloader._jobs[first["job"]["id"]], "id": "old", "url": u("slow2"), "sha256": sha(other).lower(), "status": "error"}
+            try:
+                smf.downloader.retry("old")
+                got = "started"
+            except ValueError as ex:
+                got = str(ex)
+            check(got == way and "old" in smf.downloader._jobs, "Retry of the other one meanwhile: said, and it stays in the list")
+            j = await wait(first["job"]["id"])
+            check(j["status"] == "done" and open(twin, "rb").read() == te_bytes, f"the first one arrives as asked ({j['status']})")
+
+            # ---- the same for a CivitAI page
+            new = b"N" * 800
+            versions["71"] = {"id": 71, "modelId": 7, "name": "v1", "baseModel": "SD 1.5", "images": [],
+                              "model": {"name": "New", "type": "TextualInversion"}, "files": [fl(701, "newneg.safetensors", new, u("emb"))]}
+            clash = (await ext.download(71, dry_run=True))["dest"]
+            with open(clash, "wb") as f:
+                f.write(b"!" * len(new))
+            got = await refused(ext.download(71))
+            check(got == "embeddings already has a different file named newneg.safetensors. Rename or move that one, then try again.", f"a CivitAI page's file: said too ({got})")
+            with open(clash, "wb") as f:
+                f.write(new)
+            os.utime(clash, (1, 1))  # (not the file that was read a moment ago)
+            r = await ext.download(71)
+            check(ext.lookup([], [sha(new)])["hashes"][sha(new).lower()]["status"] == "have", "and the lookup the browser asks knows it at once")
+            check(r["status"] == "have" and "by_name" not in r, f"the very file, not hashed before: have ({r['status']})")
+            os.remove(clash)
 
             # ---- paid / early access: told before the click, and the refusal says why
             an = smf.sources.access_note

@@ -176,13 +176,36 @@ def retry(job_id: str) -> dict:
     if not j or j["status"] not in _RETRYABLE:
         raise ValueError("Only failed, cancelled or interrupted downloads can be retried")
     _jobs.pop(job_id, None)
-    job = start(url=j["url"], folder=j["folder"], rel=j["rel"], sha256=j.get("sha256"), size=j.get("size"),
-                 source=j.get("source", "manual"), page_url=j.get("page_url"), title=j.get("title"),
-                 meta=j.get("meta"), auto_place=bool(j.get("auto_place")))
+    try:
+        job = start(url=j["url"], folder=j["folder"], rel=j["rel"], sha256=j.get("sha256"), size=j.get("size"),
+                    source=j.get("source", "manual"), page_url=j.get("page_url"), title=j.get("title"),
+                    meta=j.get("meta"), auto_place=bool(j.get("auto_place")))
+    except ValueError:
+        _jobs[job_id] = j  # (not started, so it stays in the list for another try)
+        raise
     # the numbers it had before: whoever waits for one of those (the workflow to be pointed at the file) finds it
     job["was"] = [*job.get("was", []), *j.get("was", []), job_id][-20:]
     _save()
     return job
+
+
+def running_at(dest: str, url: str | None, sha256: str | None = None, size: int | None = None) -> dict | None:
+    """The running download of this very file to this place. ValueError when another file is on its way there:
+    that one's job isn't an answer to somebody who asked for this one."""
+    for j in _jobs.values():
+        if j["status"] not in _ACTIVE or os.path.normcase(j["dest"]) != os.path.normcase(dest):
+            continue
+        a, b = (sha256 or "").lower(), (j.get("sha256") or "").lower()
+        if a and b:
+            same = a == b
+        else:  # no SHA256 to go by: the same link, or a link to a file of exactly that size
+            same = bool(url) and net.canonical_download_url(net.strip_token(url)) == net.canonical_download_url(net.strip_token(j["url"])) \
+                or bool(size) and size == j.get("size")
+        if same:
+            return j
+        raise ValueError(f"Another file named {os.path.basename(dest)} is on its way into {j['folder']}. "
+                         "Try again when it's there and has another name, or cancel it first.")
+    return None
 
 
 def start(*, url: str, folder: str, rel: str, sha256: str | None = None, size: int | None = None,
@@ -196,10 +219,9 @@ def start(*, url: str, folder: str, rel: str, sha256: str | None = None, size: i
     # an API key inside the link (?token=) is used for this download and never kept with it
     url, page_url = net.hold_token(net.canonical_download_url(url)), net.strip_token(page_url)
     dest, shared = paths.dest_path(folder, rel)
-    for j in _jobs.values():
-        if os.path.normcase(j["dest"]) == os.path.normcase(dest) and \
-                j["status"] in ("queued", "downloading", "verifying"):
-            return j
+    j = running_at(dest, url, sha256, size)
+    if j:
+        return j
     jid = uuid.uuid4().hex[:12]
     job = {
         "id": jid, "url": url, "folder": paths.canonical(folder), "rel": paths.safe_rel_path(rel),

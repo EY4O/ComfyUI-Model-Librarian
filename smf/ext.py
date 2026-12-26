@@ -139,6 +139,37 @@ def _owned_index(force: bool = False) -> dict:
         return _owned
 
 
+READ_NOW = 1024 ** 3  # a file up to this size is read while the browser waits (it gives up after 20 seconds)
+
+
+async def _is_it(path: str | None, sha256: str | None, size: int | None) -> bool | None:
+    """Is the file at `path` the one a page offers, going by what is known of that one? None: can't tell."""
+    def known():
+        if not path or not os.path.isfile(path):
+            return None, None
+        n = os.path.getsize(path)
+        return n, hashing.cached_strict(path) or (hashing.cached(path) if n > READ_NOW else None)
+    here, sha = await asyncio.to_thread(known)
+    if here is None:
+        return None
+    if sha and sha256:
+        return sha.lower() == sha256.lower()
+    if size and abs(here - size) > 1024:  # (CivitAI gives sizes in kB)
+        return False
+    if not sha256:
+        return None
+    if here > READ_NOW:
+        return None
+    sha = await hashing.sha256_file(path, strict=True)
+    _owned["at"] = 0.0  # lookup() knows it from now on
+    return sha.lower() == sha256.lower()
+
+
+def _taken(name: str, folder: str, rel: str) -> ValueError:
+    sub = os.path.dirname(rel.replace("\\", "/"))
+    return ValueError(f"{folder} already has a different file named {name}{f' (in {sub})' if sub else ''}. Rename or move that one, then try again.")
+
+
 def _job_for(version_id: str) -> dict | None:
     """This session's download of that version (newest first)."""
     for j in sorted(downloader.jobs(), key=lambda j: j.get("created") or 0, reverse=True):
@@ -246,11 +277,15 @@ async def download(version_id, file_id=None, dry_run: bool = False) -> dict:
             "type": model.get("type"), "folder": p["folder"], "rel": p["rel"], "dest": p["dest"]}
     sha = (cand.get("sha256") or "").lower()
     owned = (await asyncio.to_thread(_owned_index))["hashes"].get(sha) if sha else None
-    if os.path.exists(p["dest"]) or owned:
-        where = owned or {"folder": p["folder"], "rel": p["rel"]}
-        return {"status": "have", **info, **where}
-    running = next((j for j in downloader.jobs() if j.get("status") in ACTIVE
-                    and (j.get("dest") == p["dest"] or (sha and (j.get("sha256") or "").lower() == sha))), None)
+    if owned:
+        return {"status": "have", **info, **owned}
+    if await asyncio.to_thread(os.path.exists, p["dest"]):
+        same = await _is_it(p["dest"], sha, cand.get("size"))
+        if same is False:
+            raise _taken(os.path.basename(p["dest"]), p["folder"], p["rel"])
+        return {"status": "have", **info, "folder": p["folder"], "rel": p["rel"], **({} if same else {"by_name": True})}
+    running = next((j for j in downloader.jobs() if j.get("status") in ACTIVE and sha and (j.get("sha256") or "").lower() == sha), None) \
+        or downloader.running_at(p["dest"], cand.get("url"), sha, cand.get("size"))
     if running:
         return {"status": "downloading", **info, "job": slim_job(running)}
     if not cand.get("url"):
@@ -283,10 +318,10 @@ async def companion_download(base_model: str | None, file_name: str | None, name
     if c["have"]:
         return {"status": "have", "folder": c["folder"], "rel": c["have"].replace("\\", "/"), "file": c["name"]}
     dest, _ = paths.dest_path(c["folder"], c["name"])
-    running = next((j for j in downloader.jobs() if j.get("status") in ACTIVE and os.path.normcase(j.get("dest") or "") == os.path.normcase(dest)), None)
+    cand = await sources.from_url(c["url"])  # HuggingFace: exact file, SHA256 and size from the repo listing
+    running = downloader.running_at(dest, cand["url"], cand.get("sha256"), cand.get("size"))
     if running:
         return {"status": "downloading", "folder": c["folder"], "rel": c["name"], "dest": dest, "job": slim_job(running)}
-    cand = await sources.from_url(c["url"])  # HuggingFace: exact file, SHA256 and size from the repo listing
     job = downloader.start(url=cand["url"], folder=c["folder"], rel=c["name"], sha256=cand.get("sha256"), size=cand.get("size"),
                            source=cand.get("source") or "huggingface", page_url=cand.get("page_url"),
                            title=f"{c['name']} (for {info['family']}, from ComfyUI's {info['source']} template)")
@@ -387,12 +422,25 @@ async def download_url(url: str, folder: str, dry_run: bool = False) -> dict:
     dest, _ = paths.dest_path(folder, name)
     info = {"file": name, "size": cand.get("size"), "sha256": cand.get("sha256"), "folder": folder, "rel": name, "dest": dest, "source": cand.get("source")}
     owned = (await asyncio.to_thread(_owned_index))["hashes"].get((cand.get("sha256") or "").lower()) if cand.get("sha256") else None
-    if not owned:  # the same file name anywhere in that folder (it may not be hashed yet); unet = diffusion_models
+    if owned:
+        return {"status": "have", **info, **owned}
+    there, rel = await asyncio.to_thread(os.path.exists, dest), name
+    at = dest if there else None
+    if not there:  # the same file name anywhere in that folder (it may not be hashed yet); unet = diffusion_models
         inv = await asyncio.to_thread(paths.Inventory)
-        same = inv.base.get(paths.canonical(folder) or folder, {}).get(name.lower())
-        owned = {"folder": folder, "rel": same.replace("\\", "/")} if same else None
-    if os.path.exists(dest) or owned:
-        return {"status": "have", **info, **(owned or {})}
+        key = paths.canonical(folder) or folder
+        found = inv.base.get(key, {}).get(name.lower())
+        if found:
+            there, rel, at = True, found.replace("\\", "/"), await asyncio.to_thread(paths.full_path, key, found)
+    if there:
+        same = await _is_it(at, cand.get("sha256"), cand.get("size"))
+        if same is False and at == dest:
+            raise _taken(name, folder, rel)
+        if same is not False:  # (another file in a subfolder doesn't stand in the way of this one)
+            return {"status": "have", **info, "rel": rel, **({} if same else {"by_name": True})}
+    running = downloader.running_at(dest, cand["url"], cand.get("sha256"), cand.get("size"))
+    if running:
+        return {"status": "downloading", **info, "job": slim_job(running)}
     if dry_run:
         return {"status": "planned", **info}
     job = downloader.start(url=cand["url"], folder=folder, rel=name, sha256=cand.get("sha256"), size=cand.get("size"),
