@@ -33,6 +33,28 @@ eq(f({ search: "0.7" }), ["a"], "search finds my notes");
 eq(f({ search: "3d" }), ["b"], "search finds HuggingFace tags");
 eq(f({ search: "PAPERCUT" }), ["a"], "search finds trigger words, any case");
 
+// ---- "Fits this workflow"
+const F = await import(pathToFileURL(PLUGIN + "/js/lib/family.js").href);
+const L = (id, family, section = "loras") => ({ id, name: `${id}.safetensors`, rel: `${id}.safetensors`, section, family });
+const il = [{ name: "il.safetensors", family: "Illustrious" }], two = [{ name: "a", family: "Flux" }, { name: "b", family: "Wan" }];
+const W = [L("a_pony", "Pony"), L("b_flux", "Flux"), L("c_none", null), L("d_il", "Illustrious"), L("e_xl", "SDXL"), L("f_wan", "Wan"), L("g_kontext", "Flux Kontext")];
+const fit = (bases, list = W) => ids(V.sortEntries(V.filterEntries(list, {}, { bases }), "name", bases));
+eq(fit(il), ["d_il", "a_pony", "e_xl"], "what is made for the workflow's own model first, then its relatives; an unknown one isn't shown");
+eq(fit(two), ["b_flux", "f_wan", "g_kontext"], "a workflow with two models: what fits either");
+eq(fit(null), ["a_pony", "b_flux", "c_none", "d_il", "e_xl", "f_wan", "g_kontext"], "without a workflow to go by, everything");
+eq(fit([{ name: "c", family: "Chroma" }], [L("cn", "Flux", "controlnet"), L("lo", "Flux"), L("cn2", "Chroma", "controlnet")]), ["cn2", "lo"], "a Flux LoRA works on Chroma, a Flux ControlNet isn't known to");
+eq([F.closeness(L("x", null), il), F.closeness(L("x", "Flux"), [{ name: "a", family: null }])], [null, null], "not known on one side: not known");
+eq(F.misfit(L("x", "Flux"), il), "Made for Flux. This workflow's model is Illustrious, so it most likely does nothing.", "a LoRA for another model says so");
+eq(F.misfit(L("x", "Pony"), two), "Made for Pony. This workflow's models are Flux and Wan, so it most likely does nothing.", "...with two models too");
+const guess = (id, family) => ({ ...L(id, family), family_sure: false });
+eq([F.closeness(guess("x", "Flux"), il), F.closeness(L("x", "Flux"), [{ ...il[0], family_sure: false }]), F.closeness(guess("x", "SDXL"), il), F.closeness(L("x", "Flux"), [...il, { name: "b", family: null }]), F.closeness(L("x", "SDXL"), [{ name: "k", family: "Kolors" }]),
+  F.closeness(L("x", "Flux", "controlnet"), [{ name: "k", family: "Flux Kontext" }])], [null, null, 1, null, null, null], "a guess, on either side, never says that something doesn't fit");
+eq(ids(V.filterEntries([...W, guess("h_guess", "Flux")], {}, { bases: il, maybe: true })), ["c_none", "h_guess"], "what might fit: the ones that can't be told, not the ones that certainly don't");
+eq([F.misfit(L("x", "Pony"), il), F.misfit(guess("x", "Flux"), il), F.misfit(L("x", "Flux"), [...il, { name: "b", family: null }]), F.misfit(L("x", "Flux"), []), F.misfit(L("x", "Anima"), [{ name: "c", family: "Cosmos" }])], ["", "", "", "", ""],
+  "nothing is said about a relative, a guess from the file's name, or when one of the workflow's models isn't known");
+eq([F.listed([]), F.listed(["A"]), F.listed(["A", "B", "C"])], ["", "A", "A, B and C"], "names in a row");
+eq([V.fitsOn(), V.setFits(true)], [false, undefined], "without a browser's storage it is off, and nothing breaks");
+
 const s = (sort) => ids(V.sortEntries(E, sort));
 eq(s("folder"), ["d", "a", "c", "b"], "folder order (by path)");
 eq(s("name"), ["d", "b", "c", "a"], "name (title, else file name)");

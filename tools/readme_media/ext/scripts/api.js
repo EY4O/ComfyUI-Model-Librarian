@@ -40,7 +40,7 @@ function scanItems(refs, extra = () => ({})) {
       g = { value: r.value, folder, how: "known-node", status: f.status, found_as: f.found_as, found_folder: f.found_as ? folder : null,
         refs: [], node_types: [], embedded: null, size: f.found_as ? (sizes[base(f.found_as)] || 2.1 * GB) : null,
         dest: `E:\\StabilityMatrix\\Data\\Models\\${folder === "loras" ? "Lora" : folder === "checkpoints" ? "StableDiffusion" : "DiffusionModels"}\\${r.value}`,
-        shared: true, too_big: false, hint: null, ...extra(r) };
+        shared: true, too_big: false, hint: null, family: (LIB[folder] || []).find((e) => e.name === base(f.found_as || ""))?.family || null, family_sure: true, ...extra(r) };
       groups.set(k, g);
     }
     g.refs.push(r.key);
@@ -117,7 +117,7 @@ const P = () => ++pid;
 function entry(section, rel, o = {}) {
   const id = "f" + (pid + 1);
   return { id, section, rel, name: base(rel), size: o.size || 220 * MB, mtime: 1, title: o.title || null, version: o.version || null,
-    base_label: o.base || null, family: o.family || null, badge: o.badge || (o.family || "UNKN").slice(0, 5).toUpperCase(), confidence: "high", evidence: "CivitAI base model",
+    base_label: o.base || null, family: o.family || null, family_sure: true, badge: o.badge || (o.family || "UNKN").slice(0, 5).toUpperCase(), confidence: "high", evidence: "CivitAI base model",
     trained_words: o.words || [], model_id: o.mid || null, version_id: o.vid || null, has_meta: !!o.title, has_preview: true, preview_video: false,
     favorite: false, nsfw: false, archived: !!o.archived, root_name: "Lora", lookup_failed: false, page_url: o.mid ? `https://civitai.com/models/${o.mid}` : null,
     _img: P(), ...(o.update ? { update: o.update } : {}), ...(o.hf ? { hf: o.hf } : {}) };

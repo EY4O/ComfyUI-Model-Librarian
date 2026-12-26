@@ -2,7 +2,7 @@
 import { pathToFileURL, fileURLToPath } from "node:url";
 const PLUGIN = process.argv[2] || fileURLToPath(new URL("..", import.meta.url));
 const at = (p) => import(pathToFileURL(PLUGIN + "/js/lib/" + p).href);
-const U = await at("uselora.js"), T = await at("triggers.js"), { ctx, asOneStep } = await at("util.js");
+const U = await at("uselora.js"), F = await at("family.js"), T = await at("triggers.js"), { ctx, asOneStep } = await at("util.js");
 let fail = 0;
 const eq = (a, b, m) => { const c = JSON.stringify(a) === JSON.stringify(b); console.log((c ? "PASS " : "FAIL ") + m + (c ? "" : ` got ${JSON.stringify(a)}`)); if (!c) fail++; };
 
@@ -257,7 +257,7 @@ for (const [what, type, lora, re] of [["not in ComfyUI's list yet", "UNETLoader"
 // ---- words, families, undo
 eq(U.wordChoice(["ink wash", "sumi"]), { list: ["ink wash", "sumi"], ask: false }, "a few words belong together");
 eq(U.wordChoice(["anna, red hair", "bella, blue hair", "anna, red hair"]), { list: ["anna, red hair", "bella, blue hair"], ask: true }, "sets of words: you pick");
-eq([U.mismatch("SDXL", "Pony"), U.mismatch("SD1.5", "SDXL"), U.mismatch(null, "Flux"), U.mismatch("Flux", "Flux Kontext")], [false, true, false, false], "another family is said; a related or unknown one isn't");
+eq([F.mismatch("SDXL", "Pony"), F.mismatch("SD1.5", "SDXL"), F.mismatch(null, "Flux"), F.mismatch("Flux", "Flux Kontext")], [false, true, false, false], "another family is said; a related or unknown one isn't");
 {
   const did = [];
   ctx.app = { extensionManager: { workflow: { activeWorkflow: { changeTracker: { beforeChange: () => did.push("before"), afterChange: () => did.push("after") } } } } };

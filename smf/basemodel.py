@@ -132,6 +132,26 @@ def _shape(header: dict, key_pred) -> list | None:
     return None
 
 
+_UNET = ("down_blocks", "input_blocks", "mid_block", "middle_block", "up_blocks", "output_blocks")  # (SD1/2/XL's parts)
+_CLEAR = {"SD3", "Chroma", "Flux.2", "Krea 2", "Qwen", "Wan", "Z-Image", "Lumina", "Anima", "HunyuanVideo", "HiDream"}
+
+
+def _context(header: dict) -> int | None:
+    """The width of the text a UNet's cross-attention takes in: 768, 1024 or 2048 tell SD1, SD2 and SDXL apart."""
+    ctx = _shape(header, lambda k: ("attn2" in k) and ("to_k" in k) and
+                 any(t in k for t in ("lora_down", "lora_A", "lora.down", ".weight")) and
+                 "lora_up" not in k and "lora_B" not in k)
+    return ctx[1] if ctx and len(ctx) >= 2 else None
+
+
+def _layout_sure(header: dict, fam: str, whole: bool) -> bool:
+    """Whether the tensor layout alone proves the family. A LoRA holds few of the model's parts: one with Flux's blocks can
+    as well be for Flux.2 or HunyuanVideo."""
+    if fam in ("SDXL", "SD1.5", "SD2"):
+        return _context(header) in (768, 1024, 2048) and any(u in k for k in header for u in _UNET)
+    return whole or fam in _CLEAR
+
+
 def from_header_keys(header: dict, is_lora: bool) -> str | None:
     keys = [k for k in header if k != "__metadata__"]
     if not keys:
@@ -181,13 +201,10 @@ def from_header_keys(header: dict, is_lora: bool) -> str | None:
         return "Mochi"
 
     # --- UNet families (SD1/2/XL) — use cross-attention context width
-    ctx = _shape(header, lambda k: ("attn2" in k) and ("to_k" in k) and
-                 any(t in k for t in ("lora_down", "lora_A", "lora.down", ".weight")) and
-                 "lora_up" not in k and "lora_B" not in k)
-    if ctx and len(ctx) >= 2:
-        width = ctx[1]
-        if width == 2048:
-            return "SDXL"
+    width = _context(header)
+    if width:
+        if width == 2048:  # (LTX-Video takes in the same width, but has none of a UNet's parts)
+            return "LTXV" if is_lora and has("transformer_blocks") and not any(has(u) for u in _UNET) else "SDXL"
         if width == 768:
             return "SD1.5"
         if width == 1024:
@@ -212,16 +229,21 @@ def from_lora_metadata(meta: dict, extra_rules=None) -> tuple[str | None, str | 
         return None, None
     name = meta.get("ss_sd_model_name") or meta.get("ss_base_model_name") or ""
     fam = from_text(os.path.basename(name), extra_rules) if name else None
+    arch = str(meta.get("modelspec.architecture") or "")
+    bv = str(meta.get("ss_base_model_version") or "").lower()
+    if fam in FAMILIES and fam not in ("Illustrious", "Pony", "NoobAI", "Kolors") and (
+            re.search(r"stable-diffusion-(xl|v1|v2)", arch, re.I) or bv.startswith(("sdxl", "sd_v"))):
+        fam = None  # (a model's name can mislead, the trainer's word on what it is doesn't: "anima_pencil-XL" is an SDXL one)
+    if fam == "Flux" and "Flux.2" in (from_text(arch), from_text(bv)):
+        fam = None
     if fam and fam not in ("SDXL", "SD1.5", "SD2"):
         return fam, f"trained on {os.path.basename(name)}"
-    arch = meta.get("modelspec.architecture") or ""
     for rx, f in _ARCH_C:
         if rx.search(arch):
             # SDXL arch + a recognizable base name (Illustrious/Pony/Noob) wins above
             return (fam or f), f"modelspec {arch}" + (f", trained on {os.path.basename(name)}" if name else "")
-    bv = (meta.get("ss_base_model_version") or "").lower()
-    for k, f in BASE_VERSION.items():
-        if bv.startswith(k):
+    for k, f in [*BASE_VERSION.items(), (bv, from_text(bv))]:
+        if f and bv.startswith(k):
             return (fam or f), f"ss_base_model_version {bv}"
     if fam:
         return fam, f"trained on {os.path.basename(name)}"
@@ -235,7 +257,18 @@ def from_lora_metadata(meta: dict, extra_rules=None) -> tuple[str | None, str | 
 
 def detect(path: str, *, kind: str, cm_info: dict | None = None, civitai_base: str | None = None,
            extra_rules: list[tuple[str, str]] | None = None) -> dict:
-    """-> {family, confidence, evidence}. family None = unknown."""
+    """-> {family, confidence, evidence, sure}. family None = unknown. sure: enough to say that it does NOT work with a model
+    of another family. A guess from the file's or the LoRA's own name isn't, nor a layout that several families share."""
+    det = _detect(path, kind=kind, cm_info=cm_info, civitai_base=civitai_base, extra_rules=extra_rules)
+    sure = det.pop("layout_sure", None)
+    if sure is None:
+        sure = det["confidence"] == "high" or det["evidence"].startswith(("modelspec ", "ss_base_model_version "))
+    det["sure"] = bool(sure) and det["family"] in FAMILIES  # (a family of your own, from a rule in Settings, can't be compared)
+    return det
+
+
+def _detect(path: str, *, kind: str, cm_info: dict | None = None, civitai_base: str | None = None,
+           extra_rules: list[tuple[str, str]] | None = None) -> dict:
     base = cm_info.get("BaseModel") if cm_info else None
     for src, label in ((civitai_base, "CivitAI"), (base, "Stability Matrix metadata (CivitAI)")):
         if src:
@@ -245,8 +278,9 @@ def detect(path: str, *, kind: str, cm_info: dict | None = None, civitai_base: s
 
     header = read_safetensors_header(path) if path.lower().endswith((".safetensors", ".sft")) else None
     is_lora = kind in ("loras", "lycoris")
-    if header:
-        meta = header.get("__metadata__") or {}
+    if isinstance(header, dict):
+        meta = header.get("__metadata__")
+        meta = meta if isinstance(meta, dict) else {}
         if is_lora or meta.get("ss_sd_model_name") or meta.get("modelspec.architecture"):
             fam, ev = from_lora_metadata(meta, extra_rules)
             if fam:
@@ -254,13 +288,15 @@ def detect(path: str, *, kind: str, cm_info: dict | None = None, civitai_base: s
                 return {"family": fam, "confidence": "high" if strong else "medium", "evidence": ev}
         fam = from_header_keys(header, is_lora)
         if fam:
-            # Architecture can't tell Illustrious/Pony/NoobAI apart from SDXL; peek at the name
+            sure = _layout_sure(header, fam, whole=kind in ("checkpoints", "diffusion_models"))
+            # Architecture can't tell Illustrious/Pony/NoobAI apart from SDXL; peek at the name. (Not for Flux and Flux.2: the
+            # number in "style_flux_2000" says nothing, and Organize would move the file.)
             if fam == "SDXL":
                 nf = from_text(os.path.basename(path), extra_rules)
                 if nf in ("Illustrious", "Pony", "NoobAI"):
                     return {"family": nf, "confidence": "medium",
-                            "evidence": "SDXL architecture + file name"}
-            return {"family": fam, "confidence": "medium", "evidence": "tensor layout"}
+                            "evidence": "SDXL architecture + file name", "layout_sure": sure}
+            return {"family": fam, "confidence": "medium", "evidence": "tensor layout", "layout_sure": sure}
 
     fam = from_text(os.path.basename(path), extra_rules)
     if fam:

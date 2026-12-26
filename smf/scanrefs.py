@@ -88,16 +88,35 @@ def _file_group(val: str, folder: str | None, how: str, emb: dict | None, inv: p
 _ORDER = {"missing": 0, "invalid": 1, "elsewhere": 2, "present": 3}
 
 
-def add_trigger_words(items: list[dict], inv: paths.Inventory) -> None:
-    """The trigger words of the LoRAs you have (from CivitAI, Stability Matrix or LoRA Manager metadata)."""
+_MADE_FOR = ("loras", "checkpoints", "diffusion_models")
+
+
+def add_details(items: list[dict], inv: paths.Inventory) -> None:
+    """For the models you have: what a LoRA, a checkpoint or a diffusion model is made for (family; family_sure: False when
+    that is a guess, see basemodel.detect), and a LoRA's trigger words (from CivitAI, Stability Matrix or LoRA Manager metadata)."""
+    from . import library  # late import: library imports most modules
     for g in items:
-        if g.get("folder") != "loras" or g.get("status") not in ("present", "elsewhere"):
+        kind = paths.canonical(g.get("found_folder") or g.get("folder"))
+        if kind not in _MADE_FOR or g.get("status") not in ("present", "elsewhere"):
             continue
         name = g.get("found_as") or g["value"]
         if g.get("lm") and not os.path.splitext(name)[1]:
             name += ".safetensors"
-        fp = inv.full_path(g.get("found_folder") or "loras", name)
-        words = smmeta.merged_info(fp).get("trained_words") if fp and os.path.isfile(fp) else None
+        fp = inv.full_path(g.get("found_folder") or kind, name)
+        if not fp or not os.path.isfile(fp):
+            continue
+        try:
+            det = library.family(fp, kind)
+        except Exception:  # noqa: BLE001 - it went just now, or odd metadata in it or beside it: the scan goes on without
+            det = {}
+        if det.get("family"):
+            g["family"], g["family_sure"] = det["family"], det["sure"]
+        if kind != "loras":
+            continue
+        try:
+            words = smmeta.merged_info(fp).get("trained_words")
+        except Exception:  # noqa: BLE001
+            words = None
         if isinstance(words, str):  # some sidecars keep them as one string
             words = [words]
         if words:

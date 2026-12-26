@@ -2,12 +2,13 @@
 // and bulk "Fetch metadata" (hash -> CivitAI lookup).
 import { call, ctx, h, clear, fmtSize, toast, pill, spinner, copy, familyBadge, apiUrl, debounce, lmRescan } from "./util.js";
 import { startDownload, onJobsChange, waitingFor, isRunning, jobs as allJobs, poll as pollDownloads } from "./downloads.js";
-import { SORTS, sourceOf, filterEntries, sortEntries, stars, ago, inPictures, someInPictures, autoCheckOn, identifyNotice, updatesNotice } from "./libview.js";
+import { SORTS, sourceOf, filterEntries, sortEntries, stars, ago, inPictures, someInPictures, autoCheckOn, identifyNotice, updatesNotice, fitsOn, setFits, asked } from "./libview.js";
+import { FITTING, familiesOf, listed, misfit } from "./family.js";
 import { assess, recommend, gpuName, needsTextEncoder, textEncoderOf, MARK } from "./fit.js";
 import { pickCharacter, linkLora, loraLabel } from "./characters.js";
 import { useInWorkflow } from "./useloraComfy.js";
 import { useVersion, siblings } from "./useversion.js";
-import { openUses, putInOpen } from "./workflow.js";
+import { openUses, putInOpen, openBases } from "./workflow.js";
 
 const TYPE_LABEL = {
   loras: "LORA", checkpoints: "CKPT", diffusion_models: "UNET", embeddings: "EMB", controlnet: "CN",
@@ -20,6 +21,7 @@ const state = {
   onlyUpdates: false, upd: null, // upd: the update-check job
   source: "", // "", "civitai", "hf", "none"
   sort: "folder", minRating: 0,
+  fits: fitsOn(), maybe: false, bases: [], // bases: the models of the open workflow and what they are made for; maybe: show what might fit them
 };
 let jobTimer = null;
 let updTimer = null;
@@ -53,29 +55,51 @@ let observer = null;
 
 export function mount(root) {
   state.root = root;
+  state.fits = fitsOn() && !state.family;
+  state.maybe = false;
+  if (asked.fitting) { // (from the Workflow tab: nothing else may hide what fits)
+    Object.assign(state, { section: "loras", fits: true, folder: "", family: "", search: "", source: "", minRating: 0, onlyMissing: false, onlyUnused: false, onlyUpdates: false });
+    asked.fitting = false;
+  }
   load();
 }
 
+let lookSeq = 0;
 async function load() {
+  const seq = ++lookSeq;
   clear(state.root, h("div.smf-empty", spinner(), " Reading library…"));
   try {
+    const looking = openBases().catch(() => []);
     const res = await call(`/library?section=${state.section}`);
+    if (seq !== lookSeq) return; // (another section was opened meanwhile)
     state.entries = res.entries;
     state.roots = res.roots;
     state.blur = res.blur_nsfw;
     state.unused = null;
     if (state.onlyUnused) await loadUsage();
+    if (state.fits && FITTING.has(state.section)) state.bases = await Promise.race([looking, new Promise((r) => setTimeout(r, 4000, []))]);
+    if (seq !== lookSeq) return;
     render();
+    looking.then((b) => {
+      if (seq !== lookSeq || JSON.stringify(b) === JSON.stringify(state.bases)) return;
+      state.bases = b;
+      renderFits();
+      if (state.fits) refresh();
+    });
     pollJob();
     pollUpdates();
   } catch (e) {
-    clear(state.root, h("div.smf-empty.err", "Failed: " + e.message));
+    if (seq === lookSeq) clear(state.root, h("div.smf-empty.err", "Failed: " + e.message));
   }
 }
 
-function filtered() {
-  return sortEntries(filterEntries(state.entries, state, { unused: state.unused, multiRoot: state.roots.length > 1 }), state.sort);
+// The workflow's models, while the list only shows what fits them
+const fitting = () => (state.fits && FITTING.has(state.section) && familiesOf(state.bases).length ? state.bases : null);
+
+function filtered(bases = fitting()) {
+  return sortEntries(filterEntries(state.entries, state, { unused: state.unused, multiRoot: state.roots.length > 1, bases, maybe: state.maybe }), state.sort, state.maybe ? null : bases);
 }
+const mightFit = (bases) => filterEntries(state.entries, state, { unused: state.unused, multiRoot: state.roots.length > 1, bases, maybe: true }).length;
 
 async function loadUsage() {
   try {
@@ -108,7 +132,7 @@ function folderTree() {
   ];
 }
 
-let sideEl, gridEl, headEl, sentinel;
+let sideEl, gridEl, headEl, sentinel, fitsEl;
 
 function renderSide() {
   if (!sideEl) return;
@@ -137,13 +161,21 @@ function renderSide() {
     srcItem("", "All"), srcItem("civitai", "CivitAI"), srcCount.hf ? srcItem("hf", "🤗 HuggingFace") : null, srcItem("none", "Unknown"),
     srcCount.removed ? srcItem("removed", "⚠ Removed from source") : null,
     h("div.smf-side-title", "Base model"),
-    h("div.smf-tree-item" + (!state.family ? ".sel" : ""), { onclick: () => { state.family = ""; refresh(); } },
+    h("div.smf-tree-item" + (!state.family ? ".sel" : ""), { onclick: () => { state.family = ""; state.fits = fitsOn(); renderFits(); refresh(); } },
       "All", h("span.smf-dim.small", ` ${fmtSize(total)}`)),
     [...fams.entries()].sort((a, b) => bytes.get(b[0]) - bytes.get(a[0])).map(([f, n]) =>
-      h("div.smf-tree-item" + (state.family === f ? ".sel" : ""), { onclick: () => { state.family = f; refresh(); },
+      h("div.smf-tree-item" + (state.family === f ? ".sel" : ""), { onclick: () => unfit(f),
         title: `${n} model(s), ${fmtSize(bytes.get(f))}` },
         familyBadge(f === "__unknown" ? null : f, f === "__unknown" ? "UNKN" : badges[f]), " ", f === "__unknown" ? "Unknown" : f,
         h("span.smf-dim.small", ` ${n} · ${fmtSize(bytes.get(f))}`))));
+}
+
+// One base model chosen by hand: then that decides, not the workflow (the tick comes back with the next visit)
+function unfit(family) {
+  state.family = family;
+  state.fits = state.maybe = false;
+  renderFits();
+  refresh();
 }
 
 function refresh() {
@@ -247,6 +279,7 @@ function modelDialog(e) {
         e.section === "loras" ? h("button.smf-btn.small.ghost", { onclick: () => useForCharacter(e), title: "Character Select loads it for that character" }, "Use for character…") : null,
         h("button.smf-btn.small.ghost", { onclick: close, title: "Close" }, "×")),
       row("File", e.rel), row("Size", fmtSize(e.size)), row("Base model", [e.base_label, e.family && e.family !== e.base_label ? `(${e.family})` : ""].filter(Boolean).join(" ")),
+      e.section === "loras" && misfit(e, state.bases) ? h("div.smf-warnline", misfit(e, state.bases)) : null,
       row("Used", e.use_count ? `${e.use_count} run${e.use_count > 1 ? "s" : ""} · last ${ago(e.last_used)}` : "not in any run Model Librarian has seen"),
       row("Your pictures", inPictures(e.pictures)),
       siblings(e, state.entries).map((x) => h("div.smf-hf-row", h("span.smf-dim", "You also have"),
@@ -691,7 +724,7 @@ function renderGrid() {
   clear(gridEl, list.slice(0, state.shown).map(card));
   const banner = oldVersionsBanner();
   if (banner) gridEl.prepend(banner);
-  if (!list.length) gridEl.append(h("div.smf-empty", "No models match."));
+  if (!list.length) gridEl.append(h("div.smf-empty", fitting() && !state.maybe ? `Nothing here is known to fit ${listed(familiesOf(state.bases))}.` : "No models match."));
   if (list.length > state.shown) {
     sentinel = h("div.smf-sentinel", spinner());
     gridEl.append(sentinel);
@@ -706,6 +739,14 @@ function renderGrid() {
   renderHead(list.length);
 }
 
+// Beside the count: that others were left out because nobody knows what they are made for
+function fitNote() {
+  const bases = fitting(), n = bases ? mightFit(bases) : 0;
+  if (!bases || (!n && !state.maybe)) return null;
+  return h("button.smf-btn.small.ghost", { title: state.maybe ? "" : "Left out: their base model, or one of the workflow's, isn't known for certain. Fetch metadata finds out what many files are made for",
+    onclick: () => { state.maybe = !state.maybe; refresh(); } }, state.maybe ? "Back to what fits" : `Show ${n} that might fit`);
+}
+
 function renderHead(n) {
   if (!headEl) return;
   const missingMeta = state.entries.filter((e) => !e.has_meta && !e.lookup_failed).length;
@@ -717,6 +758,7 @@ function renderHead(n) {
   const nUpd = state.entries.filter((e) => e.update).length;
   clear(headEl,
     h("span.smf-dim", `${n} of ${state.entries.length}`),
+    fitNote(),
     h("span.smf-spacer"),
     running
       ? h("div.smf-jobinline",
@@ -804,11 +846,23 @@ async function pollJob() {
   } catch {}
 }
 
+// "Fits this workflow", in the sections where that means something. Off while the workflow says nothing to go by.
+function renderFits() {
+  if (!fitsEl) return;
+  const fams = familiesOf(state.bases);
+  clear(fitsEl, !FITTING.has(state.section) ? null : h("label.smf-check", { title: fams.length
+    ? `Only what works with the open workflow's model${state.bases.length > 1 ? "s" : ""}: ${state.bases.map((b) => `${b.name} (${b.family || "not known"})`).join(", ")}`
+    : "The open workflow has no model whose base is known" },
+  h("input", { type: "checkbox", checked: state.fits && !!fams.length, disabled: !fams.length,
+    onchange: (ev) => { setFits(state.fits = ev.target.checked); state.maybe = false; if (state.fits) state.family = ""; refresh(); } }),
+  ` Fits this workflow${fams.length ? ` (${listed(fams)})` : ""}`));
+}
+
 function render() {
   const sections = ctx.status?.sections || { loras: "LoRAs" };
   const tabs = h("div.smf-subtabs",
     Object.entries(sections).map(([k, label]) => h("button.smf-subtab" + (k === state.section ? ".sel" : ""),
-      { onclick: () => { state.section = k; state.folder = ""; state.family = ""; load(); } }, label)));
+      { onclick: () => { state.section = k; state.folder = ""; state.family = ""; state.fits = fitsOn(); state.maybe = false; load(); } }, label)));
   const search = h("input.smf-input", {
     placeholder: "Search name, title, trigger words…", value: state.search,
     oninput: debounce((ev) => { state.search = ev.target.value; state.shown = 0; renderGrid(); }, 150),
@@ -828,6 +882,8 @@ function render() {
       state.shown = 0;
       renderGrid();
     } }), " Unused only");
+  fitsEl = h("span");
+  renderFits();
   const nUpd = state.entries.filter((e) => e.update).length;
   const onlyUpdates = h("label.smf-check", { title: "Models with a newer version on CivitAI for the same base model" },
     h("input", { type: "checkbox", checked: state.onlyUpdates, onchange: (ev) => { state.onlyUpdates = ev.target.checked; state.shown = 0; renderGrid(); } }),
@@ -841,7 +897,7 @@ function render() {
   gridEl = h("div.smf-grid");
   clear(state.root,
     h("div.smf-toolbar", tabs),
-    h("div.smf-toolbar", search, sortSel, ratingSel, onlyMissing, onlyUnused, onlyUpdates, h("button.smf-btn", { onclick: load }, "Reload")),
+    h("div.smf-toolbar", search, sortSel, ratingSel, fitsEl, onlyMissing, onlyUnused, onlyUpdates, h("button.smf-btn", { onclick: load }, "Reload")),
     h("div.smf-lib", sideEl, h("div.smf-lib-main", headEl, gridEl)));
   renderSide();
   renderGrid();

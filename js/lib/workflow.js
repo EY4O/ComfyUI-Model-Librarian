@@ -9,6 +9,9 @@ import { parseStrengths } from "./compare.js";
 import { openComparison, loadInNewTab } from "./compareComfy.js";
 import * as fast from "./fast.js";
 import { undoVersion } from "./useversion.js";
+import { showFitting } from "./libview.js";
+import { inUse, off } from "./uselora.js";
+import { misfit } from "./family.js";
 
 const MODEL_RE = /\.(safetensors|ckpt|pt|pt2|pth|bin|gguf|sft|onnx)$/i;
 // LoRA Manager nodes name LoRAs without an extension: a `loras` list widget
@@ -258,6 +261,22 @@ export async function openUses(section, rel) {
     else if (sameName(it.value, rel) || sameName(it.value, base)) out.uses.push(...it.refs.map((key) => ({ key, was: it.value, exact: sameName(it.value, rel) })));
   }
   return out;
+}
+
+// The models (not the LoRAs) of the open workflow that are on, with what they are made for: [{ name, family: null when not
+// known, family_sure }]. One without a known folder counts as not known when
+// its node gives a model (MODEL, WANVIDEOMODEL), not when it is a pose detector or an upscaler.
+function basesOf(items) {
+  const root = ctx.app.rootGraph ?? ctx.app.graph, on = new Set(root ? inUse(graphs(root)) : []);
+  const used = (key) => { const r = refMap.get(key); return !!r && !off(r.node) && !/Note/.test(r.node.type || "") && on.has(r.graph); };
+  const gives = (key) => refMap.get(key).node.outputs?.some((o) => /(^|[^_])MODEL$/.test(String(o.type)));
+  const model = (folder, refs) => (folder ? ["checkpoints", "diffusion_models"].includes(FOLDER[folder] || folder) : refs.some(gives));
+  return items.filter((it) => { const refs = it.refs.filter(used); return refs.length && model(it.found_folder || it.folder, refs); })
+    .map((it) => ({ name: it.value, family: (it.status !== "missing" && it.family) || null, family_sure: it.family_sure === true }));
+}
+export async function openBases() {
+  const refs = collectRefs().filter((r) => !r.lm && !/Note/.test(r.node_type || ""));
+  return refs.length ? basesOf((await call("/scan", { method: "POST", body: { refs } })).items) : [];
 }
 
 // The file as this loader lists it, or null when it doesn't offer it. A widget without a list takes any name.
@@ -952,8 +971,9 @@ async function compareStrengths(it) {
 function loraPanel() {
   const loras = state.items.filter((it) => it.folder === "loras" && (it.status === "present" || it.status === "elsewhere"));
   if (!loras.length) return null;
-  const prompts = openPrompts();
+  const prompts = openPrompts(), bases = basesOf(state.items);
   const rows = loras.map((it) => {
+    const wrong = misfit({ ...it, section: "loras" }, bases);
     const key = itemKey(it);
     const status = wordStatus(splitWords(it.trained_words), prompts);
     const missing = status.filter((s) => !s.present).map((s) => s.word);
@@ -971,6 +991,7 @@ function loraPanel() {
           title: "Opens a new workflow with everything after this LoRA copied once per strength: same prompt and seed, side by side (yours isn't changed)",
           onclick: () => { state.compareKey = editing ? null : key; render(); },
         }, "Compare strengths…")),
+      wrong ? h("div.smf-warnline.small", wrong) : null,
       editing ? h("div.smf-trig-row.smf-compare",
         h("span.smf-dim.small", "Strengths"),
         h("input.smf-input", { value: state.strengthText, style: { width: "160px" }, oninput: (e) => (state.strengthText = e.target.value),
@@ -981,7 +1002,8 @@ function loraPanel() {
   const where = prompts.length
     ? "Positive prompt: " + [...new Set(prompts.map((p) => p.sources[0].node.title || p.sources[0].node.type))].join(", ")
     : "No positive prompt found (a sampler's positive input traced back to a text box): copy trigger words instead.";
-  return h("div.smf-trig", h("div.smf-trig-head", h("b", "LoRAs"), " ", h("span.smf-dim.small", where)), rows);
+  return h("div.smf-trig", h("div.smf-trig-head", h("b", "LoRAs"), " ", h("span.smf-dim.small", where), " ",
+    bases.some((b) => b.family) ? h("button.smf-btn.small.ghost", { title: "Opens the Library with the LoRAs made for this workflow's model", onclick: () => { showFitting(); ctx.open?.("library"); } }, "LoRAs that fit…") : null), rows);
 }
 
 // The Arrange options for the open workflow (the same as the canvas's right-click menu)

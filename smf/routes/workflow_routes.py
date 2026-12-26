@@ -19,7 +19,7 @@ def register(routes: web.RouteTableDef) -> None:
         inv = paths.Inventory()
         budget = swaps.budget_bytes()
         items = scanrefs.group(refs, inv, budget)
-        scanrefs.add_trigger_words(items, inv)
+        scanrefs.add_details(items, inv)
         fast = fastcache.annotate(items)  # which are on the fast drive, which can go there
         return {"items": items, "budget": budget, "fast": fast, "sm_mode": paths.sm_info()["mode"]}
 

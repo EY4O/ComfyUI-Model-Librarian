@@ -4,7 +4,7 @@
 import { insertLoader, linkById, lmLoader, loraSyntax, nodesOf, outSlot, setValue, stem, widget } from "./recipe_apply.js";
 
 const MUTED = 2, BYPASSED = 4;
-const off = (n) => n.mode === MUTED || n.mode === BYPASSED;
+export const off = (n) => n.mode === MUTED || n.mode === BYPASSED;
 const slashed = (p) => String(p || "").replace(/\\/g, "/").toLowerCase();
 const power = (n) => /^Power Lora Loader/.test(n.type || "") && typeof n.addNewLoraWidget === "function";
 const single = (n) => !!widget(n, "lora_name") && outSlot(n, "MODEL") >= 0 && (n.inputs || []).some((i) => i.type === "MODEL");
@@ -72,7 +72,7 @@ function entry(n, lora) {
 }
 
 // The graphs that run: the first, and the subgraphs of nodes in them that are on
-function inUse(graphs) {
+export function inUse(graphs) {
   const root = graphs[0], on = new Set(root ? [root] : []);
   for (const g of on) { // (grows while it is walked)
     for (const n of nodesOf(g)) {
@@ -205,7 +205,3 @@ export function wordChoice(entries) {
   const several = list.length > 1 && (list.length > 5 || list.some((e) => e.includes(",")));
   return { list, ask: several };
 }
-
-// Bases that share a LoRA format: a LoRA for one does something on the other.
-const KIN = { Illustrious: "SDXL", Pony: "SDXL", NoobAI: "SDXL", "Flux Kontext": "Flux", Chroma: "Flux" };
-export const mismatch = (lora, model) => !!lora && !!model && (KIN[lora] || lora) !== (KIN[model] || model);

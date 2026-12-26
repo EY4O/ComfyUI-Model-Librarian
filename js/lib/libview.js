@@ -1,5 +1,7 @@
 // Library filtering and sorting, without the DOM (tested under Node).
 
+import { closeness } from "./family.js";
+
 export const SORTS = {
   folder: "Folder",
   name: "Name",
@@ -16,9 +18,17 @@ export const sourceOf = (e) => (e.model_id ? "civitai" : e.hf ? "hf" : "none");
 // ticked in Settings: not when the setting is missing, and not before the settings are known.
 export const autoCheckOn = (config) => config?.check_updates === true;
 
+// "Fits this workflow" stays as you left it in this browser. asked: the Workflow tab wants it for the next visit of the Library
+const FITS = "smf.fits";
+export const fitsOn = () => { try { return localStorage.getItem(FITS) === "1"; } catch { return false; } };
+export const setFits = (on) => { try { localStorage.setItem(FITS, on ? "1" : ""); } catch {} };
+export const asked = { fitting: false };
+export const showFitting = () => { asked.fitting = true; };
+
 // v.folder, v.family, v.onlyMissing, v.onlyUpdates, v.onlyUnused + unused (Set), v.source,
-// v.minRating, v.search; multiRoot: whether folder paths start with the root name
-export function filterEntries(entries, v, { unused = null, multiRoot = false } = {}) {
+// v.minRating, v.search; multiRoot: whether folder paths start with the root name; bases: only what fits one of these
+// models of the open workflow (family.js), null for everything; maybe: instead what might fit, for all we know
+export function filterEntries(entries, v, { unused = null, multiRoot = false, bases = null, maybe = false } = {}) {
   const q = (v.search || "").toLowerCase();
   return entries.filter((e) => {
     if (v.folder) {
@@ -27,6 +37,7 @@ export function filterEntries(entries, v, { unused = null, multiRoot = false } =
     }
     if (v.family === "__unknown" && e.family) return false;
     if (v.family && v.family !== "__unknown" && e.family !== v.family) return false;
+    if (bases && (maybe ? closeness(e, bases) !== null : !closeness(e, bases))) return false;
     if (v.onlyMissing && e.has_meta) return false;
     if (v.onlyUpdates && !e.update) return false;
     if (v.onlyUnused && unused && !unused.has(e.id)) return false;
@@ -45,7 +56,9 @@ export function filterEntries(entries, v, { unused = null, multiRoot = false } =
 
 const byName = (a, b) => (a.title || a.name).localeCompare(b.title || b.name, undefined, { sensitivity: "base" });
 
-export function sortEntries(list, sort) {
+// bases: what is made for the workflow's very model first, its relatives after
+export function sortEntries(list, sort, bases = null) {
+  if (bases) return [2, 1].flatMap((c) => sortEntries(list.filter((e) => closeness(e, bases) === c), sort));
   const out = [...list];
   const desc = (f) => (a, b) => (f(b) - f(a)) || byName(a, b);
   if (sort === "used") out.sort(desc((e) => e.use_count || 0));

@@ -419,7 +419,7 @@ def lora_paths(smf):
                          {"key": "8:0", "node_type": "LoraLoader", "widget": "lora_name", "value": UNC + "\\x\\z.safetensors"},
                          {"key": "9:0", "node_type": "CheckpointLoaderSimple", "widget": "ckpt_name", "value": "//127.0.0.1/ml-test-share/c.safetensors",
                           "embedded": {"url": "https://example.invalid/c.safetensors", "directory": UNC + "\\checkpoints"}}], inv, budget=10 ** 12)
-        S.add_trigger_words(items, inv)
+        S.add_details(items, inv)
     check(not w.asked, f"a workflow that names a LoRA on a network path: that server isn't asked ({w.asked[:2]})")
     by = {tuple(i["refs"])[0]: i["status"] for i in items}
     check(g["status"] == "missing" and g2["status"] == "missing" and by["7:0"] == "missing" and g["search_name"] == "style.safetensors",

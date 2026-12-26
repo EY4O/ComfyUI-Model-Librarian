@@ -1,17 +1,17 @@
 // "Use in this workflow" on a LoRA in the Library: the window that asks (only when there is something to choose), and
 // the change itself, one step for Ctrl+Z. The wiring is in uselora.js.
-import { call, ctx, h, clear, toast, asOneStep } from "./util.js";
-import { places, already, addLora, wordChoice, mismatch } from "./uselora.js";
+import { ctx, h, clear, toast, asOneStep } from "./util.js";
+import { places, already, addLora, wordChoice } from "./uselora.js";
+import { closeness } from "./family.js";
 import { positivePrompts, addToPrompts, splitWords } from "./triggers.js";
 import { stem } from "./recipe_apply.js";
-import { allGraphs, setText } from "./workflow.js";
+import { allGraphs, setText, openBases } from "./workflow.js";
 
-// The model's family, as the Library knows it (null when it doesn't, or when it takes long to say)
-async function familyOf(place) {
-  if (!place.model) return null;
+// These places' models with their families (null: not known, or it takes long to say)
+async function modelsAt(at) {
   const same = (p) => String(p).replace(/\\/g, "/").toLowerCase();
-  const asked = call(`/library?section=${place.folder}`).then((r) => r.entries.find((e) => same(e.rel) === same(place.model))?.family || null).catch(() => null);
-  return Promise.race([asked, new Promise((r) => setTimeout(r, 4000, null))]);
+  const bases = await Promise.race([openBases().catch(() => []), new Promise((r) => setTimeout(r, 4000, []))]);
+  return at.map((p) => (p.model && bases.find((b) => same(b.name) === same(p.model))) || null);
 }
 
 export async function useInWorkflow(e) {
@@ -25,8 +25,8 @@ export async function useInWorkflow(e) {
       : "Open a workflow with a model that goes to a sampler, then try again.", 7000);
   }
   const words = wordChoice(e.trained_words);
-  const families = await Promise.all(at.map(familyOf));
-  const wrong = at.map((_, i) => mismatch(e.family, families[i]));
+  const models = await modelsAt(at), families = models.map((m) => m?.family || null);
+  const wrong = models.map((m) => !!m && closeness(e, [m]) === 0);
   if (at.length === 1 && !words.ask && !wrong[0]) return put(e, lora, root, at[0], true, words.list);
   ask(e, lora, root, at, families, wrong, words);
 }

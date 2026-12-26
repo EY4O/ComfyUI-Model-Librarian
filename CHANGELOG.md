@@ -2,6 +2,11 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.37** — Fits this workflow
+  - The **Library** can show only the LoRAs, embeddings and ControlNets that work with the model in the open workflow: tick **Fits this workflow**. What is made for that very model comes first, then its relatives (an SDXL or NoobAI LoRA on an Illustrious model). The ones that might fit, because a base model isn't known for certain, are left out, and a button shows them
+  - The **Workflow** tab and a LoRA's details say when a LoRA is made for another base model, so it most likely does nothing in this workflow. **LoRAs that fit…** opens the Library with the ones that do
+  - **Use in this workflow** answers sooner in a big library, and no longer warns when a base model is only a guess
+  - Base models are told apart better: a LoRA for LTX-Video isn't taken for an SDXL one, and one for Flux.2 isn't taken for Flux when its training data names it
 - **1.36.1** — Free up space looks again before a file goes, and other fixes
   - **Free up space**: a model that you ran, queued or saved in a workflow after the list was made stays, and the list says why
   - A model counts as used in more cases: its name is inside a node's settings text, one of several in a text box, in a note, in a `<lora:...>` of any node's text, or in a workflow or recipe file that can't be read whole; or the workflow loads it by its folder's name. The Library's **Unused** filter knows them too

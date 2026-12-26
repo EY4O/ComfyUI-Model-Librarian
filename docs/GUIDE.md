@@ -102,6 +102,8 @@ Any section whose paths look like `.../Models/<StableDiffusion|Lora|...>` is rec
 
 Models already in a matching family folder are left alone, and custom sub-folders are kept (`Characters/x` → `Illustrious/Characters/x`).
 
+**Fits this workflow** (1.37.0+), above the Library's LoRAs, embeddings and ControlNets, shows only the ones that work with the model the open workflow loads; with several models, the ones that fit any of them. What is made for that very base model comes first. After it come its relatives, which do something on it too: Illustrious, Pony, NoobAI and SDXL with each other and, for LoRAs, Flux, Flux Kontext and Chroma. What might fit, because its base model or one of the workflow's isn't known for certain, is left out, and a button shows it. Bypassed and muted loaders don't count. The tick stays as you leave it in this browser; choosing a base model in the list on the left goes before it.
+
 ## SSD / HDD storage tiers
 
 - **Usage tracking** — every queued prompt records which models it loads. Models never seen in a run count from when they were first seen, so nothing is suggested on day one.
@@ -230,6 +232,7 @@ The **Workflow** tab lists the LoRAs you have in the open workflow (plain LoRA l
 
 - **Use in this workflow** — on a LoRA in the Library (the **＋** on its card, or the button in its details): it goes into the open workflow at strength 1, with its trigger words in front of the prompt, in one Ctrl+Z step. A workflow with LoRA Manager's loader or rgthree's Power Lora Loader gets it in that list; any other gets a new loader behind the model and the LoRAs already there. You're asked first when the workflow loads several models (like Wan's high and low noise), when the LoRA is made for another base model than the workflow's, or when it has several sets of trigger words. A LoRA that is there but turned off is turned on.
 - **Trigger words** — from the LoRA's CivitAI, Stability Matrix or LoRA Manager metadata. The positive prompt is found by following each sampler's `positive` input back to the text that feeds it (through String and concatenate nodes too); words already in it are ticked, missing ones are highlighted. Click one, or **Add all**, to put them in front of the prompt, in one Ctrl+Z step. **Copy** gives the list for anywhere else.
+- **Made for another base model** (1.37.0+) — a LoRA of another base model than the workflow's gets a note here and in its details: it loads without an error, and most likely does nothing. Nothing is said when either base model is a guess from a file's name or from a layout that several base models share, or when one of the workflow's models isn't known. **LoRAs that fit…** opens the Library with those that do.
 - **Compare strengths…** — type the strengths (`0, 0.4, 0.7, 1` to start with) and **Build comparison**: a new workflow opens where everything after that LoRA's loader is copied once per strength, with the same prompt and seed (set to fixed), laid out by Rebuild from connections. Each copy saves its images with the strength in the name (`_lora0.7`). Your own workflow isn't changed. A saved recipe has the same button, for any of its LoRAs.
 
 ## Arrange: tidy or rebuild a layout

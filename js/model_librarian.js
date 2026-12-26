@@ -16,6 +16,7 @@ import { guardConnect, longStacksDuring } from "./lib/compat.js";
 import { setupNode as setupCharacterNode } from "./lib/characters.js";
 
 setContext(app, api);
+ctx.open = (tab) => openFetcher(tab);
 // Impact Pack's switch nodes stop workflows loading on current frontends (see lib/compat.js)
 longStacksDuring(app, "loadGraphData");
 guardConnect((globalThis.LGraphNode ?? globalThis.LiteGraph?.LGraphNode)?.prototype);
@@ -101,7 +102,7 @@ textarea.smf-input{width:100%;font-family:monospace}
 .smf-tree-item{padding:4px 8px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .smf-tree-item:hover{background:var(--smf-bg2)}.smf-tree-item.sel{background:rgba(59,130,246,.2)}
 .smf-lib-main{flex:1;overflow:auto;min-width:0}
-.smf-lib-head{display:flex;align-items:center;gap:8px;position:sticky;top:0;background:var(--smf-bg);padding:4px 0 8px;z-index:2}
+.smf-lib-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;position:sticky;top:0;background:var(--smf-bg);padding:4px 0 8px;z-index:2}
 .smf-jobinline{display:flex;align-items:center;gap:6px}
 .smf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;padding-bottom:20px}
 .smf-card{position:relative;aspect-ratio:3/4;border-radius:10px;overflow:clip;background:#111;border:1px solid var(--smf-border);transition:transform .12s, box-shadow .12s}

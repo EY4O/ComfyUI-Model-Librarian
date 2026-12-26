@@ -118,6 +118,11 @@ def detect_cached(full: str, st, section: str, info: dict) -> dict:
     return res
 
 
+def family(full: str, section: str) -> dict:
+    """What one model file is made for: {family, confidence, evidence, sure}, as the Library shows it."""
+    return detect_cached(full, os.stat(full), section, smmeta.merged_info(full))
+
+
 def build(section: str) -> list[dict]:
     entries = []
     nf = _not_found()
@@ -130,7 +135,7 @@ def build(section: str) -> list[dict]:
             "id": fid, "section": section, "root": root, "rel": rel, "path": full,
             "name": os.path.basename(full), "size": st.st_size, "mtime": st.st_mtime,
             "title": info.get("title"), "version": info.get("version"),
-            "base_label": info.get("base"), "family": det["family"], "confidence": det["confidence"],
+            "base_label": info.get("base"), "family": det["family"], "family_sure": det["sure"], "confidence": det["confidence"],
             "evidence": det["evidence"], "badge": SHORT.get(det["family"] or "", (det["family"] or "UNKN").upper()[:7]),
             "trained_words": info.get("trained_words") or [], "model_id": info.get("model_id"),
             "version_id": info.get("version_id"), "sha256": info.get("sha256") or hashing.cached(full),
