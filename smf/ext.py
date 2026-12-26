@@ -180,7 +180,9 @@ def _job_for(version_id: str) -> dict | None:
 
 def lookup(version_ids: list, hashes: list | None = None, model_ids: list | None = None) -> dict:
     """-> {versions: {id: {status: have|downloading|missing, folder, rel, job}}, hashes: {sha: {...}},
-    models: {id: {status: have|update|missing, files, update}}} (models: for badges on CivitAI's listings)."""
+    models: {id: {status: have|update|missing, files, update}}} (models: for badges on CivitAI's listings).
+    Each one you have carries "pictures": {n, last, s} when the Gallery leaves its counts (gallery_link.py)."""
+    from . import gallery_link  # late import: gallery_link imports this module's version
     idx = _owned_index()
     out_v, out_h = {}, {}
     as_list = lambda x: x if isinstance(x, list) else []  # noqa: E731  ("12345" isn't a list of ids)
@@ -189,7 +191,7 @@ def lookup(version_ids: list, hashes: list | None = None, model_ids: list | None
         where = idx["versions"].get(vid)
         j = _job_for(vid)
         if where:
-            out_v[vid] = {"status": "have", **where}
+            out_v[vid] = {"status": "have", **where, **gallery_link._with([where])}
         elif j and j.get("status") in ACTIVE:
             out_v[vid] = {"status": "downloading", "job": slim_job(j)}
         elif j and j.get("status") == "done":
@@ -198,7 +200,7 @@ def lookup(version_ids: list, hashes: list | None = None, model_ids: list | None
             out_v[vid] = {"status": "missing"}
     for sha in [str(h).lower() for h in hashes or [] if re.fullmatch(r"[0-9a-fA-F]{64}", str(h))][:200]:
         where = idx["hashes"].get(sha)
-        out_h[sha] = {"status": "have", **where} if where else {"status": "missing"}
+        out_h[sha] = {"status": "have", **where, **gallery_link._with([where])} if where else {"status": "missing"}
     out_m = {}
     mids = [str(m) for m in model_ids or [] if str(m).isdigit()][:300]
     if mids:
@@ -211,7 +213,7 @@ def lookup(version_ids: list, hashes: list | None = None, model_ids: list | None
                 out_m[mid] = {"status": "missing"}
                 continue
             up = next((u for u in (updates.update_for(f, cache, have_v) for f in files) if u), None)
-            out_m[mid] = {"status": "update" if up else "have", "files": len(files),
+            out_m[mid] = {"status": "update" if up else "have", "files": len(files), **gallery_link._with(files),
                           "update": {"version_id": up["id"], "name": up["name"]} if up else None}
     return {"versions": out_v, "hashes": out_h, "models": out_m}
 

@@ -434,6 +434,7 @@ def _move_verified(src: str, dst: str, progress=None, about_to=None) -> list[tup
 
 # ---------------------------------------------------------------- plan / jobs
 def plan() -> dict:
+    from . import gallery_link  # late import: gallery_link imports this module
     cfg = config.load()
     caught_up = len(catch_up())  # the archive drive was plugged in after ComfyUI started
     d = archive_dir()
@@ -448,6 +449,9 @@ def plan() -> dict:
                     "title": e.get("title"), "family": e.get("family")}
             lu = last_used(u, section, e["name"])
             item["last_used"] = lu or None
+            told = gallery_link.pictures(section, e["name"])
+            if told:
+                item["pictures"] = told
             if is_archived(e["path"]):
                 archived.append(item)
                 continue

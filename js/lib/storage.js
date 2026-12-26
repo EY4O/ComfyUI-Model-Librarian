@@ -3,6 +3,7 @@
 // and come back to the SSD after a workflow uses them.
 import { call, ctx, h, clear, fmtSize, toast, pill, spinner, familyBadge, lmRescan } from "./util.js";
 import { historySection } from "./storehist.js";
+import { inPictures } from "./libview.js";
 import * as fast from "./fast.js";
 
 const s = { root: null, plan: null, job: null, selReady: new Set(), selArchived: new Set(), busy: false };
@@ -87,7 +88,8 @@ function table(items, sel, extra) {
       h("td", h("input", { type: "checkbox", checked: sel.has(x.id), onchange: (e) => { e.target.checked ? sel.add(x.id) : sel.delete(x.id); render(); } })),
       h("td", h("b", x.title || x.name), " ", x.family ? familyBadge(x.family) : null,
         x.reason === "goal" ? [" ", pill("for free-space goal", "warn", "Suggested because the SSD is below your free-space goal (least recently used first)")] : null,
-        h("div.smf-dim.small", `${x.section} · ${x.rel}`)),
+        h("div.smf-dim.small", `${x.section} · ${x.rel}`),
+        x.pictures ? h("div.smf-dim.small", inPictures(x.pictures)) : null),
       h("td.small", fmtSize(x.size)),
       h("td.small.smf-dim", days(x.last_used)),
       h("td", extra?.(x)))));

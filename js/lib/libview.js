@@ -107,6 +107,24 @@ export function updatesNotice(job, labels = {}) {
 }
 
 // "today", "yesterday", "12 days ago", "never"
+// What the Gallery says about a model ({n, last, s, best}), for people. "" when it says nothing.
+const strength = (v) => String(Math.round(v * 100) / 100);
+export function inPictures(p, now = new Date()) {
+  if (!p) return "";
+  if (!p.n) return "In none of your Gallery's pictures.";
+  const d = p.last ? new Date(p.last * 1000) : null;
+  const on = d ? `, last on ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}` : "";
+  const at = [p.s != null ? `usually at ${strength(p.s)}` : "", p.best != null ? `your best rated at ${strength(p.best)}` : ""].filter(Boolean).join("; ");
+  return `In ${p.n.toLocaleString("en")} of your pictures${on}.${at ? ` ${at[0].toUpperCase()}${at.slice(1)}.` : ""}`;
+}
+
+// How many of these models are in your pictures, as a sentence for before they are moved ("" when none is, or nothing is known)
+export function someInPictures(entries) {
+  const n = entries.filter((e) => e.pictures?.n).length;
+  if (!n) return "";
+  return entries.length === 1 ? inPictures(entries[0].pictures) : `${n} of them ${n === 1 ? "is" : "are"} in your Gallery's pictures.`;
+}
+
 export function ago(t, now = Date.now() / 1000) {
   if (!t) return "never";
   const d = Math.floor((now - t) / 86400);

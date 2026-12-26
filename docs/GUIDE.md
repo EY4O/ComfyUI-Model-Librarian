@@ -263,6 +263,7 @@ Add **Gallery Info (Model Librarian)** (under **Model Librarian** in the node li
 - **In the Gallery:** albums and tags are added as "from the workflow", characters count as confirmed, and the rating and favourite apply unless you've set your own there.
 - ComfyUI started with `--disable-metadata` writes no metadata at all, this entry included.
 - **Where your models are** (1.33.0+): the Gallery learns every folder your checkpoints, diffusion models and LoRAs are in, the archive too, so a model on the archive drive shows as archived there, not as missing. Model Librarian writes them to `folders.json` in its data folder; it stays on this PC, and only programs on this PC can ask ComfyUI for it.
+- **Your pictures with a model** (1.34.0+): "In 340 of your pictures, last on 12 December. Usually at 0.7; your best rated at 0.7." on a checkpoint, diffusion model or LoRA in the Library, in Storage's list of models to archive, and before old versions are archived. The Gallery leaves the counts in Model Librarian's data folder (`gallery_use.json`: numbers per file name, no picture names or prompts); its Settings turn that off, and then nothing is shown. It is a hint: Model Librarian never moves or deletes a model because of it.
 - **Open in ComfyUI** (in the Gallery) sends a file's workflow to Model Librarian, which opens it in a new tab in the ComfyUI page you have open (one tab, even with several pages open). Nothing is queued.
 
 ## Character Select: your characters as prompt tags

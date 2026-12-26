@@ -9,7 +9,7 @@ import re
 
 from aiohttp import web
 
-from .. import civarchive, config, hfmeta, library, net, notes, paths, smmeta, sources, thumbs, tiering, updates, usage
+from .. import civarchive, config, gallery_link, hfmeta, library, net, notes, paths, smmeta, sources, thumbs, tiering, updates, usage
 from .common import P, _err, _busy_ok, _body, off
 
 
@@ -33,6 +33,7 @@ def register(routes: web.RouteTableDef) -> None:
         hfmeta.annotate(entries)
         notes.annotate(entries)
         tiering.annotate_usage(entries)
+        gallery_link.annotate(entries)
         return json.dumps({
             "section": section, "roots": [os.path.basename(r.rstrip("/\\")) for r in library.roots(section)],
             "entries": [library.public(e) for e in entries],

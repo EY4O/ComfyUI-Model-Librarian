@@ -2,7 +2,7 @@
 // and bulk "Fetch metadata" (hash -> CivitAI lookup).
 import { call, ctx, h, clear, fmtSize, toast, pill, spinner, copy, familyBadge, apiUrl, debounce, lmRescan } from "./util.js";
 import { startDownload, onJobsChange, waitingFor, isRunning, jobs as allJobs, poll as pollDownloads } from "./downloads.js";
-import { SORTS, sourceOf, filterEntries, sortEntries, stars, ago, autoCheckOn, identifyNotice, updatesNotice } from "./libview.js";
+import { SORTS, sourceOf, filterEntries, sortEntries, stars, ago, inPictures, someInPictures, autoCheckOn, identifyNotice, updatesNotice } from "./libview.js";
 import { assess, recommend, gpuName, needsTextEncoder, textEncoderOf, MARK } from "./fit.js";
 import { pickCharacter, linkLora, loraLabel } from "./characters.js";
 import { useInWorkflow } from "./useloraComfy.js";
@@ -195,6 +195,7 @@ function card(e) {
         e.notes?.rating ? h("span.smf-chip.stars", { title: `Your rating: ${e.notes.rating}/5` }, stars(e.notes.rating).replace(/☆/g, "")) : null,
         e.notes?.note ? h("span.smf-chip.dim", { title: e.notes.note }, "📝") : null,
         e.use_count ? h("span.smf-chip.dim", { title: `Used in ${e.use_count} run${e.use_count > 1 ? "s" : ""}, last ${ago(e.last_used)}` }, `${e.use_count}×`) : null,
+        e.pictures?.n ? h("span.smf-chip.dim", { title: inPictures(e.pictures) }, `${e.pictures.n.toLocaleString("en")} picture${e.pictures.n > 1 ? "s" : ""}`) : null,
         e.update ? updateChip(e) : null,
         e.removed ? h("span.smf-chip.gone", { title: removedText(e) + "\nClick for details" }, "Removed") : null,
         e.hf ? h("span.smf-chip.hf", { title: `${e.hf.repo} on HuggingFace — click for license, tags and model card`, onclick: (ev) => { ev.stopPropagation(); hfDialog(e); } },
@@ -245,6 +246,7 @@ function modelDialog(e) {
         h("button.smf-btn.small.ghost", { onclick: close, title: "Close" }, "×")),
       row("File", e.rel), row("Size", fmtSize(e.size)), row("Base model", [e.base_label, e.family && e.family !== e.base_label ? `(${e.family})` : ""].filter(Boolean).join(" ")),
       row("Used", e.use_count ? `${e.use_count} run${e.use_count > 1 ? "s" : ""} · last ${ago(e.last_used)}` : "not in any run Model Librarian has seen"),
+      row("Your pictures", inPictures(e.pictures)),
       fitBox(e),
       aboutBox(e),
       e.trained_words?.length ? h("div.smf-hf-row", h("span.smf-dim", "Trigger words"),
@@ -529,11 +531,13 @@ function oldVersionsBanner() {
   const here = oldVersions.filter((o) => state.entries.some((e) => e.id === o.id));
   if (!here.length) return null;
   const bytes = here.reduce((a, o) => a + (o.size || 0), 0);
+  const old = state.entries.filter((e) => here.some((o) => o.id === e.id));
   const archive = ctx.status?.config?.archive_dir;
   const clearThese = () => { for (const o of here) oldVersions.splice(oldVersions.indexOf(o), 1); renderGrid(); };
   return h("div.smf-oldbanner",
     h("span", `${here.length} model${here.length > 1 ? "s were" : " was"} updated. `,
       archive ? `Move the old version${here.length > 1 ? "s" : ""} (${fmtSize(bytes)}) to the archive drive?` : "The old versions are kept (set an archive folder in Settings → Storage tiers to move them off the SSD)."),
+      archive && someInPictures(old) ? h("span.smf-dim", " " + someInPictures(old)) : null,
     h("span.smf-spacer"),
     archive ? h("button.smf-btn.small.primary", {
       title: here.map((o) => o.name).join("\n"),
@@ -805,7 +809,7 @@ function render() {
       if (state.onlyUnused && !state.unused) await loadUsage();
       if (state.onlyUnused && state.usageInfo) {
         const unusedBytes = state.entries.filter((e) => state.unused.has(e.id)).reduce((a, e) => a + e.size, 0);
-        toast("info", "Unused models", `${state.unused.size} model(s), ${fmtSize(unusedBytes)} — not in any of ${state.usageInfo.workflows} saved workflow(s) or ${state.usageInfo.recipes} recipe(s)`, 7000);
+        toast("info", "Unused models", `${state.unused.size} model(s), ${fmtSize(unusedBytes)} — not in any of ${state.usageInfo.workflows} saved workflow(s) or ${state.usageInfo.recipes} recipe(s). ${someInPictures(state.entries.filter((e) => state.unused.has(e.id)))}`.trim(), 7000);
       }
       state.shown = 0;
       renderGrid();

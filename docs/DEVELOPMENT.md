@@ -90,7 +90,7 @@ The run keeps to the repository: the suites' throwaway folders go into `tests/ou
 | `test_runs.py` | recipes from what a run made (`smf/runs.py`): ComfyUI's run history, image paths kept inside its folders, a recipe from the image's data or from the run itself, a kept full-size copy |
 | `test_descriptions.py` | CivitAI descriptions: saved in `.cm-info.json`, read from any tool's sidecar, synced with LoRA Manager, shown as plain text |
 | `test_gallery_node.py` | the Gallery Info node: its entry, the caps, the folder pattern, how it reaches the saved file; the Gallery's "Open in ComfyUI" route |
-| `test_gallery_link.py` | where the models are, for the Gallery (`smf/gallery_link.py`): every folder of a type once, the archive connected and away, several ComfyUIs on one data folder, a damaged or read-only `folders.json`, who is answered |
+| `test_gallery_link.py` | where the models are, for the Gallery (`smf/gallery_link.py`): every folder of a type once, the archive connected and away, several ComfyUIs on one data folder, a damaged or read-only `folders.json`, who is answered; the Gallery's counts (`gallery_use.json`): read as they are, odd entries left out |
 | `test_junction_names.py` | Stability Matrix's folder names left as junctions to ComfyUI-named folders: downloads go to the real folder |
 | `test_fit.mjs` | "does it fit my GPU" (`js/lib/fit.js`), and that the file is byte for byte the extension's `lib/fit.js` (skipped when the extension's repo isn't beside this one) |
 | `test_tidy.mjs` | Arrange → Tidy in place on crowded sample graphs (frontend) |
@@ -161,6 +161,8 @@ Tests: `tests/test_fastcache.py` (two folders stand in for the two drives, throu
 ## For the Gallery: where the models are (`folders.json`)
 
 `smf/gallery_link.py` writes `folders.json` in the data folder at start-up, after Settings are saved and when the archive drive comes back, only when something changed, and `GET /sm-fetcher/gallery/where` answers the same to programs on this PC (a loopback address, no proxy headers: it holds full paths): `{v: 1, ml, at, data_dir, folders: {checkpoints, diffusion_models, loras}, archive: {the same}, installs}`. Several ComfyUIs can share the data folder, so each keeps its own part under `installs` and `folders` / `archive` are all of them together. An archive that is away stays listed; one that is connected lists only the folders it has. The fast drive's copies are left out.
+
+The other way, the Gallery leaves `gallery_use.json` there: `{v: 1, at, gallery, models: {lora: {"<file name, no folder or ending, lower case>": {n, last, s: [[strength, pictures, average rating or null], ...]}}, checkpoint: {...}}}` (`checkpoint` has the diffusion models too). `gallery_link.pictures()` reads it for the Library, the Storage plan and `/ext/lookup` (`"pictures": {n, last, s}`); the file is never repaired or moved, being the Gallery's.
 
 ## Characters (`characters.json`)
 

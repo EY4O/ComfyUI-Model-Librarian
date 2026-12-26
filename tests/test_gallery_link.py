@@ -99,6 +99,30 @@ def main():
     check(all(ok(req(ip)) for ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1", "127.8.8.8")), "a program on this PC is answered")
     check(not any(ok(req(ip)) for ip in ("192.168.1.20", "::ffff:192.168.1.20", "10.0.0.2", "", None, "unix")), "another PC isn't")
     check(not ok(req("127.0.0.1", **{"X-Forwarded-For": "8.8.8.8"})) and not ok(req("127.0.0.1", **{"CF-Connecting-IP": "8.8.8.8"})), "nor one that comes through a proxy or tunnel on this PC")
+    # ---- your pictures with a model (gallery_use.json, the Gallery's)
+    L, use = A.gallery_link, os.path.join(os.path.dirname(FILE), "gallery_use.json")
+    lora = lambda n: {"section": "loras", "name": n}  # noqa: E731
+    put = lambda d: open(use, "w", encoding="utf-8").write(d if isinstance(d, str) else json.dumps(d))  # noqa: E731
+    check(L.pictures("loras", "ink.safetensors") is None and L.annotate([lora("ink.safetensors")]) == [lora("ink.safetensors")] and L._with([{"folder": "loras", "rel": "ink.safetensors"}]) == {}, "no file: nothing is said")
+    put({"v": 1, "at": 1, "gallery": "1.41.0", "models": {"lora": {"ink v1.5": {"n": 340, "last": 1766600000, "s": [[0.7, 210, 4.1], [1.0, 130, 4.5], [0.5, 3, None]]}, "two": {"n": 5, "last": 9, "s": []}},
+         "checkpoint": {"flux": {"n": 9, "last": 1766600001, "s": []}}}})
+    check(L.pictures("loras", "Ink v1.5.safetensors") == {"n": 340, "last": 1766600000, "s": 0.7, "best": 1.0}, "how many, when, the usual strength and the best rated")
+    check(L.pictures("diffusion_models", "Flux.gguf") == {"n": 9, "last": 1766600001, "s": None, "best": None}, "a diffusion model counts as a checkpoint; no strengths")
+    check(L.pictures("loras", "flux.safetensors")["n"] == 0 and L.pictures("vae", "flux.safetensors") is None, "no entry: in none; a type the Gallery doesn't count: nothing")
+    two = [{"folder": "loras", "rel": "Pony\\ink v1.5.safetensors"}, {"folder": "loras", "rel": "two.safetensors"}, {"folder": "loras", "rel": "x/two.safetensors"}]
+    check(L._with(two) == {"pictures": {"n": 345, "last": 1766600000, "s": 0.7}}, f"a model in several files: together, one name counted once ({L._with(two)})")
+    for bad in ("{", "[]", {"v": 2, "models": {"lora": {}}}, {"v": 1, "models": 5}, "[" * 100000):
+        put(bad)
+        check(L.pictures("loras", "two.safetensors") is None and os.path.exists(use), f"a file that can't be used says nothing, and stays as the Gallery left it: {str(bad)[:30]}")
+    put({"v": 1, "models": {"lora": {"a": 5, "b": {"n": "x"}, "c": {"n": 2, "last": "y", "s": [[1], None, ["a", 2, 3], [0.6, 2, "z"]]}, "d": {"n": True}}, "checkpoint": None}})
+    check([L.pictures("loras", x)["n"] for x in "abd"] == [0, 0, 0] and L.pictures("loras", "c") == {"n": 2, "last": None, "s": 0.6, "best": None} and L.pictures("checkpoints", "a")["n"] == 0, "odd entries are left out")
+
+    # ---- the Gallery's own words for it, when its repository is beside this one
+    there = os.path.join(T.PLUGIN, "..", "Model-Librarian-Gallery")
+    if os.path.isfile(os.path.join(there, "mlgallery", "modeluse.py")):
+        src = open(os.path.join(there, "mlgallery", "mllink.py"), encoding="utf-8").read()
+        check(all(e in src.split("MODEL_EXTS = ")[1].split(")")[0] for e in L._ENDINGS), "the same file endings are left off as in the Gallery")
+
     print("ALL PASSED" if not check.failed else f"FAILED: {check.failed}")
     raise SystemExit(1 if check.failed else 0)
 

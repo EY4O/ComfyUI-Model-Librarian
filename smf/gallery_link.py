@@ -1,4 +1,5 @@
-"""What Model Librarian tells the Gallery on this PC: where the models are.
+"""What Model Librarian tells the Gallery on this PC (where the models are), and what the Gallery tells it (which models
+your pictures were made with).
 
 folders.json in the data folder, and the same from GET /gallery/where (to programs on this PC only: it holds full
 paths). It is for finding files, nothing in it is ever read back to decide what happens to one.
@@ -9,11 +10,18 @@ paths). It is for finding files, nothing in it is ever read back to decide what 
 
 Several ComfyUIs can share one data folder and each has folders of its own, so each keeps its part under "installs"
 and the lists above are all of them together. The fast drive's copies are left out: they are copies.
+
+gallery_use.json there is the Gallery's: counts only, by the model's file name (no folders, no ending, lower case), so
+two files of one name share them. A hint to show beside a model, never a reason to move or delete one.
+
+    {"v": 1, "models": {"lora": {"ink_wash": {"n": 340, "last": 1766600000, "s": [[strength, pictures, rating or null], ...]}}, "checkpoint": {}}}
 """
 from __future__ import annotations
 
 import ipaddress
+import json
 import logging
+import math
 import os
 import threading
 import time
@@ -133,6 +141,74 @@ def publish_soon(*after: float) -> None:
             except Exception:
                 log.exception("[Model Librarian] couldn't tell the Gallery where the models are")
     threading.Thread(target=run, name="smf-gallery-folders", daemon=True).start()
+
+
+# ---------------------------------------------------------------- your pictures with a model
+USE = "gallery_use.json"
+_KIND = {"loras": "lora", "checkpoints": "checkpoint", "diffusion_models": "checkpoint"}
+_ENDINGS = (".safetensors", ".ckpt", ".pt", ".pth", ".bin", ".gguf", ".sft")  # (the Gallery's list)
+_use_cache: tuple = (None, None)
+
+
+def _use() -> dict | None:
+    """The Gallery's counts: {"lora": {...}, "checkpoint": {...}}, or None when it leaves none (no Gallery, or turned off).
+    The file is the Gallery's: read as it is, never repaired or put aside."""
+    global _use_cache
+    p = config.data_path(USE)
+    try:
+        st = os.stat(p)
+        key = (p, st.st_mtime_ns, st.st_size)
+        if _use_cache[0] == key:
+            return _use_cache[1]
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        models = d.get("models") if isinstance(d, dict) and d.get("v") == 1 else None
+        out = {k: models[k] if isinstance(models.get(k), dict) else {} for k in ("lora", "checkpoint")} if isinstance(models, dict) else None
+    except (OSError, ValueError, RecursionError):
+        return None  # (asked again next time: the Gallery may be writing it)
+    _use_cache = (key, out)
+    return out
+
+
+def _number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def pictures(section: str, name: str) -> dict | None:
+    """{n, last, s: the strength most of them used, best: the one you rated highest} for this model, n = 0 when it is in
+    none. None: the Gallery says nothing, or not about this type."""
+    kind, use = _KIND.get(section), _use()
+    if not kind or use is None:
+        return None
+    key = os.path.basename(str(name).replace("\\", "/")).lower()
+    key = next((key[:-len(e)] for e in _ENDINGS if key.endswith(e)), key)
+    m = use[kind].get(key)
+    n = m.get("n") if isinstance(m, dict) else None
+    if not _number(n) or n < 1:
+        return {"n": 0, "last": None, "s": None, "best": None}
+    rows = [r for r in (m.get("s") if isinstance(m.get("s"), list) else []) if isinstance(r, list) and len(r) >= 3 and _number(r[0]) and _number(r[1])]
+    rated = [r for r in rows if _number(r[2])]
+    return {"n": int(n), "last": m["last"] if _number(m.get("last")) and m["last"] > 0 else None,
+            "s": max(rows, key=lambda r: r[1])[0] if rows else None, "best": max(rated, key=lambda r: (r[2], r[1]))[0] if rated else None}
+
+
+def annotate(entries: list[dict]) -> list[dict]:
+    """Adds "pictures" to library entries, when the Gallery leaves its counts."""
+    if _use() is not None:
+        for e in entries:
+            p = pictures(e["section"], e["name"])
+            if p:
+                e["pictures"] = p
+    return entries
+
+
+def _with(where: list[dict]) -> dict:
+    """"pictures" for the files of one model in /ext/lookup: {} or {"pictures": {n, last, s}}."""
+    got = [p for p in (pictures(w["folder"], w["rel"]) for w in {os.path.basename(w["rel"].replace("\\", "/")).lower(): w for w in where}.values()) if p]
+    if not got:
+        return {}
+    most = max(got, key=lambda p: p["n"])
+    return {"pictures": {"n": sum(p["n"] for p in got), "last": max((p["last"] or 0 for p in got)) or None, "s": most["s"]}}
 
 
 _PASSED_ON = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "CF-Connecting-IP")

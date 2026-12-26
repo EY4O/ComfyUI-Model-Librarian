@@ -2,6 +2,9 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.34** — Your pictures with a model
+  - With Model Librarian Gallery on this PC (1.40 or later), a model says how many of your pictures were made with it, when the last one was, and at what strength: on its card and in its details, in the list of models to archive, and before old versions are archived. The Chrome extension is told too
+  - A CivitAI picture's recipe sent by the Chrome extension says "Opened from CivitAI"
 - **1.33** — The Gallery finds every model
   - Tells Model Librarian Gallery on this PC which folders your models are in: ComfyUI's own, the shared ones and the archive. The Gallery then no longer takes a model in the archive, or in a folder it didn't know, for one you don't have (with Gallery 1.39 or later)
 - **1.32** — Use a LoRA in the open workflow

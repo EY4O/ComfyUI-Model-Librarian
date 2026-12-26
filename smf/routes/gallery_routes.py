@@ -37,7 +37,8 @@ def register(routes: web.RouteTableDef) -> None:
 
     @routes.post(P + "/gallery/open")
     async def gallery_open(request):
-        """{workflow (the UI graph) or prompt (the API graph), or recipe (recipe/1) with its recipe_id and thumb, name}
+        """{workflow (the UI graph) or prompt (the API graph), or recipe (recipe/1) with its recipe_id and thumb, name, from: "civitai" when it is a
+        CivitAI picture's (only the message's words change)}
         -> {clients}: how many ComfyUI pages were told."""
         if (request.content_length or 0) > _MAX:
             return _err("That workflow is too big.", 413)
@@ -49,12 +50,14 @@ def register(routes: web.RouteTableDef) -> None:
             return _err("Send a workflow, a prompt or a recipe.")
         if isinstance(wf, dict) and not isinstance(wf.get("nodes"), list):
             return _err("That isn't a ComfyUI workflow.")
-        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(b.get("name") or "From the Gallery"))[:120].strip() or "From the Gallery"
+        source = "civitai" if b.get("from") == "civitai" else "gallery"
+        whose = "From CivitAI" if source == "civitai" else "From the Gallery"
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(b.get("name") or whose))[:120].strip() or whose
         _tidy()
         token = secrets.token_urlsafe(16)
         rid = str(b.get("recipe_id") or "")
         thumb = b.get("thumb")
-        _PENDING[token] = {"at": time.time(), "workflow": wf if isinstance(wf, dict) else None,
+        _PENDING[token] = {"at": time.time(), "from": source, "workflow": wf if isinstance(wf, dict) else None,
                            "prompt": prompt if isinstance(prompt, dict) else None, "name": name,
                            "recipe": recipe if isinstance(recipe, dict) and not isinstance(wf, dict) and not isinstance(prompt, dict) else None,
                            "recipe_id": rid if re.fullmatch(r"[a-f0-9]{12}", rid) else None,  # (saved in the shared recipes folder)
@@ -73,4 +76,4 @@ def register(routes: web.RouteTableDef) -> None:
         item = _PENDING.pop(str(b.get("token") or ""), None)
         if not item:
             return _err("taken", 410)
-        return web.json_response({k: item[k] for k in ("workflow", "prompt", "name", "recipe", "recipe_id", "thumb")})
+        return web.json_response({k: item[k] for k in ("workflow", "prompt", "name", "recipe", "recipe_id", "thumb", "from")})

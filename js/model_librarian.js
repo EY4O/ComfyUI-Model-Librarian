@@ -435,11 +435,12 @@ app.registerExtension({
       if (document.visibilityState !== "visible") await new Promise((r) => setTimeout(r, 1200)); // a page you're looking at goes first
       let item;
       try { item = await call("/gallery/claim", { method: "POST", body: { token } }); } catch { return; } // another page took it
-      const title = item.name || name || "From the Gallery";
+      const from = item.from === "civitai" ? "CivitAI" : "the Gallery";
+      const title = item.name || name || `From ${from}`;
       if (item.recipe) {
         try {
           await window.ModelLibrarian.openRecipe(item.recipe, { thumb: item.thumb, savedId: item.recipe_id });
-          toast("info", "Opened from the Gallery", title, 3500);
+          toast("info", `Opened from ${from}`, title, 3500);
         } catch (ex) {
           toast("error", "Couldn't open it", String(ex?.message || ex), 6000);
         }
@@ -447,7 +448,7 @@ app.registerExtension({
       }
       try {
         await loadInNewTab(app, () => (item.workflow ? app.loadGraphData(item.workflow, true, true, title) : app.loadApiJson(item.prompt, title)), title);
-        toast("info", "Opened from the Gallery", title, 3500);
+        toast("info", `Opened from ${from}`, title, 3500);
       } catch (ex) {
         toast("error", "Couldn't open it", String(ex?.message || ex), 6000);
       }
