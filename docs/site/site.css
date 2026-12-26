@@ -198,7 +198,7 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .parts { margin: 20px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 0.9375rem; color: var(--text-2); }
 .parts li { display: flex; gap: 10px; align-items: baseline; }
-.parts b { color: var(--text); font-weight: 600; }
+.parts a { color: var(--text); font-weight: 600; }
 
 .graph {
   position: relative; display: grid; gap: 24px 64px; align-items: start;
@@ -274,6 +274,7 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .step-text li svg { margin-top: 4px; color: var(--hue, var(--dim)); }
 .step-text li b { color: var(--text); font-weight: 600; }
 .step-text .aside { margin-top: 16px; font-size: 0.875rem; color: var(--dim); }
+.step-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 .step.single { grid-template-columns: minmax(0, 1fr); }
 .node .shot.panel-shot { margin: 4px 0 0; background: none; }
 /* the extension's Download button is bottom-right in its clip: the pause button goes top-right instead */
@@ -287,12 +288,13 @@ main > :not(.wires) { position: relative; z-index: 1; }
 
 .pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 48px; align-items: center; }
 .pair .n-info .node-body { padding-bottom: 14px; }
-.stars { display: inline-flex; gap: 2px; color: var(--moved); }
+.stars, .widget .stars { display: inline-flex; gap: 2px; color: var(--moved); }
 .stars .star { width: 14px; height: 14px; fill: currentColor; stroke-width: 1.2; }
 .gal-text { max-width: none; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 56px; align-content: start; }
 .gal-text > div { display: contents; }
 .gal-text h2, .gal-text p { grid-column: 1; }
-.gal-text ul { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin-top: 0; }
+.gal-text ul { grid-column: 2; grid-row: 1 / span 3; align-self: center; margin-top: 0; }
+.gal-text .step-actions { grid-column: 1; }
 
 /* ---------------------------------------------------------------- more of the Gallery: three nodes side by side */
 .more { max-width: 1320px; margin: 0 auto; padding: 8px 32px 64px; }
@@ -311,18 +313,30 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .also li svg { margin-top: 4px; color: var(--hue, var(--dim)); }
 .also li b { color: var(--text); font-weight: 600; }
 
+/* what you can type in the search, each with what it finds: a widget row, one column where it's narrow */
+.asks { display: grid; gap: 8px; margin: 2px 0; }
+.asks > div { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); align-items: center; gap: 2px 16px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-control); }
+.asks code { font: 500 0.875rem/1.4 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.asks dd { margin: 0; font-size: 0.875rem; color: var(--dim); }
+
 /* ---------------------------------------------------------------- install: group frames */
 .install { max-width: 1320px; margin: 0 auto; padding: 88px 32px 96px; }
 .install > h2 { margin: 0; font-family: var(--display); font-weight: 650; font-size: clamp(2rem, 3.4vw, 3rem); line-height: 1.05; letter-spacing: -0.03em; }
 .install > p { margin: 12px 0 0; max-width: 60ch; color: var(--text-2); font-size: 1.0625rem; }
 .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 36px; }
+.groups.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .group { display: flex; flex-direction: column; border: 1px solid; border-color: color-mix(in srgb, var(--hue) 55%, transparent); border-radius: var(--r-group); background: color-mix(in srgb, var(--hue) 7%, var(--node)); overflow: hidden; }
 .group header { padding: 10px 16px; background: color-mix(in srgb, var(--hue) 22%, var(--node)); font-weight: 600; }
 .group header h3 { margin: 0; font: inherit; color: var(--text); }
 .group header span { display: block; font-size: 0.8125rem; font-weight: 400; color: var(--text-2); }
 .group .body { flex: 1; display: flex; flex-direction: column; padding: 16px; }
 .group ol { margin: 0; padding-left: 1.25rem; display: grid; gap: 8px; color: var(--text-2); font-size: 0.9375rem; }
-.group .cmd { margin-top: 0; margin-bottom: 14px; }
+.group .cmd { margin: 8px 0 4px; }
+.group ol b, .facts b { color: var(--text); font-weight: 600; }
+.facts { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.facts li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; color: var(--text-2); font-size: 0.9375rem; text-wrap: pretty; }
+.facts li svg { margin-top: 3px; color: var(--hue); }
+.install > .help { margin-top: 28px; font-size: 1rem; }
 .group .needs { margin: 14px 0 0; font-size: 0.875rem; color: var(--dim); }
 .group .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 16px; }
 .g-ml { --hue: var(--w-model); }
@@ -393,10 +407,11 @@ main > :not(.wires) { position: relative; z-index: 1; }
   .step, .step.flip { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .step.flip > .node { order: 0; }
   .step { padding: 56px 20px; }
-  .groups { grid-template-columns: minmax(0, 1fr); }
+  .groups, .groups.two { grid-template-columns: minmax(0, 1fr); }
   .pair { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .gal-text { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .gal-text ul { grid-column: 1; grid-row: auto; margin-top: 18px; }
+  .gal-text .step-actions { margin-top: 20px; }
   .more { padding: 8px 20px 56px; }
   .cards { grid-template-columns: minmax(0, 1fr); max-width: 600px; }
   .also { grid-template-columns: minmax(0, 1fr); max-width: 600px; margin-top: 24px; }
@@ -434,7 +449,11 @@ main > :not(.wires) { position: relative; z-index: 1; }
   .hero .note h1 { font-size: 2.375rem; }
   .note .lead { margin-top: 12px; font-size: 1.0625rem; }
   .cmd { margin-top: 16px; }
-  .hero-actions .btn:not(.primary), .parts { display: none; }
+  /* (the command is for the PC with ComfyUI on it, and is under Install: a phone gets the three parts instead) */
+  .hero-actions .btn:not(.primary), .hero .cmd { display: none; }
+  .parts { gap: 0; margin-top: 12px; }
+  .parts li { min-height: 44px; align-items: center; line-height: 1.35; }
+  .asks > div { grid-template-columns: minmax(0, 1fr); }
   .step { padding: 48px 16px; }
   .install { padding: 64px 16px 72px; }
   .more { padding: 0 16px 48px; }
@@ -478,7 +497,7 @@ main > :not(.wires) { position: relative; z-index: 1; }
 @media print {
   :root {
     --canvas: #ffffff; --grid: #ffffff; --node: #ffffff; --node-head: #ffffff; --panel: #ffffff; --control: #ffffff; --panel-head: #ffffff;
-    --shot-bg: #ffffff; --panel-glass: #ffffff; --track: #dddddd; --line: #bbbbbb; --line-2: #999999;
+    --shot-bg: #ffffff; --panel-glass: #ffffff; --canvas-glass: #ffffff; --track: #dddddd; --line: #bbbbbb; --line-2: #999999;
     --text: #111111; --text-2: #222222; --dim: #555555; --link: #1a4fb0; --accent: #ffffff; --on-accent: #111111; --kofi: #ffffff; --on-kofi: #111111;
     --missing: #b91c1c; --missing-ink: #111111; --ok: #15803d; --moved: #92610a; --shadow-node: none; --shadow-node-soft: none;
     color-scheme: light;

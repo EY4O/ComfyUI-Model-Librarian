@@ -77,7 +77,7 @@
 
   // ---------------------------------------------------------------- the top bar's current tab follows the reader
   const tabs = [...document.querySelectorAll('.tabs a[href^="#"]')];
-  const sections = ["gallery", "install"].map((id) => document.getElementById(id)).filter(Boolean);  // (in page order, after the workflow)
+  const sections = tabs.map((t) => document.getElementById(t.hash.slice(1))).filter((s) => s && s.id !== "top");  // (those with a tab here, in page order)
   function currentTab() {
     if (!sections.length) return;
     const past = sections.filter((s) => s.getBoundingClientRect().top < innerHeight * 0.5);  // the last one reached

@@ -37,8 +37,8 @@ A model manager built around a shared models folder that works alongside LoRA Ma
 ## Capabilities and Constraints
 
 - Everything runs on the user's computer. The extension talks to the user's own ComfyUI (127.0.0.1/localhost, or an address they set), to CivitAI's public API without cookies, to the picture sites the user saves from, and to Danbooru's public API for a character's usual tags; nothing goes to the developer. `docs/privacy.html` lists every contact each part makes and was checked against the three codebases on 2026-12-21: recheck it when a part gains a feature that goes online. No analytics anywhere.
-- Every Comfy Registry version of Model Librarian is currently marked "Flagged" (reason unknown, as of 2026-10-26; 1.29.0 still is on 2026-12-21). Don't promise Registry or ComfyUI-Manager installs beyond what works.
-- Site scope (user's choice, 2026-10-26): one suite page plus `privacy.html`. Since 2026-12-22 also `changelog.html`: released versions only, added by hand when users can get them, small releases inside their version's entry. The READMEs remain the detailed documentation.
+- Every Comfy Registry version of Model Librarian is currently marked "Flagged" (reason unknown, as of 2026-10-26; 1.29.0 still is on 2026-12-21). Don't promise Registry or ComfyUI-Manager installs beyond what works. On 2026-12-25 `comfy node install` gives 1.30.9 while the Registry's page, and so ComfyUI-Manager, may still offer 1.29.0: the install steps name no version for either way.
+- Site scope: one suite page plus `privacy.html` (user's choice, 2026-10-26); `changelog.html` since 2026-12-22: released versions only, added by hand when users can get them, small releases inside their version's entry; and `gallery.html`, the Gallery's own page (user's choice, 2026-12-25). What the Gallery does is described there; the suite page keeps one section on it, with a link. The READMEs remain the detailed documentation.
 - Contact: iamlooneth@gmail.com (business email) and GitHub issues/Discussions. The user's personal email must never appear.
 
 ## Brand Commitments
