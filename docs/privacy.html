@@ -43,7 +43,7 @@
     <header class="node-head"><span class="dot"></span><span class="title">Note</span></header>
     <div class="node-body">
       <h1>Privacy policy</h1>
-      <p class="meta">Model Librarian, Model Librarian for Chrome and Model Librarian Gallery<br>Effective 25 December 2026</p>
+      <p class="meta">Model Librarian, Model Librarian for Chrome and Model Librarian Gallery<br>Effective 26 December 2026</p>
 
       <div class="summary">
         <h2>In short</h2>
@@ -118,7 +118,7 @@
       <p>When something goes wrong, it notes the error in a small log file on your computer, written to leave out file names, folder paths, prompts, addresses and keys. The Gallery never sends it anywhere. <strong>Copy details</strong> in Settings shows you what a bug report needs, including recent errors, and puts it on your clipboard for you to share if you choose.</p>
       <p>It also reads a few other places on your computer:</p>
       <ul>
-        <li><strong>Model Librarian's data folder</strong>, which it finds by itself. It reads the names of your model files and how often each was used, and shares your characters and recipes with it.</li>
+        <li><strong>Model Librarian's data folder</strong>, which it finds by itself. It reads the names of your model files and how often each was used, and shares your characters and recipes with it. From version 1.39, while it hasn't found that folder, it asks the ComfyUI on this computer where it is. From version 1.40, it also leaves a file there with how many of your pictures each model made, when the newest was made, and at what strengths with your average rating: no picture names, folders, prompts or tags. <strong>Settings</strong> has a switch that turns this off and removes the file.</li>
         <li><strong>Camera cards.</strong> It checks removable drives for a camera's picture folder, and reads or copies those pictures only when you use Import.</li>
         <li><strong>Windows' Downloads folder</strong>, in a library that includes illustrations: it lists the pictures there for New downloads, which you can turn off in <strong>Settings → New downloads</strong>. For those pictures and the library's own, it reads the note Windows keeps of where a file was downloaded from, and keeps it in the index.</li>
         <li><strong>Downloads\Model Librarian Gallery</strong>, where the Chrome extension saves. Pictures there are offered in New downloads. The small character and recipe files it leaves there are read, filed and deleted while the Gallery is open.</li>
@@ -129,7 +129,8 @@
         <li><strong>Recipes</strong>, which are off until you turn them on. A CivitAI link or a picture's link you paste is read from CivitAI or from that picture's site. Links the Chrome extension saved for the Gallery are read the same way while the Gallery is open. When you paste a link to a CivitAI post, the preview pictures to choose from load from CivitAI.</li>
         <li><strong>Links you click.</strong> Missing on a model opens a CivitAI search for its name in your browser, and an artist's or source link opens that page.</li>
       </ul>
-      <p>It also hands things to your own programs when you ask. <strong>Open in ComfyUI</strong>, <strong>Queue variations</strong>, <strong>Get it with Model Librarian</strong> and a recipe's Open buttons send the picture's file name with its workflow, or a prompt, settings, models and a small picture, to the ComfyUI address you set. <strong>Send to Eagle</strong> sends each file's location and name, its tags and characters, and its prompt, settings and models as a note, to Eagle at the address you set, which is this computer unless you change it.</p>
+      <p>It also hands things to your own programs when you ask. <strong>Open in ComfyUI</strong>, <strong>Queue variations</strong>, <strong>Get it with Model Librarian</strong> and a recipe's Open buttons send the picture's file name with its workflow, or a prompt, settings, models and a small picture, to the ComfyUI address you set. From version 1.43, <strong>Run through a workflow</strong> sends a copy of each picture you picked, with the workflow, to that address when you press Queue, and ComfyUI keeps the copies in its input folder. The address is this computer unless you change it. <strong>Send to Eagle</strong> sends each file's location and name, its tags and characters, and its prompt, settings and models as a note, to Eagle at the address you set, which is this computer unless you change it.</p>
+      <p>From version 1.44, <strong>Private</strong> keeps a folder, an album or a tag out of sight in the Gallery, and off a paired phone or tablet. It isn't encryption: the files stay where they are, and other programs show them.</p>
       <p>If you pair a phone or tablet, the Gallery serves your library to that paired device only, over your own Tailscale network or on your home network (unencrypted there, as Settings says before you agree). A paired device can look through the library and open the pictures at full size. It can rate, favourite, tag, write notes, set the artist, put pictures in albums and characters, move them to the Trash and put them back, and undo those changes. It can't change Settings or folders, move, rename or edit files, or empty the Trash. With HTTPS over Tailscale it can also save a picture to itself. If you turn on HTTPS over Tailscale, Tailscale gets a certificate for your PC's Tailscale name, and certificates are listed in public logs; the Gallery asks first.</p>
 
       <h2>Sharing and selling</h2>
