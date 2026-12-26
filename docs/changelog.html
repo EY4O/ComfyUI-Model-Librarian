@@ -552,8 +552,34 @@
   </section>
 
   <section class="node log log-ml" id="comfyui" aria-labelledby="h-comfyui">
-    <header class="node-head"><span class="dot"></span><h2 class="title" id="h-comfyui">Model Librarian</h2><span class="tag">ComfyUI custom nodes · v1.34</span></header>
+    <header class="node-head"><span class="dot"></span><h2 class="title" id="h-comfyui">Model Librarian</h2><span class="tag">ComfyUI custom nodes · v1.36</span></header>
     <div class="node-body">
+      <article id="comfyui-1-36">
+        <p class="ver"><b>1.36</b><span>26 December<br>up to 1.36.1</span></p>
+        <div>
+          <h3>Free up space</h3>
+          <ul>
+            <li class="added"><span>Added</span> <b>Free up space</b> under Storage lists leftovers, copies, old versions and models you don't use, with their sizes. What you tick goes to the Recycle Bin, or to the archive drive when you have one. Nothing is deleted for good</li>
+            <li class="added"><span>Added</span> One copy of a file always stays, compared byte by byte first. A file the Recycle Bin can't take stays where it is, and the list says why</li>
+            <li class="added"><span>Added</span> The Library's <b>Unused</b> filter also counts your own recipes, your characters' LoRAs, and models named in a workflow's notes and text boxes</li>
+            <li class="fixed"><span>Fixed</span> A model you ran, queued or saved in a workflow after the list was made stays</li>
+            <li class="fixed"><span>Fixed</span> Files that differ in more than the version, such as HighNoise and LowNoise, are no longer taken for an old and a new one</li>
+            <li class="fixed"><span>Fixed</span> <b>Fix moved paths</b> leaves your notes and links alone. One that ended in a model file's name was replaced by that name</li>
+            <li class="fixed"><span>Fixed</span> <b>Use in this workflow</b> sees a LoRA inside a subgraph and doesn't add it twice</li>
+          </ul>
+        </div>
+      </article>
+      <article id="comfyui-1-35">
+        <p class="ver"><b>1.35</b><span>26 December</span></p>
+        <div>
+          <h3>The new version in your workflows</h3>
+          <ul>
+            <li class="added"><span>Added</span> After a model is updated, the Library offers to put the new version in your saved workflows. You see the list first and pick the ones to change. Prompts and strengths stay as they are</li>
+            <li class="added"><span>Added</span> Every changed workflow is backed up, and <b>All saved workflows</b> has an Undo for each change</li>
+            <li class="added"><span>Added</span> The same for another version of a model you already have, from its details</li>
+          </ul>
+        </div>
+      </article>
       <article id="comfyui-1-34">
         <p class="ver"><b>1.34</b><span>26 December<br>up to 1.34.3</span></p>
         <div>
