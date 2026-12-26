@@ -294,6 +294,7 @@ def main():
     check("models folder" in (fc.status()["problem"] or "") and j["failed"] == 1 and not os.path.exists(inside),
           "a folder inside a models folder is refused (every copy would be listed as a second model)")
     plain = os.path.join(nvme, "ComfyUI", "models")  # (a plain ComfyUI's own models folder: its type folders are in it)
+    os.makedirs(plain)  # (there, as it always is: without a drive letter, a folder whose parent is missing counts as not connected)
     fp.models_dir = plain
     for bad, what in ((T.MODELS, "the shared models folder itself"), (os.path.dirname(T.MODELS), "a folder with the shared models folder inside it"),
                       (plain, "ComfyUI's own models folder"), (os.path.dirname(plain), "a folder with ComfyUI's own models folder inside it")):
@@ -313,7 +314,7 @@ def main():
     fc.reset()
     st = fc.status()
     check(st["dir"] is None and "full path" in (st["problem"] or ""), "a relative folder is refused")
-    smf.config.save({"fast_dir": "Q:\\definitely-not-here\\cache"})
+    smf.config.save({"fast_dir": "Q:\\definitely-not-here\\cache" if os.name == "nt" else "/definitely-not-here/cache"})
     fc.reset()
     j = add("loras", name)
     its = scan_items()

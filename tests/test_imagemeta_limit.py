@@ -78,7 +78,9 @@ def main():
     tracemalloc.stop()
     check("workflow" not in got, f"a {len(pic) // 1024} KB picture whose value unpacks to 200 MB: the value is dropped "
           f"({'dropped' if 'workflow' not in got else 'kept, %d MB of text' % (len(got['workflow']) // MB)})")
-    check(peak < 2 * LIMIT, f"...and reading it never took more than the limit allows ({peak // MB} MB at most, {time.time() - t0:.1f} s)")
+    # (unpacking keeps the blocks and the joined result for a moment: twice the limit and a little more with plain zlib,
+    # as in ComfyUI's Python, less with the zlib-ng of Python 3.14 and later. Without a limit it would be 200 MB and more.)
+    check(peak < 3 * LIMIT, f"...and reading it never took more than the limit allows ({peak / MB:.1f} MB at most, {time.time() - t0:.1f} s)")
     check(got.get("parameters") == "still here", "...while the picture's other values are still read")
     del got
     got = im.read(png(itxt("prompt", bomb), text("parameters", b"still here")))["text"]
