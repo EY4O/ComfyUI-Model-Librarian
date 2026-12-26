@@ -105,16 +105,16 @@
         <div>
           <h3>Counts for Model Librarian</h3>
           <ul>
-            <li class="added"><span>Added</span> Counts how many pictures each model made and at what strength, for a coming version of Model Librarian to show. Counts only, on your PC, with a switch in Settings</li>
+            <li class="added"><span>Added</span> Counts how many pictures each model made and at what strength, for Model Librarian 1.34 or newer to show. Counts only, on your PC, with a switch in Settings</li>
           </ul>
         </div>
       </article>
       <article id="gallery-1-39">
         <p class="ver"><b>1.39</b><span>26 December</span></p>
         <div>
-          <h3>Ready for the next Model Librarian</h3>
+          <h3>Finds every model</h3>
           <ul>
-            <li class="added"><span>Added</span> Will find your models in every folder ComfyUI has, and say Archived instead of Missing, once Model Librarian 1.33 is out</li>
+            <li class="added"><span>Added</span> Finds your models in every folder ComfyUI has, and says Archived instead of Missing (with Model Librarian 1.33 or newer)</li>
           </ul>
         </div>
       </article>
@@ -537,10 +537,53 @@
   </section>
 
   <section class="node log log-ml" id="comfyui" aria-labelledby="h-comfyui">
-    <header class="node-head"><span class="dot"></span><h2 class="title" id="h-comfyui">Model Librarian</h2><span class="tag">ComfyUI custom nodes · v1.30</span></header>
+    <header class="node-head"><span class="dot"></span><h2 class="title" id="h-comfyui">Model Librarian</h2><span class="tag">ComfyUI custom nodes · v1.34</span></header>
     <div class="node-body">
+      <article id="comfyui-1-34">
+        <p class="ver"><b>1.34</b><span>26 December<br>up to 1.34.3</span></p>
+        <div>
+          <h3>Your pictures with a model</h3>
+          <ul>
+            <li class="added"><span>Added</span> With Model Librarian Gallery 1.40 or newer on the same PC, a model says how many of your pictures were made with it, when the last one was, and at what strength</li>
+            <li class="fixed"><span>Fixed</span> Saved workflows find their models again in current ComfyUI. After Organize moved a model, a repaired workflow could still open with the old name. <b>Fix moved paths</b> under <b>All saved workflows</b> finishes the ones an earlier version repaired only half</li>
+          </ul>
+        </div>
+      </article>
+      <article id="comfyui-1-33">
+        <p class="ver"><b>1.33</b><span>26 December</span></p>
+        <div>
+          <h3>The Gallery finds every model</h3>
+          <ul>
+            <li class="added"><span>Added</span> Tells the Gallery on the same PC which folders your models are in, the archive too, so it no longer calls a model missing that you have (with Gallery 1.39 or newer)</li>
+          </ul>
+        </div>
+      </article>
+      <article id="comfyui-1-32">
+        <p class="ver"><b>1.32</b><span>26 December</span></p>
+        <div>
+          <h3>Use a LoRA in the open workflow</h3>
+          <ul>
+            <li class="added"><span>Added</span> <b>Use in this workflow</b> on a LoRA adds a loader for it, wires it in and puts its trigger words in the prompt. One Ctrl+Z takes it all back</li>
+            <li class="added"><span>Added</span> Uses LoRA Manager's loader or rgthree's Power Lora Loader when the workflow has one</li>
+            <li class="added"><span>Added</span> Asks first when the workflow loads several models, or the LoRA is made for another base model</li>
+          </ul>
+        </div>
+      </article>
+      <article id="comfyui-1-31">
+        <p class="ver"><b>1.31</b><span>26 December</span></p>
+        <div>
+          <h3>Get what's missing</h3>
+          <ul>
+            <li class="added"><span>Added</span> One button searches for every model a workflow is missing and shows them in one window, with size, folder, source and the room on your drive. Nothing is downloaded before you say so</li>
+            <li class="added"><span>Added</span> Only exact matches start ticked. A similar name, or two different files with one name, are left to you</li>
+            <li class="added"><span>Added</span> Uses the files you already have, and takes a link you paste for what it didn't find</li>
+            <li class="added"><span>Added</span> Says beforehand when a file may need your CivitAI key or HuggingFace token, and takes it right there</li>
+            <li class="fixed"><span>Fixed</span> Retry could join two different files into one model, when the file at the link had changed and the drive was full at that moment</li>
+          </ul>
+        </div>
+      </article>
       <article id="comfyui-1-30">
-        <p class="ver"><b>1.30</b><span>25 December<br>up to 1.30.10</span></p>
+        <p class="ver"><b>1.30</b><span>25 and 26 December<br>up to 1.30.13</span></p>
         <div>
           <h3>A fast drive</h3>
           <ul>
@@ -557,6 +600,10 @@
             <li class="fixed"><span>Fixed</span> A stopped download only goes on from a part it can check</li>
             <li class="fixed"><span>Fixed</span> Turning CivArchive off stops every lookup</li>
             <li class="fixed"><span>Fixed</span> A lookup that failed is no longer shown as “nothing found”</li>
+            <li class="fixed"><span>Fixed</span> ComfyUI no longer stands still while Model Librarian waits for a slow or sleeping drive</li>
+            <li class="fixed"><span>Fixed</span> A download is only called “in your library” when it is the very same file, and you are told when another file has its name</li>
+            <li class="fixed"><span>Fixed</span> Downloads that run side by side no longer fill the drive together, and one that is too big no longer stops the others</li>
+            <li class="fixed"><span>Fixed</span> The window can be read on light themes and fits a narrow screen</li>
             <li class="changed"><span>Changed</span> The once-a-day check for newer versions is off until you turn it on, unless you had saved your Settings before</li>
             <li class="changed"><span>Changed</span> Pages on other websites no longer get an answer from Model Librarian</li>
           </ul>
