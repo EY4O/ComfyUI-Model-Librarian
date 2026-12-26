@@ -26,6 +26,19 @@ def read(p):
         return f.read()
 
 
+def make_link(target, link):
+    """A folder that is a link to another one: a junction on Windows (no special rights needed)."""
+    if sys.platform == "win32":
+        import _winapi
+        _winapi.CreateJunction(target, link)
+    else:
+        os.symlink(target, link)
+
+
+def drop_link(link):
+    os.rmdir(link) if sys.platform == "win32" else os.remove(link)
+
+
 def main():
     base, user = T.fake_install("Fast")
     nvme = tempfile.mkdtemp(prefix="smf_nvme_")
@@ -306,7 +319,50 @@ def main():
         check("models folder" in (fc.status()["problem"] or "") and j["failed"] == 1 and "models folder" in j["results"][0]["error"]
               and not info["connected"] and "fast" not in its[0] and not os.path.exists(os.path.join(bad, "fast-drive.json"))
               and not os.path.exists(os.path.join(bad, "loras")), f"{what} is refused: copies would land where ComfyUI lists models")
+    # ---- ...nor through a link: what counts is where a path leads
+    links = os.path.join(nvme, "links")
+    os.makedirs(links)
+    os.makedirs(os.path.join(plain, "loras"))
+    before = sorted(os.listdir(T.LORA))
+    for i, (target, below, what) in enumerate(((plain, "", "a link to ComfyUI's own models folder"), (T.LORA, "", "a link to a folder of one type"),
+                                               (plain, "loras", "a folder reached through such a link"), (plain, "cache", "a new folder reached through such a link"),
+                                               (os.path.dirname(plain), "", "a link to a folder with a models folder inside it"))):
+        ln = os.path.join(links, f"l{i}")
+        make_link(target, ln)
+        smf.config.save({"fast_dir": os.path.join(ln, below) if below else ln})
+        fc.reset()
+        j = add("loras", name)
+        info = fc.annotate(scan_items())
+        check("through a link" in (fc.status()["problem"] or "") and j["failed"] == 1 and "through a link" in j["results"][0]["error"] and not info["connected"]
+              and os.listdir(os.path.join(plain, "loras")) == [] and os.listdir(plain) == ["loras"] and sorted(os.listdir(T.LORA)) == before,
+              f"{what} is refused, and nothing is written behind it")
+        drop_link(ln)
+    # the other way round: the models folder is the link, and it leads into the fast folder
+    real = os.path.join(nvme, "Real", "models")
+    os.makedirs(real)
+    fp.models_dir = os.path.join(links, "models")
+    make_link(real, fp.models_dir)
+    for bad, what in ((real, "the folder a linked models folder leads to"), (os.path.dirname(real), "a folder with that one inside it")):
+        smf.config.save({"fast_dir": bad})
+        fc.reset()
+        j = add("loras", name)
+        check("through a link" in (fc.status()["problem"] or "") and j["failed"] == 1 and os.listdir(real) == [], f"{what} is refused")
+    drop_link(fp.models_dir)
     del fp.models_dir
+    # a link to an ordinary folder is as good as the folder
+    apart = os.path.join(nvme, "Apart")
+    os.makedirs(apart)
+    ln = os.path.join(links, "apart")
+    make_link(apart, ln)
+    smf.config.save({"fast_dir": ln})
+    fc.reset()
+    j = add("loras", name)
+    lcopy = os.path.join(ln, "loras", name)
+    check(fc.status()["problem"] is None and j["ok"] == 1 and fp.get_full_path("loras", name) == lcopy and read(lcopy) == read(style),
+          "a link to a folder of its own still works as the fast drive")
+    j = run("remove", [key])
+    check(j["ok"] == 1 and not os.path.exists(lcopy) and os.path.exists(style), "...and copies are taken off it again")
+    drop_link(ln)
     drive = os.path.splitdrive(nvme)[0] + os.sep  # ("E:\\": a whole drive as the fast folder, or as a models folder)
     check(fc._under(nvme, drive) and fc._under(drive, drive) and fc._within(os.path.join(drive, "loras", "x.safetensors"), drive)
           and not fc._under(drive, nvme) and not fc._under(nvme + "2", nvme), "inside a folder: a whole drive counts as a folder too, a name that only starts the same doesn't")
@@ -384,11 +440,7 @@ def main():
     os.makedirs(out_dir)
     link = os.path.join(fastdir, "loras", "Linked")
     os.makedirs(os.path.dirname(link), exist_ok=True)
-    if sys.platform == "win32":
-        import _winapi
-        _winapi.CreateJunction(out_dir, link)
-    else:
-        os.symlink(out_dir, link)
+    make_link(out_dir, link)
     j = add("loras", os.path.join("Linked", "z.safetensors"))
     check(j["failed"] == 1 and "leads out" in j["results"][0]["error"] and os.listdir(out_dir) == [], f"a copy isn't made through a link that leads out of the fast folder ({j.get('results')})")
     behind = put(out_dir, "z.safetensors", b"someone's file")
@@ -398,7 +450,7 @@ def main():
     check(fc._delete_copy(fastdir, zkey) and read(behind) == b"someone's file" and os.path.isdir(link) and not fc._read(fastdir),
           "...and a file behind such a link isn't deleted: it's only taken off the list")
     os.remove(behind)
-    os.rmdir(link) if sys.platform == "win32" else os.remove(link)
+    drop_link(link)
     shutil.rmtree(os.path.dirname(linked))
 
     # ---- HTTP

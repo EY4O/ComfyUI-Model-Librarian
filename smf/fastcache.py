@@ -172,12 +172,17 @@ def _model_folders() -> list[str]:
 def misplaced(d: str) -> str | None:
     """Why this folder can't be the fast drive: it's inside a folder models are listed from, or one of those
     is inside it. Either way a copy can land where ComfyUI lists models: it would be listed as a second
-    model, and ComfyUI would find it by itself, without asking whether its original is still the same file."""
+    model, and ComfyUI would find it by itself, without asking whether its original is still the same file.
+    Asked of the paths as written and of where they really lead: either one may be a link (a junction)."""
     for r in _model_folders():
         if _under(d, r):
             return f"The fast drive folder is inside a models folder ({r}): give it a folder of its own."
         if _under(r, d):
             return f"The fast drive folder has a models folder inside it ({r}): give it a folder of its own."
+        if _within(d, r):
+            return f"The fast drive folder is inside a models folder, through a link ({r}): give it a folder of its own."
+        if _within(r, d):
+            return f"The fast drive folder has a models folder inside it, through a link ({r}): give it a folder of its own."
     return None
 
 
