@@ -54,6 +54,19 @@ export async function lmRescan(folders = Object.keys(LM_PREFIX), { full = false 
   }
 }
 
+// Changes to the open workflow that Ctrl+Z takes back in one step
+export function asOneStep(change) {
+  const tracker = ctx.app.extensionManager?.workflow?.activeWorkflow?.changeTracker;
+  const group = !!(tracker?.beforeChange && tracker?.afterChange);
+  if (group) tracker.beforeChange();
+  try {
+    return change();
+  } finally {
+    try { group ? tracker.afterChange() : tracker?.checkState?.(); } catch {}
+    ctx.app.canvas?.setDirty?.(true, true);
+  }
+}
+
 export function apiUrl(path) {
   return ctx.api.apiURL ? ctx.api.apiURL("/sm-fetcher" + path) : "/api/sm-fetcher" + path;
 }

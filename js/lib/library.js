@@ -5,6 +5,7 @@ import { startDownload, onJobsChange, waitingFor, isRunning, jobs as allJobs, po
 import { SORTS, sourceOf, filterEntries, sortEntries, stars, ago, autoCheckOn, identifyNotice, updatesNotice } from "./libview.js";
 import { assess, recommend, gpuName, needsTextEncoder, textEncoderOf, MARK } from "./fit.js";
 import { pickCharacter, linkLora, loraLabel } from "./characters.js";
+import { useInWorkflow } from "./useloraComfy.js";
 
 const TYPE_LABEL = {
   loras: "LORA", checkpoints: "CKPT", diffusion_models: "UNET", embeddings: "EMB", controlnet: "CN",
@@ -184,6 +185,7 @@ function card(e) {
       e.page_url ? h("a.smf-icon", { href: e.page_url, target: "_blank", rel: "noopener", title: "Open on CivitAI", onclick: (ev) => ev.stopPropagation() }, "🌐") : null,
       e.trained_words?.length ? h("button.smf-icon", { title: "Copy trigger words: " + e.trained_words.join(", "), onclick: (ev) => { ev.stopPropagation(); copy(e.trained_words.join(", "), "Trigger words copied"); } }, "✎") : null,
       h("button.smf-icon", { title: "Copy file name", onclick: (ev) => { ev.stopPropagation(); copy(e.rel, "File name copied"); } }, "⧉"),
+      e.section === "loras" ? h("button.smf-icon", { title: "Use in this workflow: adds a loader for it and its trigger words", onclick: (ev) => { ev.stopPropagation(); useInWorkflow(e); } }, "＋") : null,
       e.section === "loras" ? h("button.smf-icon", { title: "Use for one of your characters (Character Select loads it)", onclick: (ev) => { ev.stopPropagation(); useForCharacter(e); } }, "👤") : null,
       fetchBtn),
     h("div.smf-card-bottom",
@@ -238,6 +240,7 @@ function modelDialog(e) {
         h("span.smf-spacer"),
         e.page_url ? h("a.smf-btn.small", { href: e.page_url, target: "_blank", rel: "noopener" }, e.model_id ? "CivitAI ↗" : "Page ↗") : null,
         e.hf ? h("button.smf-btn.small.ghost", { onclick: () => { close(); hfDialog(e); } }, "🤗 Details") : null,
+        e.section === "loras" ? h("button.smf-btn.small.primary", { onclick: () => useInWorkflow(e), title: "Adds a loader for it to the open workflow, and its trigger words to the prompt" }, "Use in this workflow") : null,
         e.section === "loras" ? h("button.smf-btn.small.ghost", { onclick: () => useForCharacter(e), title: "Character Select loads it for that character" }, "Use for character…") : null,
         h("button.smf-btn.small.ghost", { onclick: close, title: "Close" }, "×")),
       row("File", e.rel), row("Size", fmtSize(e.size)), row("Base model", [e.base_label, e.family && e.family !== e.base_label ? `(${e.family})` : ""].filter(Boolean).join(" ")),

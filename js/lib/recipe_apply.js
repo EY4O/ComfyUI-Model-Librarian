@@ -34,11 +34,11 @@ const PROMPT_NAMES = ["text", "prompt", "text_g", "text_l", "clip_l", "t5xxl"];
 const TEXT_NAMES = [...PROMPT_NAMES, "positive", "wildcard_text", "string", "value", "text_positive"];
 const isTextWidget = (w) => typeof w.value === "string" && (TEXT_NAMES.includes(w.name) || w.type === "customtext" || !!w.options?.multiline);
 const textWidgets = (n) => (n.widgets || []).filter(isTextWidget);
-const widget = (n, name) => (n.widgets || []).find((w) => w.name === name);
-const nodesOf = (graph) => graph._nodes || graph.nodes || [];
+export const widget = (n, name) => (n.widgets || []).find((w) => w.name === name);
+export const nodesOf = (graph) => graph._nodes || graph.nodes || [];
 const BYPASS = 4;
 
-function setValue(w, v) {
+export function setValue(w, v) {
   if (!w) return;
   w.value = v;
   w.callback?.(v);
@@ -63,7 +63,7 @@ function inputNode(graph, node, slot) {
   return l ? graph.getNodeById(l.origin_id) : null;
 }
 
-function linkById(graph, id) {
+export function linkById(graph, id) {
   const L = graph.links;
   return L instanceof Map ? L.get(id) : L?.[id];
 }
@@ -83,12 +83,12 @@ function upstreamText(graph, node, inputName, depth = 0) {
   return null;
 }
 
-const outSlot = (n, type) => (n.outputs || []).findIndex((o) => o.type === type);
-const lmLoader = (n) => /LoraManager/.test(n.type || "") && !/Randomizer/.test(n.type || "") && widget(n, "loras");
+export const outSlot = (n, type) => (n.outputs || []).findIndex((o) => o.type === type);
+export const lmLoader = (n) => /LoraManager/.test(n.type || "") && !/Randomizer/.test(n.type || "") && widget(n, "loras");
 
 // Inserts a LoraLoader right after `after` (a checkpoint or LoRA loader): its
 // MODEL and CLIP consumers are moved onto the new node.
-function insertLoader(graph, after, createNode) {
+export function insertLoader(graph, after, createNode) {
   const n = createNode("LoraLoader");
   if (!n) return null;
   graph.add(n);

@@ -1,6 +1,6 @@
 // "Workflow" tab: scan the open graph, resolve + download missing models,
 // repoint moved files and swap oversized UNets for GGUF quants.
-import { call, ctx, h, clear, fmtSize, toast, pill, spinner, copy } from "./util.js";
+import { call, ctx, h, clear, fmtSize, toast, pill, spinner, copy, asOneStep } from "./util.js";
 import { startDownload, onJobsChange, waitingFor } from "./downloads.js";
 import { openSheet, judge } from "./getmissing.js";
 import { runTidy, ARRANGE } from "./tidyComfy.js";
@@ -34,6 +34,7 @@ const saved = () => state.scope === "saved";
 const itemKey = (it) => `${it.folder}|${it.value.toLowerCase()}`;
 
 // ---------------------------------------------------------------- graph walk
+export const allGraphs = (root) => graphs(root);
 function graphs(root) {
   const out = [root];
   const subs = root?.subgraphs ?? root?._subgraphs;
@@ -847,7 +848,7 @@ function openPrompts() {
   return root ? graphs(root).flatMap((g) => positivePrompts(g)) : [];
 }
 
-function setText(source, value) {
+export function setText(source, value) {
   source.widget.value = value;
   try { source.widget.callback?.(value, ctx.app.canvas, source.node); } catch {}
   source.node.setDirtyCanvas?.(true, true);
@@ -855,11 +856,8 @@ function setText(source, value) {
 
 function addTriggers(words) {
   const prompts = openPrompts();
-  const n = addToPrompts(words, prompts, setText);
+  const n = asOneStep(() => addToPrompts(words, prompts, setText));
   if (!n) return toast("info", "Trigger words", "They're already in the prompt.", 2500);
-  const tracker = ctx.app.extensionManager?.workflow?.activeWorkflow?.changeTracker;
-  try { tracker?.captureCanvasState ? tracker.captureCanvasState() : tracker?.checkState?.(); } catch {}
-  ctx.app.canvas?.setDirty?.(true, true);
   toast("success", "Trigger words added", `${words.join(", ")} · in ${n} prompt${n === 1 ? "" : "s"} · Ctrl+Z takes them out`, 4000);
   render();
 }

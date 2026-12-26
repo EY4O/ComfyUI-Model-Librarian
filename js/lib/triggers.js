@@ -45,16 +45,17 @@ const TEXT_INPUT = /^(text|text_g|prompt|positive|string|value)$/i;
 /**
  * The positive prompts: each sampler's `positive` input followed back through conditioning nodes to the
  * text that makes it. A text box fed by another node (a String node, a prompt tool) is followed to that node.
+ * @param only  which samplers count (all of them, if left out)
  * @returns {{sources: {node, widget}[]}[]}  one per distinct prompt; a prompt may be built from several texts
  */
-export function positivePrompts(graph) {
+export function positivePrompts(graph, only = () => true) {
   const nodes = graph?._nodes ?? graph?.nodes ?? [];
   const byId = (id) => graph.getNodeById?.(id) ?? nodes.find((n) => n.id === id);
   const link = (id) => (id == null ? null : graph.getLink?.(id) ?? (graph.links?.get ? graph.links.get(id) : graph.links?.[id]));
   const from = (inp) => byId(link(inp.link)?.origin_id);
   const prompts = [], used = new Set();
   for (const sampler of nodes) {
-    if (OFF(sampler)) continue;
+    if (OFF(sampler) || !only(sampler)) continue;
     // a sampler's positive, or a guider's conditioning (Flux's BasicGuider)
     const pos = (sampler.inputs ?? []).find((i) => i.link != null && (i.name === "positive" || (i.name === "conditioning" && /Guider/i.test(sampler.type || ""))));
     if (!pos) continue;

@@ -95,6 +95,7 @@ The run keeps to the repository: the suites' throwaway folders go into `tests/ou
 | `test_tidy.mjs` | Arrange → Tidy in place on crowded sample graphs (frontend) |
 | `test_reorganize.mjs` | Arrange → Rebuild from connections: a layered layout (frontend) |
 | `test_triggers.mjs` | trigger words: finding the positive prompt, checking and adding words (frontend) |
+| `test_uselora.mjs` | "Use in this workflow" (`js/lib/uselora.js`): where a LoRA is wired in (plain, model only, split wires, two models, subgraphs), LoRA Manager's and rgthree's lists, what is refused before anything changes, one undo step |
 | `test_compare.mjs` | Compare a LoRA's strengths: copies of everything after the LoRA, one per strength (frontend) |
 | `test_organize.py` | Organize, Undo and duplicates: the plan, moves with sidecars, refusals, an Undo that can't finish keeps the run, the history written before the first move, ComfyUI closed mid-run and mid-copy, moves between drives (stand-in, verified copy), duplicate requests the server refuses, the keeper, the two routes |
 | `test_organize.mjs` | the Duplicates selection and keeper, the Undo question and notice, the Storage tab's background notices (frontend) |

@@ -2,6 +2,10 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.32** — Use a LoRA in the open workflow
+  - **Use in this workflow** on a LoRA in the Library adds a loader for it, wired in behind the model and the LoRAs that are there, and puts its trigger words in the prompt. One Ctrl+Z takes it all back
+  - Uses LoRA Manager's loader or rgthree's Power Lora Loader when the workflow has one
+  - Asks first when the workflow loads several models, when the LoRA is made for another base model, or when it has several sets of trigger words
 - **1.31** — Get what's missing
   - One button in the Workflow tab searches for every missing model, then shows them in one window: size, folder, source, and the room on your drive. Nothing is downloaded before you say so
   - Only exact matches start ticked. A similar name, a name many models share, or two different files with one name are left to you

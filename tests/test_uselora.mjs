@@ -1,0 +1,160 @@
+// "Use in this workflow" (js/lib/uselora.js): where a LoRA goes in the open workflow, and what is refused before anything changes.
+import { pathToFileURL, fileURLToPath } from "node:url";
+const PLUGIN = process.argv[2] || fileURLToPath(new URL("..", import.meta.url));
+const at = (p) => import(pathToFileURL(PLUGIN + "/js/lib/" + p).href);
+const U = await at("uselora.js"), T = await at("triggers.js"), { ctx, asOneStep } = await at("util.js");
+let fail = 0;
+const eq = (a, b, m) => { const c = JSON.stringify(a) === JSON.stringify(b); console.log((c ? "PASS " : "FAIL ") + m + (c ? "" : ` got ${JSON.stringify(a)}`)); if (!c) fail++; };
+
+// ---- a tiny LiteGraph
+const LORAS = ["soft_pastel.safetensors", "Illustrious\\ink.safetensors", "Flux\\ink.safetensors"];
+const MC = [["model", "MODEL"], ["clip", "CLIP"]], M = [["model", "MODEL"]];
+const SPECS = {
+  CheckpointLoaderSimple: { w: { ckpt_name: "Illustrious\\il_v2.safetensors" }, out: ["MODEL", "CLIP", "VAE"] },
+  UNETLoader: { w: { unet_name: "flux.safetensors" }, out: ["MODEL"] },
+  NunchakuFluxDiTLoader: { w: { model_path: "svdq.safetensors" }, out: ["MODEL"] },
+  NunchakuFluxLoraLoader: { w: { lora_name: LORAS, lora_strength: 1 }, in: M, out: ["MODEL"] },
+  LoraLoader: { w: { lora_name: LORAS, strength_model: 0.4, strength_clip: 0.4 }, in: MC, out: ["MODEL", "CLIP"] },
+  LoraLoaderModelOnly: { w: { lora_name: LORAS, strength_model: 0.4 }, in: M, out: ["MODEL"] },
+  ModelSamplingFlux: { w: { max_shift: 1 }, in: M, out: ["MODEL"] },
+  CLIPTextEncode: { w: { text: "a cat" }, in: [["clip", "CLIP"]], out: ["CONDITIONING"] },
+  KSampler: { w: { seed: 0 }, in: [["model", "MODEL"], ["positive", "CONDITIONING"], ["negative", "CONDITIONING"]], out: ["LATENT"] },
+  "Lora Loader (LoraManager)": { w: { text: "<lora:old:0.5>", loras: null }, in: MC, out: ["MODEL", "CLIP"] },
+  "Power Lora Loader (rgthree)": { w: {}, in: MC, out: ["MODEL", "CLIP"] },
+};
+function graph() {
+  const g = { _nodes: [], links: new Map(), next: 1, getNodeById: (id) => g._nodes.find((n) => n.id === id), add: (n) => { n.id ??= 100 + g._nodes.length; g._nodes.push(n); } };
+  g.make = (type, id, pos = [0, 0]) => {
+    const s = SPECS[type];
+    if (!s) return null;
+    const n = { id, type, mode: 0, pos, size: [200, 100],
+      widgets: Object.entries(s.w).map(([name, v]) => (Array.isArray(v) ? { name, value: v[0], options: { values: v } } : { name, value: v, options: {} })),
+      inputs: (s.in || []).map(([name, type]) => ({ name, type, link: null })), outputs: s.out.map((type) => ({ type, links: [] })) };
+    if (type.startsWith("Lora Loader")) n.widgets[1].value = [{ name: "old", strength: 0.5, clipStrength: 0.5, active: true }];
+    if (type.startsWith("Power")) n.addNewLoraWidget = (lora) => { const w = { name: "lora_" + (n.widgets.length + 1), value: { on: true, lora, strength: 1, strengthTwo: null } }; n.widgets.push(w); return w; };
+    n.connect = (slot, target, tslot) => {
+      const old = target.inputs[tslot].link;
+      if (old != null) {
+        const l = g.links.get(old), o = g.getNodeById(l.origin_id);
+        o.outputs[l.origin_slot].links = o.outputs[l.origin_slot].links.filter((x) => x !== old);
+        g.links.delete(old);
+      }
+      const lid = g.next++;
+      g.links.set(lid, { id: lid, origin_id: n.id, origin_slot: slot, target_id: target.id, target_slot: tslot });
+      n.outputs[slot].links.push(lid);
+      target.inputs[tslot].link = lid;
+    };
+    if (id != null) g._nodes.push(n);
+    return n;
+  };
+  // a chain on MODEL, by node
+  g.chain = (...ns) => { ns.slice(1).forEach((n, i) => ns[i].connect(ns[i].outputs.findIndex((o) => o.type === "MODEL"), n, n.inputs.findIndex((x) => x.type === "MODEL"))); return g; };
+  return g;
+}
+const from = (g, n, name) => { const l = g.links.get(n.inputs.find((i) => i.name === name).link); return l && g.getNodeById(l.origin_id); };
+const w = (n, name) => n.widgets.find((x) => x.name === name).value;
+const ink = { name: "Illustrious\\ink.safetensors", stem: "ink", strength: 1 };
+const use = (g, lora = ink) => { const p = U.places([g]).places; return { p, r: U.addLora(p[0], lora, (t) => g.make(t)) }; };
+const state = (g) => JSON.stringify([g._nodes.map((n) => [n.id, n.mode, n.widgets, n.inputs]), [...g.links]]);
+
+// ---- a checkpoint that already has one LoRA
+{
+  const g = graph(), ck = g.make("CheckpointLoaderSimple", 1), lo = g.make("LoraLoader", 2), a = g.make("CLIPTextEncode", 3), b = g.make("CLIPTextEncode", 4), ks = g.make("KSampler", 5);
+  g.chain(ck, lo, ks); ck.connect(1, lo, 1); lo.connect(1, a, 0); lo.connect(1, b, 0); a.connect(0, ks, 1); b.connect(0, ks, 2);
+  const { p, r } = use(g), n = r.node;
+  eq([p.length, p[0].label, p[0].folder], [1, "il_v2", "checkpoints"], "one place: behind the checkpoint");
+  eq([n.type, from(g, ks, "model") === n, from(g, a, "clip") === n, from(g, b, "clip") === n, from(g, n, "model") === lo, from(g, n, "clip") === lo], ["LoraLoader", true, true, true, true, true], "wired in behind the workflow's LoRA, model and CLIP");
+  eq([w(n, "lora_name"), w(n, "strength_model"), w(n, "strength_clip")], [ink.name, 1, 1], "the file ComfyUI lists, at 1");
+  eq([w(lo, "lora_name"), w(lo, "strength_model")], ["soft_pastel.safetensors", 0.4], "the LoRA that was there is as it was");
+  eq(U.already(U.places([g]).places[0], true, ink).on, true, "then it is in the workflow");
+  eq(U.already(p[0], true, { name: "Flux/ink.safetensors", stem: "ink" }), null, "a LoRA of the same name in another folder isn't");
+}
+// ---- diffusion model, no CLIP of its own, a model patch before the sampler
+{
+  const g = graph(), un = g.make("UNETLoader", 1), ms = g.make("ModelSamplingFlux", 2, [40, 180]), ks = g.make("KSampler", 3);
+  g.chain(un, ms, ks);
+  const { r } = use(g, { ...ink, name: "Flux/ink.safetensors" });
+  eq([r.node.type, from(g, ms, "model") === r.node, from(g, r.node, "model") === un, w(r.node, "lora_name")], ["LoraLoaderModelOnly", true, true, "Flux\\ink.safetensors"], "model only: before the model patch, a / or \\ in the name is the same");
+  eq(r.node.pos[1] >= 280, true, "it doesn't cover the node that was there");
+}
+// ---- a checkpoint used only for its model
+{
+  const g = graph(), ck = g.make("CheckpointLoaderSimple", 1), ks = g.make("KSampler", 3);
+  eq(use(g.chain(ck, ks)).r.node.type, "LoraLoaderModelOnly", "a checkpoint whose CLIP isn't used gets a model-only loader");
+}
+// ---- one model, two samplers, one of them with its own LoRA: behind the model, so both get it
+{
+  const g = graph(), un = g.make("UNETLoader", 1), lo = g.make("LoraLoaderModelOnly", 2), k1 = g.make("KSampler", 3), k2 = g.make("KSampler", 4);
+  g.chain(un, lo, k1).chain(un, k2);
+  const { p, r } = use(g);
+  eq([p.length, from(g, k2, "model") === r.node, from(g, lo, "model") === r.node, from(g, k1, "model") === lo], [1, true, true, true], "where the wire splits, both sides get it");
+}
+// ---- two models (Wan's high and low noise)
+{
+  const g = graph(), hi = g.make("UNETLoader", 1), lo = g.make("UNETLoader", 2), k1 = g.make("KSampler", 3), k2 = g.make("KSampler", 4), a = g.make("CLIPTextEncode", 5), b = g.make("CLIPTextEncode", 6);
+  g.chain(hi, k1).chain(lo, k2); a.connect(0, k1, 1); b.connect(0, k2, 1);
+  const p = U.places([g]).places;
+  eq(p.map((x) => x.source.id), [1, 2], "two models: a place for each");
+  U.addLora(p[1], ink, (t) => g.make(t));
+  eq([from(g, k1, "model") === hi, from(g, k2, "model").type], [true, "LoraLoaderModelOnly"], "only the one you picked gets it");
+  const now = U.places([g]).places;
+  eq(now.map((x) => !!U.already(x, false, ink)), [false, true], "each knows whether it has it");
+  T.addToPrompts(["inky"], T.positivePrompts(g, (n) => now[1].reached.has(n)), (s, v) => (s.widget.value = v));
+  eq([w(a, "text"), w(b, "text")], ["a cat", "inky, a cat"], "trigger words go to that model's prompt");
+}
+// ---- LoRA Manager's and rgthree's lists
+{
+  const g = graph(), ck = g.make("CheckpointLoaderSimple", 1), lm = g.make("Lora Loader (LoraManager)", 2), ks = g.make("KSampler", 3);
+  const { r } = use(g.chain(ck, lm, ks));
+  eq([r.how, g._nodes.length, w(lm, "loras").map((l) => [l.name, l.strength, l.active]), w(lm, "text")], ["list", 3, [["old", 0.5, true], ["ink", 1, true]], "<lora:old:0.5> <lora:ink:1>"], "LoRA Manager's loader: added to its list, the others kept");
+  lm.widgets[1].value = [{ name: "ink", active: false }];
+  const had = U.already(U.places([g]).places[0], true, ink);
+  had.enable();
+  eq([had.on, w(lm, "loras")[0].active], [false, true], "one that is in the list, turned off, is turned on");
+  lm.mode = 4;
+  eq(use(g).r.node.type, "LoraLoader", "a bypassed list isn't used: a loader behind it is");
+}
+{
+  const g = graph(), ck = g.make("CheckpointLoaderSimple", 1), pw = g.make("Power Lora Loader (rgthree)", 2), ks = g.make("KSampler", 3);
+  use(g.chain(ck, pw, ks), { ...ink, strength: 0.7 });
+  eq(pw.widgets.map((x) => x.value), [{ on: true, lora: ink.name, strength: 0.7, strengthTwo: null }], "rgthree's Power Lora Loader: a row of its own");
+  pw.widgets[0].value.on = false;
+  const had = U.already(U.places([g]).places[0], true, ink);
+  had.enable();
+  eq([had.on, pw.widgets[0].value.on], [false, true], "a row that is off is turned on");
+}
+// ---- subgraphs
+{
+  const g = graph(), un = g.make("UNETLoader", 1);
+  g.links.set(9, { id: 9, origin_id: 1, origin_slot: 0, target_id: -20, target_slot: 0 }); un.outputs[0].links.push(9);
+  eq([U.places([g]).places.length, U.places([g]).leaves], [0, true], "a model that only leaves a subgraph: no place in there");
+  const top = graph(), sub = top.make("UNETLoader", 1), ks = top.make("KSampler", 2);
+  sub.type = "a-subgraph"; sub.title = "Load my model"; sub.widgets = [];
+  top.chain(sub, ks);
+  eq(U.places([top, g]).places.map((p) => p.label), ["Load my model"], "...but behind the subgraph");
+}
+// ---- refused, with the workflow untouched
+for (const [what, type, lora, re] of [["not in ComfyUI's list yet", "UNETLoader", { name: "new.safetensors", stem: "new" }, /Press R/], ["a Nunchaku model", "NunchakuFluxDiTLoader", ink, /Nunchaku/]]) {
+  const g = graph(); g.chain(g.make(type, 1), g.make("KSampler", 2));
+  const was = state(g), { r } = use(g, lora);
+  eq([re.test(r.error || ""), state(g) === was], [true, true], `${what}: said, and nothing is changed`);
+}
+{
+  const g = graph(), nu = g.make("NunchakuFluxDiTLoader", 1), nl = g.make("NunchakuFluxLoraLoader", 2), ks = g.make("KSampler", 3);
+  const { r } = use(g.chain(nu, nl, ks));
+  eq([r.node.type, w(r.node, "lora_strength"), from(g, ks, "model") === r.node], ["NunchakuFluxLoraLoader", 1, true], "with its own loader in the workflow, another one of those");
+  const m = graph(); const ck = m.make("CheckpointLoaderSimple", 1); m.make("KSampler", 2); ck.mode = 0;
+  eq(U.places([m, graph()]).places, [], "a model that goes nowhere, and an empty workflow, are no place");
+}
+// ---- words, families, undo
+eq(U.wordChoice(["ink wash", "sumi"]), { list: ["ink wash", "sumi"], ask: false }, "a few words belong together");
+eq(U.wordChoice(["anna, red hair", "bella, blue hair", "anna, red hair"]), { list: ["anna, red hair", "bella, blue hair"], ask: true }, "sets of words: you pick");
+eq([U.mismatch("SDXL", "Pony"), U.mismatch("SD1.5", "SDXL"), U.mismatch(null, "Flux"), U.mismatch("Flux", "Flux Kontext")], [false, true, false, false], "another family is said; a related or unknown one isn't");
+{
+  const did = [];
+  ctx.app = { extensionManager: { workflow: { activeWorkflow: { changeTracker: { beforeChange: () => did.push("before"), afterChange: () => did.push("after") } } } } };
+  try { asOneStep(() => { did.push("change"); throw new Error("x"); }); } catch { did.push("told"); }
+  eq(did, ["before", "change", "after", "told"], "one step for Ctrl+Z, closed also when something fails");
+}
+console.log(fail ? `${fail} FAILED` : "ALL PASSED");
+process.exit(fail ? 1 : 0);
