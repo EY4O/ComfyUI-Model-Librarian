@@ -52,6 +52,7 @@
     let held = false;   // the reader pressed Pause: it waits for their Play
     let asked = false;  // the reader pressed Play with less than 40% of it on screen: it plays until it has left the screen
     let ratio = 0;
+    let soon = 0;       // it starts once it has been on screen for a moment, so scrolling past fetches nothing
     const show = () => {
       toggle.querySelector("use").setAttribute("href", v.paused ? "#i-resume" : "#i-pause");
       toggle.querySelector("span").textContent = v.paused ? "Play" : "Pause";
@@ -60,13 +61,15 @@
     v.addEventListener("pause", show);
     toggle.hidden = false;
     toggle.addEventListener("click", () => {
-      if (v.paused) { held = false; asked = ratio < 0.4; v.play().catch(() => { v.controls = true; }); }
+      // (a play cut short by a pause says AbortError: nothing is wrong. Anything else: the browser's own controls, alone)
+      if (v.paused) { held = false; asked = ratio < 0.4; v.play().catch((e) => { if (e.name !== "AbortError") { v.controls = true; toggle.hidden = true; } }); }
       else { held = true; asked = false; v.pause(); }
     });
     new IntersectionObserver((entries) => {
       ratio = entries[entries.length - 1].intersectionRatio;
+      clearTimeout(soon);
       if (ratio <= 0) { asked = false; v.pause(); }
-      else if (ratio >= 0.4) { if (!held) v.play().catch(() => { v.controls = true; }); }
+      else if (ratio >= 0.4) { if (!held) soon = setTimeout(() => v.play().catch(() => {}), 300); }  // (refused: the button says Play)
       else if (!asked) v.pause();
     }, { threshold: [0, 0.4] }).observe(v);
     show();
@@ -310,7 +313,7 @@
     if (state === "running") return;
     if (state === "done") reset();
     state = "running";
-    runBtn.disabled = true;
+    runBtn.setAttribute("aria-disabled", "true");  // (not disabled: that would take the keyboard's place on the page away)
     runBtn.classList.remove("nudge", "beckon");
     try { localStorage.setItem(PLAYED, "1"); } catch {}
     status.textContent = "Downloading from CivitAI into checkpoints and loras…";
@@ -340,7 +343,7 @@
     await tween(2200, (k) => { ksBar.style.transform = `scaleX(${k})`; });
     graph.classList.add("done");
     status.textContent = "Done: the workflow runs.";
-    runBtn.disabled = false;
+    runBtn.removeAttribute("aria-disabled");
     runBtn.classList.add("ran");
   }
 

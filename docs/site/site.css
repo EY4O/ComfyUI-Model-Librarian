@@ -58,7 +58,7 @@
 }
 
 * { box-sizing: border-box; }
-html { background: var(--canvas); scroll-padding-top: 72px; scrollbar-color: var(--scroll) var(--canvas); }
+html { background: var(--canvas); scroll-padding-top: max(72px, 4.5rem); scrollbar-color: var(--scroll) var(--canvas); }
 body {
   margin: 0; color: var(--text); font: 400 1rem/1.55 var(--sans); -webkit-font-smoothing: antialiased;
   background: var(--canvas) radial-gradient(circle at 1px 1px, var(--grid) 1.2px, transparent 1.6px) 0 0 / 24px 24px;
@@ -73,14 +73,14 @@ img, video { display: block; max-width: 100%; height: auto; }
 ::-webkit-scrollbar-thumb { background: var(--scroll); border: 3px solid var(--canvas); border-radius: var(--r-control); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* the first tab stop: past the bar to the content. Off screen until it has the focus */
-.skip { position: fixed; left: 8px; top: -64px; z-index: 30; padding: 10px 14px; border-radius: var(--r-control); background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
-.skip:focus { top: 8px; color: var(--on-accent); }
+.skip { position: fixed; left: 8px; top: 8px; transform: translateY(calc(-100% - 16px)); z-index: 30; padding: 10px 14px; border-radius: var(--r-control); background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+.skip:focus { transform: none; color: var(--on-accent); }
 main:focus { outline: none; }
 svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* ---------------------------------------------------------------- top bar, like the app's tab strip */
 .bar {
-  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 16px;
+  position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 52px; padding: 0 16px;
   background: var(--canvas-glass); border-bottom: 1px solid var(--line); backdrop-filter: saturate(1.2) blur(8px);
 }
 .brand { display: flex; align-items: center; gap: 10px; margin-right: 18px; color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; }
@@ -101,14 +101,14 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
   font: 500 0.9375rem/1 var(--sans); text-decoration: none; cursor: pointer; white-space: nowrap;
   transition: background-color 150ms ease, border-color 150ms ease, transform 160ms var(--ease-out);
 }
-.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn:active:not([aria-disabled="true"]) { transform: scale(0.97); }
 .btn:hover { background: var(--control-hover); border-color: var(--line-hover); color: var(--text); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 /* Support on Ko-fi, in Ko-fi's own orange: dark text, since white on it is under 3:1 */
 .btn.kofi { background: var(--kofi); border-color: var(--kofi); color: var(--on-kofi); }
 .btn.kofi:hover { background: var(--kofi-hover); border-color: var(--kofi-hover); color: var(--on-kofi); }
-.btn:disabled { opacity: 0.55; cursor: default; }
+.btn[aria-disabled="true"] { opacity: 0.55; cursor: default; }
 .btn.small { min-height: 32px; padding: 0 11px; font-size: 0.875rem; }
 .pill {
   display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border: 1px solid currentColor; border-radius: var(--r-pill);
@@ -215,15 +215,15 @@ main > :not(.wires) { position: relative; z-index: 1; }
 
 .ml-panel .node-head { background: var(--panel-head); }
 .ml-panel .node-head img { width: 18px; height: 18px; border-radius: var(--r-code); }
-.ml-rows { display: grid; gap: 8px; }
+.ml-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 /* a row of the panel: the status and the file's name, where it goes, then its source and how far it has got above the bar.
    The name has the row to itself beside the pill, since which file is missing is the point, and it wraps before it is cut */
-.ml-row { display: grid; grid-template-columns: 4.25rem minmax(0, 1fr) auto; align-items: center; gap: 3px 12px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-control); }
+.ml-row { display: grid; grid-template-columns: min(4.25rem, 38vw) minmax(0, 1fr) auto; align-items: center; gap: 3px 12px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-control); }
 .ml-row .name { grid-column: 2 / -1; font-weight: 600; font-size: 0.9375rem; overflow-wrap: anywhere; }
 .ml-row .meta { display: contents; font-size: 0.8125rem; color: var(--dim); }
 .ml-row .meta .swap { grid-area: 2 / 1 / auto / -1; min-width: 0; line-height: 1.35; }
 .ml-row .meta .pill { grid-area: 3 / 1 / auto / 3; justify-self: start; }
-.ml-row .size { grid-area: 3 / 3; min-width: 6.25rem; text-align: right; font-size: 0.8125rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+.ml-row .size { grid-area: 3 / 3; min-width: min(6.25rem, 28vw); text-align: right; font-size: 0.8125rem; color: var(--dim); font-variant-numeric: tabular-nums; }
 .bar-track { grid-column: 1 / -1; height: 4px; border-radius: var(--r-pill); background: var(--track); overflow: hidden; }
 .ml-row .bar-track { grid-row: 4; }
 .bar-fill { display: block; height: 100%; transform: scaleX(0); transform-origin: left; background: var(--accent); border-radius: var(--r-pill); }
@@ -371,7 +371,7 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .log-ext { --hue: var(--w-image); }
 .log-gal { --hue: var(--w-library); }
 .log .node-body { padding: 0 24px; }
-.log article { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 4px 24px; padding: 20px 0; border-top: 1px solid var(--line); scroll-margin-top: 72px; }
+.log article { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 4px 24px; padding: 20px 0; border-top: 1px solid var(--line); }
 .log article:first-child { border-top: 0; }
 .log .ver { margin: 0; font-variant-numeric: tabular-nums; }
 .log .ver b { display: block; font-size: 1.0625rem; font-weight: 600; }
@@ -409,7 +409,14 @@ main > :not(.wires) { position: relative; z-index: 1; }
   .bar-end .btn:not(.primary) { display: none; }
 }
 @media (max-width: 720px) {
-  .bar { padding: 0 8px; }
+  /* with the phone's text set large the tabs take a second row instead of pushing the page sideways */
+  .bar { flex-wrap: nowrap; padding: 0 8px; }
+  .bar nav { min-width: 0; }
+  .node-head { flex-wrap: wrap; }
+  .node-head .tag:not(.pill) { white-space: normal; }
+  .btn { max-width: 100%; white-space: normal; }
+  .doc, .changes, .ml-row { overflow-wrap: anywhere; }
+  .tabs { flex-wrap: wrap; }
   .brand { min-height: 44px; min-width: 44px; margin-right: 2px; justify-content: center; }
   .brand span { display: none; }
   .tabs a { display: flex; align-items: center; min-height: 44px; padding: 0 6px; font-size: 0.875rem; }
@@ -464,6 +471,22 @@ main > :not(.wires) { position: relative; z-index: 1; }
   html { scroll-behavior: smooth; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .btn:active:not(:disabled) { transform: none; }
+  .btn:active:not([aria-disabled="true"]) { transform: none; }
   .graph.armed:not(.done) .preview img { transform: none; }
+}
+/* ---------------------------------------------------------------- paper: dark text on white, without the bar and the wires */
+@media print {
+  :root {
+    --canvas: #ffffff; --grid: #ffffff; --node: #ffffff; --node-head: #ffffff; --panel: #ffffff; --control: #ffffff; --panel-head: #ffffff;
+    --shot-bg: #ffffff; --panel-glass: #ffffff; --track: #dddddd; --line: #bbbbbb; --line-2: #999999;
+    --text: #111111; --text-2: #222222; --dim: #555555; --link: #1a4fb0; --accent: #ffffff; --on-accent: #111111; --kofi: #ffffff; --on-kofi: #111111;
+    --missing: #b91c1c; --missing-ink: #111111; --ok: #15803d; --moved: #92610a; --shadow-node: none; --shadow-node-soft: none;
+    color-scheme: light;
+  }
+  html, body { background: none; }
+  .bar, .skip, .wires, .media-toggle, video, [data-copy], .log-tools { display: none !important; }
+  .btn { border-color: var(--line-2) !important; }
+  .step, .more, .install, .doc, .changes { padding-top: 24px; padding-bottom: 24px; }
+  .log article, .card, .group { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
 }
