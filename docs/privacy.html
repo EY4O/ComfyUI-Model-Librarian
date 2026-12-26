@@ -43,7 +43,7 @@
     <header class="node-head"><span class="dot"></span><span class="title">Note</span></header>
     <div class="node-body">
       <h1>Privacy policy</h1>
-      <p class="meta">Model Librarian, Model Librarian for Chrome and Model Librarian Gallery<br>Effective 22 December 2026</p>
+      <p class="meta">Model Librarian, Model Librarian for Chrome and Model Librarian Gallery<br>Effective 25 December 2026</p>
 
       <div class="summary">
         <h2>In short</h2>
@@ -91,10 +91,11 @@
       <p>The extension changes request headers only on its own requests: it removes the Origin header on requests to your local ComfyUI, which otherwise refuses them, and sets Pixiv's referrer on requests for Pixiv pictures, which Pixiv requires. It asks for access to another address only when you add a ComfyUI on another machine, and only for that address.</p>
 
       <h2>Model Librarian (in ComfyUI)</h2>
-      <p>Model Librarian runs inside your ComfyUI. Your CivitAI and HuggingFace keys are stored in ComfyUI's user folder. Its settings, download history, recipes, characters, ratings and notes, and usage data are stored in files in your models folder and ComfyUI folder, with small information and preview files beside the models themselves.</p>
+      <p>Model Librarian runs inside your ComfyUI. Your CivitAI and HuggingFace keys are stored in ComfyUI's user folder, in its settings file and that file's backup copy. Its settings, download history, recipes, characters, ratings and notes, and usage data are stored in files in your models folder and ComfyUI folder, with small information and preview files beside the models themselves.</p>
       <p>Some features write to other places when you use them:</p>
       <ul>
         <li><strong>Storage tiers</strong> move the models you archive to the archive folder you set.</li>
+        <li><strong>The fast drive</strong> gets copies of the models you pick, in the folder you set, with a list of what was copied and from where.</li>
         <li><strong>The Archive tab</strong>, when you run it on a folder of pictures, writes a folder named _ml_archive inside it, with a report, each picture's prompt and settings, its workflow and a small copy of the picture. It can also move the pictures to a folder you choose.</li>
         <li><strong>The Gallery Info node</strong> saves the albums, tags, characters, project, rating and note you give it inside the pictures ComfyUI makes, so they go with a picture you share.</li>
         <li><strong>LoRA Manager</strong>, if you have it: recipes you save are added to its list too.</li>
@@ -104,9 +105,11 @@
         <li><strong>CivitAI, HuggingFace and CivArchive</strong>, to look up and download models. A lookup sends a model's name, its id or its file's SHA256 hash.</li>
         <li><strong>GitHub</strong>, for ComfyUI-Manager's public list of models, when it searches for a model a workflow is missing.</li>
         <li><strong>Download and picture links</strong>: the ones in a workflow, in ComfyUI's templates and in that list, links you paste, and the preview pictures CivitAI and CivArchive point to.</li>
-        <li><strong>CivitAI, about once a day</strong>, a minute after ComfyUI opens in your browser, to ask whether the models in your library have newer versions or have been taken down. Turn this off in Model Librarian's Settings.</li>
+        <li><strong>CivitAI, about once a day</strong>, only while <strong>Check CivitAI for newer versions of my models once a day</strong> is ticked in Model Librarian's Settings. A new install starts with it off. While it's ticked, a minute after ComfyUI opens in your browser it asks whether the models in your library have newer versions or have been taken down. If you saved the Settings in a version before 1.30.1, the box stays as it was saved, which is ticked unless you had unticked it. <strong>Check for updates</strong> in the Library asks the same when you click it, whatever the setting.</li>
+        <li><strong>CivArchive</strong>, only while <strong>Ask CivArchive about models CivitAI doesn't have</strong> is ticked in Model Librarian's Settings. It is ticked to start with. From version 1.30.2, unticking it stops every CivArchive lookup, including <strong>Find copies on CivArchive</strong> in the Library and the extension's panel on CivArchive pages. The Library then shows a link to the file's CivArchive page, which opens only if you click it.</li>
       </ul>
       <p>A saved key is sent with requests to its own service, the CivitAI key to CivitAI and the HuggingFace token to HuggingFace, and to no one else.</p>
+      <p>From version 1.30.6, Model Librarian answers only ComfyUI's own page, the Chrome extension and programs on your computer. A page on another website gets no answer.</p>
 
       <h2>Model Librarian Gallery</h2>
       <p>The Gallery indexes the folders you choose on your computer. Its index, thumbnails and backups stay on your computer; for a library you make in a folder of its own, they are kept inside that folder.</p>
