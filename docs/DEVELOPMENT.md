@@ -49,6 +49,7 @@ The run keeps to the repository: the suites' throwaway folders go into `tests/ou
 | `test_hfmeta.py` | HuggingFace details: repo links from the registry, license/tags/model card parsing and clean-up, caching, the Fetch metadata pass, the details route |
 | `test_updates.py` | update alerts: the once-a-day check off until it's turned on (saved settings that have it on keep it), newer same-base, same-variant CivitAI versions, caching, dismissals, kept older copies, the candidate route; a check that nothing answered stops after five models, says why and isn't recorded as today's |
 | `test_dedupe_usage.py` | hard-link dedupe safety, unused-models report |
+| `test_freeup.py` | Free up space (`smf/freeup.py`, `smf/recyclebin.py`): what is listed, one copy always stays, files that changed, a bin that refuses or doesn't keep; a folder stands in for the Recycle Bin |
 | `test_recipes.py` | recipe planning against mocked CivitAI |
 | `test_recipe_parse.py` | image metadata (PNG/JPEG/WebP) from every supported generator, the `tests/fixtures/recipe1.json` cases, which sampler and prompts a ComfyUI graph is read from (two passes, switches, a positive that isn't in the file), node packs (Efficiency Nodes, Easy-Use, Impact Pack, WanVideoWrapper, Nunchaku, LoRA stacks), LoRA tags and their commas, malformed recipes through `normalize`, CivitAI items, planning, link analysis, recipe store, analyze and plan routes |
 | `test_downloads_vram.py` | UNet relocation, download persistence/retry, partial cleanup, pasted links, VRAM advice |
@@ -100,6 +101,7 @@ The run keeps to the repository: the suites' throwaway folders go into `tests/ou
 | `test_triggers.mjs` | trigger words: finding the positive prompt, checking and adding words (frontend) |
 | `test_uselora.mjs` | "Use in this workflow" (`js/lib/uselora.js`): where a LoRA is wired in (plain, model only, split wires, two models, subgraphs), LoRA Manager's and rgthree's lists, what is refused before anything changes, one undo step |
 | `test_useversion.mjs` | the window for "Use the new version in my workflows" (`js/lib/useversion.js`): workflows open in a tab, other versions you have, its sentences |
+| `test_freeup_ui.mjs` | the Free up space list (`js/lib/freeup.js`): what is ticked to begin with, its questions and results |
 | `test_compare.mjs` | Compare a LoRA's strengths: copies of everything after the LoRA, one per strength (frontend) |
 | `test_organize.py` | Organize, Undo and duplicates: the plan, moves with sidecars, refusals, an Undo that can't finish keeps the run, the history written before the first move, ComfyUI closed mid-run and mid-copy, moves between drives (stand-in, verified copy), duplicate requests the server refuses, the keeper, the two routes |
 | `test_organize.mjs` | the Duplicates selection and keeper, the Undo question and notice, the Storage tab's background notices (frontend) |

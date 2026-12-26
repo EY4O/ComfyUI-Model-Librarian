@@ -110,6 +110,19 @@ Models already in a matching family folder are left alone, and custom sub-folder
 - **Coming back** — after a prompt uses an archived model, it's copied back to the SSD once the queue is idle, into the folder it was archived from. If the SSD has no room for it, nothing is copied: the model stays on the archive drive, where it still loads, and a notice says so. A different file is never deleted. An archive drive connected after ComfyUI started is picked up without a restart.
 - **Free-space goal** — **Settings → Storage tiers → Keep free on the SSD**: when the drive holding your models has less free space than that, the Storage tab also suggests the least recently used models (oldest first) until archiving them would meet the goal, marked *for free-space goal*. Models used in the last 14 days (adjustable) are never suggested. If the goal can't be reached that way, it says so. You get one notice per session while the SSD is below the goal.
 
+## Free up space
+
+**Storage → Free up space** (1.36.0+) lists what takes room and may be missed the least, with sizes. **Look for space** makes the list; **Look for copies too** also compares files of the same size, which can take a while on a slow drive.
+
+- **Leftovers** — unfinished downloads and copies, from any app, and model files that were cut short.
+- **Copies** — the same file more than once. One always stays: a copy goes only after it was compared with that one byte by byte. **Keep this one instead** in the Duplicates tab chooses which one stays.
+- **Old versions** — you also have a newer version of the same model, for the same base model and variant. Only versions named by a version number are compared (v1 and v2, 1.0 and 2.0): ones that differ in anything else (Inpainting, Rank 32, 4 steps, another character on the same page) are left out. An old one stays if the newer one has gone by then.
+- **Not used** — in no saved workflow, recipe or run this ComfyUI knows of, no character's LoRA, and here for more than two weeks. Your stars and notes are shown with each. Workflows of other ComfyUIs and programs can't be seen from here. Embeddings are never listed.
+
+Only Model Librarian's own leftovers and copies that nothing seems to need are ticked to begin with; the rest is your call, and what you tick or untick stays that way when the list is made again. What is ticked goes to the **Recycle Bin** (on Linux and macOS, the trash) with its preview and notes, or to the **archive drive** if you have one. You restore a file from the bin itself, and the space is free once you empty it.
+
+Windows deletes a file for good when it can't go to the bin: on network drives and USB sticks, when the bin is turned off, or when the file is bigger than the bin. Model Librarian checks this first and leaves such a file where it is. If it seems to stop at one file, look for a question from Windows on the computer ComfyUI runs on.
+
 ## Fast drive
 
 For a library that lives on a slow drive (a portable drive, an HDD, a network share) in a PC that also has a fast one. The storage tiers move models you don't use off the SSD; this copies the ones you're using onto it.

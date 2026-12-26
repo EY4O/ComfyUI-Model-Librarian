@@ -815,10 +815,11 @@ def _leftover_kind(fn: str) -> tuple[str, str | None] | None:
     return None
 
 
-def partials() -> list[dict]:
+def partials(ours: bool = False) -> list[dict]:
     """Leftovers from unfinished downloads in the model folders: our .smf-part files
     (ones still behind a retryable download are flagged; active downloads are excluded),
     copies to another drive that were cut short, other apps' partial files, and .safetensors files cut short.
+    ours: the library operation that runs now is the one that asks, and it copies nothing.
     -> [{path, size, age_days, kind: partial|leftover|other|truncated, app, retryable}]"""
     from . import busy, fastcache, library, tiering  # late import: they import nothing from here
     _restore()
@@ -835,7 +836,7 @@ def partials() -> list[dict]:
     only_copies += [d for d in map(tiering.archive_root, kinds) if d]
     known = {os.path.normcase(os.path.normpath(r)) for r in roots}  # (an archive folder ComfyUI lists is a model folder like any other)
     only_copies = [d for d in only_copies if os.path.normcase(os.path.normpath(d)) not in known]
-    copying = bool(busy.current()) or fastcache.job_status().get("status") == "running" or bool(active)
+    copying = bool(busy.current()) and not ours or fastcache.job_status().get("status") == "running" or bool(active)
     out, seen, checked = [], set(), set()
     now = time.time()
     _trunc_load()
@@ -882,6 +883,13 @@ def partials_summary() -> dict:
             "resumable": sum(1 for x in items if x["retryable"])}
 
 
+def forget_gone() -> None:
+    """After leftovers were removed: downloads whose half is gone start over when they are tried again."""
+    for j in [j for j in _jobs.values() if j["status"] in _RETRYABLE and not os.path.exists(j["dest"] + PART)]:
+        j["partial_gone"] = True
+    _save()
+
+
 def delete_partials(selected: list[str]) -> dict:
     """Delete leftover files; only paths partials() reports are accepted."""
     allowed = {os.path.normcase(x["path"]): x for x in partials()}
@@ -898,7 +906,5 @@ def delete_partials(selected: list[str]) -> dict:
             freed += x["size"]
         except OSError as ex:
             errors.append(f"{os.path.basename(x['path'])}: {ex}")
-    for j in [j for j in _jobs.values() if j["status"] in _RETRYABLE and not os.path.exists(j["dest"] + PART)]:
-        j["partial_gone"] = True
-    _save()
+    forget_gone()
     return {"deleted": deleted, "freed": freed, "errors": errors}

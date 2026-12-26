@@ -2,6 +2,11 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.36** — Free up space
+  - **Storage → Free up space** puts leftovers, copies, old versions and models you don't use in one list, with their sizes. Tick what may go: it moves to the Recycle Bin, or to the archive drive when you have one. Nothing is deleted for good
+  - One copy of a file always stays: before a copy goes, it is compared with that one byte by byte. A file the Recycle Bin can't take, because the bin is off, too small or the drive has none, stays where it is, and the list says why
+  - It says which files a saved workflow loads, when a model was last used, and how many of your pictures were made with it
+  - The Library's **Unused** filter now also counts your own recipes, your characters' LoRAs, workflows saved in the API format, and the projector a GGUF text encoder needs
 - **1.35** — Use the new version in my workflows
   - After a model was updated, the Library offers to put the new version in your saved workflows in place of the old one. A window lists the workflows first; untick the ones to leave. The open workflow can be changed too (Ctrl+Z takes it back)
   - Prompts, strengths and everything else stay as they are. Every file is backed up first, and **Workflow → All saved workflows** has an Undo for each change. A workflow you saved since keeps your changes

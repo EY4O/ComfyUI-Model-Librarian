@@ -319,6 +319,9 @@ export function dupChoice(groups, keep = new Map(), off = new Set()) {
   return { groups: shown, selected, ids: selected.map((x) => x.id), keep: shown.map((g) => g.keep.id) };
 }
 
+// The copies chosen with "Keep this one instead", for Free up space
+export const keptCopies = () => [...d.keep.values()];
+
 function swapKeep(g, dup) {
   d.keep.set(g.sha256, dup.id);
   d.off.delete(dup.id);

@@ -20,6 +20,8 @@ GET /characters
 GET /characters/loras
 GET /characters/{cid}/picture
 GET /duplicates
+GET /freeup
+GET /freeup/job
 GET /ext/characters
 GET /ext/hello
 GET /ext/jobs
@@ -62,6 +64,7 @@ POST /config
 POST /download
 POST /download-plan
 POST /duplicates/hardlink
+POST /freeup/bin
 POST /duplicates/quarantine
 POST /duplicates/scan
 POST /archive/cancel

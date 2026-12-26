@@ -5,12 +5,14 @@ import { call, ctx, h, clear, fmtSize, toast, pill, spinner, familyBadge, lmResc
 import { historySection } from "./storehist.js";
 import { inPictures } from "./libview.js";
 import * as fast from "./fast.js";
+import * as freeup from "./freeup.js";
 
 const s = { root: null, plan: null, job: null, selReady: new Set(), selArchived: new Set(), busy: false };
 let jobTimer = null;
 
 export function mount(root) {
   s.root = root;
+  freeEl = null;
   fast.attach(render, fast.refresh);
   fast.refresh(); // the fast drive: its own section, with or without an archive folder
   load();
@@ -124,6 +126,10 @@ export async function checkGoal() {
   } catch {}
 }
 
+// Its own part of the tab: drawn once for each visit, so what you ticked there stays when the rest is drawn again
+let freeEl = null;
+const freeSpace = () => (freeEl ??= freeup.section());
+
 function render() {
   const root = s.root;
   if (!root || !root.isConnected) return;
@@ -131,10 +137,11 @@ function render() {
   const intro = h("div.smf-help",
     "Keeps the SSD for models you use. Models unused for a while are suggested for an archive folder (e.g. an external HDD); ",
     "they stay usable under the same names (the first load is slower) and move back to the SSD after a workflow uses them.");
+  const free = freeSpace();
   if (s.busy && !p) return clear(root, intro, h("div.smf-empty", spinner(), " Checking…"));
   if (!p?.archive_dir) {
     return clear(root, intro, h("div.smf-empty", "Choose an archive folder in ", h("b", "Settings → Storage tiers"), " to start (for example ", h("code", "F:\\SMF-Archive"), ")."),
-      fast.storageSection(), historySection());
+      free, fast.storageSection(), historySection());
   }
   const j = s.job;
   const running = j?.status === "running";
@@ -170,6 +177,7 @@ function render() {
           `Bring ${archSel.length} back to the SSD (${bytes(archSel)})`)),
         table(p.archived, s.selArchived)]
       : h("div.smf-dim", "Nothing archived yet."),
+    free,
     fast.storageSection(),
     historySection());
 }

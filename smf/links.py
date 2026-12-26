@@ -67,6 +67,11 @@ def lookup(kind: str, names=(), hashes=()) -> dict | None:
     return None
 
 
+def files() -> set[str]:
+    """Every file you linked something to."""
+    return {str(v["file"]) for v in ((config.read_json(FILE, None) or {}).get("links") or {}).values() if isinstance(v, dict) and v.get("file")}
+
+
 def link(kind: str, names, hashes, file: str, folder: str | None = None, url: str | None = None) -> dict:
     rec = {"file": file, "folder": folder, "url": net.strip_token(url), "updated": time.time()}
 

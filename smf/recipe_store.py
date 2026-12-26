@@ -120,7 +120,8 @@ def set_thumb(rid: str, thumb: bytes) -> bool:
     return True
 
 
-def list_recipes() -> list[dict]:
+def everything() -> list[dict]:
+    """Every saved recipe that can be read, whole."""
     out = []
     for fn in os.listdir(folder()):
         if fn.endswith(".json") and _ID.match(fn[:-5]):
@@ -129,9 +130,19 @@ def list_recipes() -> list[dict]:
                     r = json.load(f, parse_constant=lambda _c: None)
                 if not isinstance(r, dict):
                     continue
-                out.append(summary({**r, "id": fn[:-5]}))
-            except (OSError, ValueError, TypeError, AttributeError):
+                out.append({**r, "id": fn[:-5]})
+            except (OSError, ValueError):
                 continue
+    return out
+
+
+def list_recipes() -> list[dict]:
+    out = []
+    for r in everything():
+        try:
+            out.append(summary(r))
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
     return sorted(out, key=lambda r: r.get("created") or 0, reverse=True)
 
 

@@ -10,8 +10,8 @@ import threading
 
 from aiohttp import web
 
-from .. import (bridge, busy, characters, civarchive, config, downloader, ext, fastcache, gallery_link, guard, hashing, hfmeta, library, notes, organize, paths, recipes, registry, smmeta, sources, recipe_parse, recipe_store, scanrefs, swaps, tiering, updates, usage, videometa, workflows)  # noqa: F401  (mergers)
-from . import (archive_routes, characters_routes, core_routes, downloads_routes, ext_routes, fast_routes, gallery_routes, library_routes, organize_routes, recipes_routes,
+from .. import (bridge, busy, characters, civarchive, config, downloader, ext, fastcache, freeup, gallery_link, guard, hashing, hfmeta, library, notes, organize, paths, recipes, registry, smmeta, sources, recipe_parse, recipe_store, scanrefs, swaps, tiering, updates, usage, videometa, workflows)  # noqa: F401  (mergers)
+from . import (archive_routes, characters_routes, core_routes, downloads_routes, ext_routes, fast_routes, freeup_routes, gallery_routes, library_routes, organize_routes, recipes_routes,
                tiering_routes, workflow_routes)
 from .common import P, _local_by_sha  # noqa: F401  (used by tests and the bridge)
 
@@ -55,6 +55,6 @@ def register(routes: web.RouteTableDef) -> None:
     # Every route goes on through the guard (guard.py): it answers ComfyUI's own page, the extension and
     # programs on this PC, and not a page of another website that the browser happens to have open.
     guarded = guard.Guarded(routes)
-    for area in (core_routes, workflow_routes, tiering_routes, fast_routes, recipes_routes, archive_routes, downloads_routes, library_routes, organize_routes, ext_routes,
+    for area in (core_routes, workflow_routes, tiering_routes, fast_routes, recipes_routes, archive_routes, downloads_routes, library_routes, organize_routes, freeup_routes, ext_routes,
                  gallery_routes, characters_routes):
         area.register(guarded)

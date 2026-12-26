@@ -432,6 +432,8 @@ export const api = {
       return json({ candidate: { url: "https://example.invalid/u", filename: base(rel), sha256: "cd".repeat(32), size: e.size, source: "civitai" }, folder: e.section, rel });
     }
     if (p === "/updates/dismiss") return json({ ok: true });
+    if (p === "/freeup") return json({ leftovers: [], copies: [], old: [], unused: [], scanned: false, workflows: 3, bin: "Recycle Bin", archive: true });
+    if (p === "/freeup/job") return json({ status: "idle" });
     if (p === "/tiering/plan") return json(tierPlan());
     if (p === "/tiering/job") return json({ status: "idle" });
     if (p === "/tiering/archive") {
