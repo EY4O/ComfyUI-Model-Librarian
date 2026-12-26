@@ -529,9 +529,22 @@ def _elsewhere(e: dict, d: str) -> str | None:
     sha = str(e.get("sha256") or "").lower()
     try:
         p = hashing.find_by_sha(sha) if len(sha) == 64 else None
-        return p if p and not _under(p, d) and hashing.cached_strict(p) == sha else None
+        if not p or _under(os.path.realpath(p), os.path.realpath(d)):  # (that's the copy, or another one, maybe through a link)
+            return None
+        return p if hashing.cached_strict(p) == sha else None
     except Exception:
         return None
+
+
+def _is_original(source: str, cpath: str) -> bool:
+    """The original is there, and is a file apart from the copy. When the folder it was in has become a link
+    into the fast folder, both names are one file: the only one."""
+    if not os.path.isfile(source):
+        return False
+    try:
+        return not os.path.samefile(source, cpath)
+    except (OSError, ValueError):
+        return False
 
 
 LONE = ("stale", "orphan")  # the copy may be the only one of its file: never deleted without being told to
@@ -543,7 +556,8 @@ def _state(e: dict, cpath: str, d: str) -> str:
              the copy is no use and nothing is lost with it
     stale    the original is another file now (replaced, updated, damaged): the copy isn't loaded, and may
              be the only one of what was there before
-    orphan   the original is gone and its folder is there: the copy may be the only one
+    orphan   the original is gone and its folder is there (or it and the copy are one file, through a link):
+             the copy may be the only one
     offline  the original's folder isn't there (its drive isn't connected)
     removing waiting to be deleted: ComfyUI had the copy open. Only while nothing is lost with it (it would
              be ok or moved): if the original has gone or changed since, it's stale, orphan or offline again,
@@ -554,7 +568,7 @@ def _state(e: dict, cpath: str, d: str) -> str:
         return "removing" if real in ("ok", "moved") else real
     if not os.path.isfile(cpath):
         return "gone"
-    there = os.path.isfile(e["source"])
+    there = _is_original(e["source"], cpath)
     if there and _current(e, cpath):
         return "ok"
     if _elsewhere(e, d):
@@ -607,6 +621,8 @@ def _put_back(d: str, key: str, e: dict, progress=None) -> None:
     cpath = _copy_path(d, key)
     src = e["source"]
     if os.path.exists(src):
+        if not _is_original(src, cpath):
+            raise FileExistsError(f"{src} leads to this same file, through a link: there's nothing to put back")
         raise FileExistsError(f"{os.path.basename(src)} is there again")
     if not any(_under(src, r) for r in _model_folders()):  # (the list says where to write: only where models live)
         raise OSError(f"its original was in a folder that models aren't listed from any more ({os.path.dirname(src)}): "

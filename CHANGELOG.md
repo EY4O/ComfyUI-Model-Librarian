@@ -4,6 +4,8 @@ What each version of Model Librarian for ComfyUI added, fixed and changed. The G
 
 - **1.30** — A fast drive
   - Copies the models a workflow uses to your fastest drive, checks every copy, and leaves the originals where they are
+  - Refuses a fast drive folder that is, holds or links to a models folder, so no model is listed twice
+  - Fixed: Taking a model off the fast drive keeps the file when a link makes the copy and the original the same file
   - Reads recipes from more node packs: Efficiency Nodes, Easy-Use, WanVideoWrapper and Nunchaku
   - Fixed: Undo keeps what it couldn't put back, and says why
   - Fixed: A download only goes on from a part it can check, and only lands in a model folder
