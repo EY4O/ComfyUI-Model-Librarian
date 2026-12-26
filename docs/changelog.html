@@ -473,12 +473,17 @@
     <header class="node-head"><span class="dot"></span><h2 class="title" id="h-comfyui">Model Librarian</h2><span class="tag">ComfyUI custom nodes · v1.30</span></header>
     <div class="node-body">
       <article id="comfyui-1-30">
-        <p class="ver"><b>1.30</b><span>25 December</span></p>
+        <p class="ver"><b>1.30</b><span>25 December<br>up to 1.30.10</span></p>
         <div>
           <h3>A fast drive</h3>
           <ul>
             <li class="added"><span>Added</span> Copies the models a workflow uses to your fastest drive, checks every copy, and leaves the originals where they are</li>
             <li class="added"><span>Added</span> Reads recipes from more node packs: Efficiency Nodes, Easy-Use, WanVideoWrapper and Nunchaku</li>
+            <li class="fixed"><span>Fixed</span> Undo, Bring back and Duplicates keep a file that two folders lead to through a link</li>
+            <li class="fixed"><span>Fixed</span> A model trained again under its old name no longer passes for the version before it, so both are kept</li>
+            <li class="fixed"><span>Fixed</span> Notes, previews and pictures that move to another drive are read back and compared before the originals go, like the models</li>
+            <li class="fixed"><span>Fixed</span> Update archive keeps the thumbnails, recipes and workflows of pictures you moved, also while their drive is away</li>
+            <li class="fixed"><span>Fixed</span> A finished download never replaces a file that took its name in the meantime</li>
             <li class="fixed"><span>Fixed</span> A download can only save a model file, and only in a model folder</li>
             <li class="fixed"><span>Fixed</span> An archived copy is only cleaned up while the same file is on the SSD</li>
             <li class="fixed"><span>Fixed</span> Undo keeps what it couldn't put back, and says why</li>
