@@ -55,7 +55,7 @@ def main():
           "linked copy no longer reported as a duplicate")
 
     # ---- unused models
-    for name in ("used_by_name", "lm_entry", "in_text", "in_recipe", "never_used"):
+    for name in ("used_by_name", "lm_entry", "in_text", "in_recipe", "by_name_only", "never_used"):
         put(f"u/{name}.safetensors", name.encode() * 10)
     smf = T.load_smf(base, user)
     rec = os.path.join(T.LORA, "u", "in_recipe.safetensors")
@@ -66,6 +66,7 @@ def main():
         {"type": "LoraLoader", "widgets_values": ["u\\used_by_name.safetensors", 1, 1]},
         {"type": "Lora Loader (LoraManager)", "widgets_values": ["", [{"name": "lm_entry", "strength": 1, "active": True}]]},
         {"type": "Text (LoraManager)", "widgets_values": ["a cat <lora:in_text:0.6>"]},
+        {"type": "LoraLoader", "widgets_values": ["gone.safetensors"], "widgets_values_named": {"lora_name": "by_name_only.safetensors"}},
     ]}, open(os.path.join(wdir, "w.json"), "w"))
     os.makedirs(os.path.join(T.LORA, "recipes"), exist_ok=True)
     json.dump({"loras": [{"file_name": "renamed_in_recipe", "hash": "9" * 64}], "checkpoint": "ck.safetensors"},
@@ -73,7 +74,7 @@ def main():
     u = smf.usage.unused("loras")
     names = {smf.library.get(i)["name"] for i in u["unused_ids"]}
     check("never_used.safetensors" in names, "unreferenced model reported unused")
-    for n in ("used_by_name", "lm_entry", "in_text", "in_recipe"):
+    for n in ("used_by_name", "lm_entry", "in_text", "in_recipe", "by_name_only"):
         check(f"{n}.safetensors" not in names, f"used: {n.replace('_', ' ')}")
     check(u["workflows"] == 1 and u["recipes"] == 1, "counts workflows and recipes scanned")
 

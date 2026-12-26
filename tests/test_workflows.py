@@ -64,6 +64,32 @@ def main():
     check(os.path.isfile(bak) and json.load(open(bak)) == wf, "original backed up")
     check(smf.workflows.scan(apply=False)["fixable_files"] == 0, "second run: nothing left to fix")
 
+    # ---- as ComfyUI saves it since 0.49: every value twice, in order and by name. The one by name is what it opens
+    def lora(name, by_name=None, **more):
+        return {"id": 1, "type": "LoraLoader", "widgets_values": [name, 0.8, 1], "widgets_values_named": {"lora_name": by_name or name, "strength_model": 0.8, "strength_clip": 1}, **more}
+    both = os.path.join(wdir, "both.json")
+    json.dump({"nodes": [lora("moved.safetensors"), {"id": 2, "type": "Power Lora Loader (rgthree)", "widgets_values": [{}, {"on": True, "lora": "moved.safetensors", "strength": 1}],
+                                                    "widgets_values_named": {"header": {}, "lora_1": {"on": True, "lora": "moved.safetensors", "strength": 1}}}],
+               "definitions": {"subgraphs": [{"id": "s", "nodes": [lora("moved.safetensors")], "definitions": {"subgraphs": [{"id": "in", "nodes": [lora("moved.safetensors")]}]}}]}}, open(both, "w"))
+    half = os.path.join(wdir, "half.json")  # repaired by a version that knew one copy only
+    json.dump({"nodes": [lora(moved_new, "moved.safetensors")]}, open(half, "w"))
+    old = json.load(open(p))
+    h = {w["path"]: w for w in smf.workflows.health()["workflows"]}
+    check(h["workflows/sub/half.json"]["moved"] == 1 and h["workflows/sub/both.json"]["moved"] == 1, "a workflow repaired in one copy only is still one to repair")
+    r = smf.workflows.scan(apply=True)
+    check(sorted(x["file"] for x in r["workflows"] if x["written"]) == ["default/workflows/sub/both.json", "default/workflows/sub/half.json"], "both files are repaired")
+    b, sub = json.load(open(both)), json.load(open(both))["definitions"]["subgraphs"][0]
+    for n in (b["nodes"][0], sub["nodes"][0], sub["definitions"]["subgraphs"][0]["nodes"][0], json.load(open(half))["nodes"][0]):
+        check(n["widgets_values"] == [moved_new, 0.8, 1] and n["widgets_values_named"] == {"lora_name": moved_new, "strength_model": 0.8, "strength_clip": 1}, "both copies name the file where it is now; the rest is as it was")
+    check(b["nodes"][1]["widgets_values"][1]["lora"] == b["nodes"][1]["widgets_values_named"]["lora_1"]["lora"] == moved_new, "...in rgthree's list too")
+    check(json.load(open(p)) == old and "widgets_values_named" not in open(p).read(), "a file that has one copy keeps one")
+    h = {w["path"]: w for w in smf.workflows.health()["workflows"]}
+    check(h["workflows/sub/half.json"]["moved"] == 0 and h["workflows/sub/half.json"]["models"] == 1, "...and it's fine then, its model counted once")
+    refs = smf.workflows.refs_of({"nodes": [lora("a.safetensors", "b.safetensors"), {"id": 3, "type": "Lora Loader (LoraManager)", "widgets_values": ["", [{"name": "x", "active": True}]],
+                                                                                    "widgets_values_named": {"text": "", "loras": [{"name": "y", "active": True}]}}]}, "f")
+    check([(x["value"], x["widget"]) for x in refs][0] == ("b.safetensors", "lora_name") and [x["value"] for x in refs] == ["b.safetensors", "a.safetensors", "y", "x"], f"where the copies differ, both count, the one ComfyUI opens first ({[x['value'] for x in refs]})")
+    os.remove(both), os.remove(half)
+
     # ---- embed sources, through the real HTTP route
     from aiohttp import web
     kept = os.path.join(T.LORA, "kept.safetensors")
@@ -134,6 +160,7 @@ def main():
     check(inf.widget_names("KSampler") == ["seed", "control_after_generate", "steps", "sampler_name"], "widget order (seed has a control value)")
     check(inf.widget_at("DualCLIPLoader", 1) == "clip_name2" and inf.widget_at("DualCLIPLoader", 0) == "clip_name1", "widget from its position")
     check(inf.widget_at("MyLoader", 5) == "lora" and inf.widget_at("Unknown", 0) == "", "fallback: the node's only model list; unknown nodes → ''")
+    check([inf.widget_called(*x) for x in (("DualCLIPLoader", "clip_name2"), ("MyLoader", "lora_3"), ("Unknown", "lora_3"), ("KSampler", "extra"))] == ["clip_name2", "lora", "lora_3", "extra"], "widget from its name: the same fallback")
     check("hidden" not in inf.widget_names("MyLoader"), "forceInput inputs aren't widgets")
 
     hd = os.path.join(user, "default", "workflows", "health")

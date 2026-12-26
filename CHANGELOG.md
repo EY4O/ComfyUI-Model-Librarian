@@ -2,6 +2,10 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.34.3** — Saved workflows find their models again in current ComfyUI
+  - ComfyUI 0.49 saves the settings of every node twice and opens the second copy, which Model Librarian didn't know: after Organize moved a model, a saved workflow was repaired but still opened with the old name. Both copies are repaired now, in subgraphs too
+  - Workflows that an earlier version repaired only half are found and finished: press **Fix moved paths** in **Workflow → All saved workflows**
+  - The check of saved workflows, the Library's **Unused** filter and Share read both copies as well
 - **1.34.2** — Fixes in Use in this workflow, Get what's missing and the Gallery link
   - **Use in this workflow**: a model that is loaded inside a subgraph gets the LoRA again (1.34.1 no longer saw it). When a bypassed LoRA stack is turned on, it says which other LoRAs come back, and a LoRA left in an unused place of a stack no longer counts as being in the workflow
   - **Get what's missing**: when loaders write one file in two ways (`SDXL/foo` and `SDXL\foo`), all of them change; a file you have is used when it is the very one the workflow names, wherever the match was found

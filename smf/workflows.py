@@ -38,6 +38,26 @@ def workflow_files() -> list[tuple[str, str]]:
     return out
 
 
+def graphs(wf) -> list[dict]:
+    """The workflow, and the subgraphs defined in it."""
+    out, todo = [], [wf]
+    while todo:
+        g = todo.pop(0)
+        if isinstance(g, dict):
+            out.append(g)
+            inner = g.get("definitions")
+            subs = inner.get("subgraphs") if isinstance(inner, dict) else None
+            todo += subs if isinstance(subs, list) else []
+    return out
+
+
+def copies(node: dict) -> list:
+    """What a saved node's widgets hold, as it is written in the file. ComfyUI writes it twice since 0.49: in order
+    (widgets_values) and by name (widgets_values_named), and it opens the one by name, which comes first here. Whoever
+    reads looks at both, and whoever changes one changes the other; a file with one copy keeps one."""
+    return [v for v in (node.get("widgets_values_named"), node.get("widgets_values")) if isinstance(v, (dict, list)) and v]
+
+
 def _walk_values(obj, fn, depth=0):
     """Call fn(container, key, value) for every string inside widgets/models."""
     if depth > _MAX_DEPTH:
@@ -61,16 +81,15 @@ def _model_slots(wf: dict):
     def nodes_of(graph):
         for n in graph.get("nodes") or []:
             if isinstance(n, dict):
-                _walk_values(n.get("widgets_values") or [], take)
+                for values in copies(n):
+                    _walk_values(values, take)
                 for m in (n.get("properties") or {}).get("models") or []:
                     if isinstance(m, dict) and isinstance(m.get("name"), str):
                         take(m, "name", m["name"])
 
     if isinstance(wf, dict):
-        nodes_of(wf)
-        for sg in (wf.get("definitions") or {}).get("subgraphs") or []:
-            if isinstance(sg, dict):
-                nodes_of(sg)
+        for g in graphs(wf):
+            nodes_of(g)
         for m in wf.get("models") or []:
             if isinstance(m, dict) and isinstance(m.get("name"), str):
                 take(m, "name", m["name"])
@@ -192,13 +211,16 @@ def refs_of(wf: dict, file: str) -> list[dict]:
                 continue
             ntype = str(n.get("type") or "")
             key = f"{file}|{prefix}{n.get('id')}"
-            wv = n.get("widgets_values")
-            values = wv if isinstance(wv, list) else list(wv.values()) if isinstance(wv, dict) else []
+            saved = copies(n)
             if _LM_NODE.search(ntype):
                 if ntype in _LM_SKIP:
                     continue
-                names = _lm_names(values)
-                if names is not None:
+                names, listed = [], False
+                for wv in saved:
+                    found = _lm_names(list(wv.values()) if isinstance(wv, dict) else wv)
+                    listed |= found is not None
+                    names += [x for x in found or [] if x not in names] if names else found or []
+                if listed:
                     # sources embedded in the node itself (Share), keyed by name without extension
                     own = {paths.strip_lm_ext(str(m["name"]).replace("\\", "/").rsplit("/", 1)[-1]).lower(): m
                            for m in (n.get("properties") or {}).get("models") or [] if isinstance(m, dict) and isinstance(m.get("name"), str)}
@@ -211,27 +233,27 @@ def refs_of(wf: dict, file: str) -> list[dict]:
             for m in (n.get("properties") or {}).get("models") or []:
                 if isinstance(m, dict) and isinstance(m.get("name"), str):
                     emb[m["name"].lower()] = m
-            items = wv.items() if isinstance(wv, dict) else enumerate(values)
-            for i, v in items:
-                widget = i if isinstance(i, str) else infer.widget_at(ntype, i)
+            told = set()  # (the second copy only adds what the first one doesn't say)
+            for at, i, v in [(at, i, v) for at, wv in enumerate(saved) for i, v in (wv.items() if isinstance(wv, dict) else enumerate(wv))]:
+                widget = infer.widget_called(ntype, i) if isinstance(i, str) else infer.widget_at(ntype, i)
                 found = []
                 if isinstance(v, str):
                     found.append(v)
                 else:
                     _walk_values(v if isinstance(v, (dict, list)) else [], lambda c, k, x: found.append(x))
                 for val in found:
-                    if not paths.is_model_value(val):
+                    if not paths.is_model_value(val) or at and val in told:
                         continue
+                    if not at:
+                        told.add(val)
                     base = val.replace("\\", "/").rsplit("/", 1)[-1].lower()
                     e = emb.get(val.lower()) or emb.get(base) or top.get(base)
                     out.append({"key": f"{key}|{i}", "node_type": ntype, "widget": widget, "value": val,
                                 "embedded": _embedded(e)})
 
     if isinstance(wf, dict):
-        nodes_of(wf, "")
-        for sg in (wf.get("definitions") or {}).get("subgraphs") or []:
-            if isinstance(sg, dict):
-                nodes_of(sg, f"sg:{sg.get('id')}:")
+        for g in graphs(wf):
+            nodes_of(g, "" if g is wf else f"sg:{g.get('id')}:")
     return out
 
 

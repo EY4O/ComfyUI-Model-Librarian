@@ -162,6 +162,12 @@ def widget_names(node_type: str) -> list[str]:
     return names
 
 
+def widget_called(node_type: str, name: str) -> str:
+    """The widget a saved workflow names (widgets_values_named). One that the node added while it ran isn't among its
+    inputs: then its only model-list widget, as widget_at() has it."""
+    return name if _spec(node_type) is None or name in widget_names(node_type) else widget_at(node_type, -1) or name
+
+
 def widget_at(node_type: str, index: int) -> str:
     """The widget a saved workflow's widgets_values[index] belongs to, or "" when
     it can't be told (custom nodes with dynamic widgets): then the node's only

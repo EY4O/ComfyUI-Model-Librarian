@@ -31,6 +31,9 @@ eq(wf.nodes[2].properties, undefined, "no link known: node left alone");
 eq(wf.nodes[3].properties, undefined, "notes are skipped");
 eq(wf.definitions.subgraphs[0].nodes[0].properties.models[0].name, "SDXL/BASE.safetensors", "subgraph loader: named as its widget names it");
 
+const twice = { nodes: [{ id: 1, type: "CheckpointLoaderSimple", widgets_values: ["old.safetensors"], widgets_values_named: { ckpt_name: "sdxl/base.safetensors" } }] };
+eq([embedInJson(twice, rows), twice.nodes[0].properties.models.map((m) => m.name)], [1, ["sdxl/base.safetensors"]], "the values by name, which ComfyUI opens, count too");
+
 // ---- an API key inside a CivitAI link (?token=...) never leaves with a shared workflow (every key here is made up)
 const KEY = "FAKEkey0123456789abcdef";
 const civ = (id, q) => `https://civitai.com/api/download/models/${id}${q}`;

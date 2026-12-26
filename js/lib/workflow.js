@@ -542,7 +542,8 @@ export function embedInJson(wf, rows) {
     for (const n of g.nodes || []) {
       dropKeys(n?.properties);
       if (!n || String(n.type || "").includes("Note")) continue;
-      const vals = Array.isArray(n.widgets_values) ? n.widgets_values : Object.values(n.widgets_values || {});
+      // (ComfyUI writes a node's values twice: in order, and by name)
+      const vals = [n.widgets_values, n.widgets_values_named].flatMap((v) => (Array.isArray(v) ? v : Object.values(v || {})));
       const entries = [];
       if (LM_NODE_RE.test(n.type || "") && !LM_SKIP.has(n.type)) {
         const names = [];

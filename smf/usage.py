@@ -57,11 +57,11 @@ def referenced() -> dict:
         except Exception:
             continue
         n_wf += 1
-        graphs = [wf] + list(((wf.get("definitions") or {}).get("subgraphs") or []) if isinstance(wf, dict) else [])
-        for g in graphs:
-            for node in (g.get("nodes") or []) if isinstance(g, dict) else []:
+        for g in workflows.graphs(wf):
+            for node in g.get("nodes") or []:
                 if isinstance(node, dict):
-                    _walk(node.get("widgets_values") or [], take)
+                    for values in workflows.copies(node):
+                        _walk(values, take)
 
     for root in library.roots("loras"):
         for p in glob.glob(os.path.join(root, "recipes", "**", "*.recipe.json"), recursive=True):
