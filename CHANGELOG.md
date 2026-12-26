@@ -2,6 +2,10 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.34.2** — Fixes in Use in this workflow, Get what's missing and the Gallery link
+  - **Use in this workflow**: a model that is loaded inside a subgraph gets the LoRA again (1.34.1 no longer saw it). When a bypassed LoRA stack is turned on, it says which other LoRAs come back, and a LoRA left in an unused place of a stack no longer counts as being in the workflow
+  - **Get what's missing**: when loaders write one file in two ways (`SDXL/foo` and `SDXL\foo`), all of them change; a file you have is used when it is the very one the workflow names, wherever the match was found
+  - The Gallery keeps seeing archive folders that only one of your ComfyUIs lists
 - **1.34.1** — Fixes in the three newest features
   - **Get what's missing**: another version of a model that you have is no longer used without asking; choosing a folder keeps what was found; the match you picked is the one that is downloaded, also when a site didn't answer; links pasted for other models stay in their boxes; a workflow with its own link for a common name gets its own file; a model that is downloading isn't counted twice
   - **Use in this workflow**: nothing is added when the workflow was changed or switched while it was asking; Reroute and Get nodes no longer count as models of their own; no loader with an empty CLIP behind a bypassed list; turning on a bypassed list leaves its other LoRAs off; nodes with two models, rgthree's Lora Loader Stack and bypassed subgraphs are understood

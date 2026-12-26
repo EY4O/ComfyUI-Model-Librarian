@@ -66,13 +66,13 @@ function put(e, lora, root, was, only, entries) {
   const all = now === root ? allGraphs(root) : [];
   const place = places(all).places.find((p) => p.graph === was.graph && p.source === was.source && p.slot === was.slot);
   if (!place) return toast("warn", "Not added", "The open workflow changed in the meantime. Try again.", 7000);
-  let r, had, others = 0, added = 0;
+  let r, had, others = { off: 0, back: 0 }, added = 0;
   try {
     asOneStep(() => {
       had = already(place, only, lora);
       r = had ? { node: null } : addLora(place, lora, (type) => globalThis.LiteGraph?.createNode?.(type) || null);
       if (r.error) return;
-      if (had && !had.on) others = had.enable() || 0;
+      if (had && !had.on) others = had.enable();
       // with several models, only the prompts of the samplers this one reaches
       const prompts = only ? all.flatMap((g) => positivePrompts(g)) : positivePrompts(place.graph, (n) => place.reached.has(n));
       added = words.length ? addToPrompts(words, prompts, setText) : 0;
@@ -83,7 +83,7 @@ function put(e, lora, root, was, only, entries) {
     return toast("error", "Not added", `${err.message}. If the workflow looks changed, Ctrl+Z takes it back.`, 9000);
   }
   if (r.error) return toast("warn", "Not added", r.error, 8000);
-  const did = [had ? (had.on ? "It was in the workflow already" : `It was in the workflow, turned off: now it's on${others ? `. The other LoRA${others > 1 ? "s" : ""} in that list stay${others > 1 ? "" : "s"} off` : ""}`)
+  const did = [had ? (had.on ? "It was in the workflow already" : `It was in the workflow, turned off: now it's on${others.off ? `. The other LoRA${others.off > 1 ? "s" : ""} in that list stay${others.off > 1 ? "" : "s"} off` : ""}${others.back ? `. That loader's other LoRA${others.back > 1 ? "s are" : " is"} on again too` : ""}`)
     : r.how === "list" ? "Added to the workflow's LoRA list" : `New loader behind ${place.label}`];
   if (added) did.push(`trigger words added: ${words.join(", ")}`);
   else if (words.length && r.prompts) did.push("its trigger words are in the prompt");

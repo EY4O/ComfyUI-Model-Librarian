@@ -10,25 +10,37 @@ const power = (n) => /^Power Lora Loader/.test(n.type || "") && typeof n.addNewL
 const single = (n) => !!widget(n, "lora_name") && outSlot(n, "MODEL") >= 0 && (n.inputs || []).some((i) => i.type === "MODEL");
 const lmList = (n) => { const v = widget(n, "loras")?.value; return Array.isArray(v) ? v : Array.isArray(v?.__value__) ? v.__value__ : []; };
 
-// Nodes that only pass a wire on (a Reroute, KJNodes' Get): the model comes from somewhere else
-const passes = (n) => !!n.isVirtualNode || /^(Reroute|GetNode)/.test(n.type || "") || (n.inputs || []).some((i) => i.type === "*" && i.link != null);
+// Nodes that only pass a wire on (a Reroute, KJNodes' Get): the model comes from somewhere else. A subgraph's own box is
+// a virtual node to ComfyUI too, but a model can be loaded inside it.
+const passes = (n) => !n.subgraph && (!!n.isVirtualNode || /^(Reroute|GetNode)/.test(n.type || "") || (n.inputs || []).some((i) => i.type === "*" && i.link != null));
 const wired = (n) => (n.outputs || []).some((o) => (o.links || []).length);
 
 // Where a node's MODEL (or CLIP) goes, from one output (slot) or all. target: null for a wire that leaves the subgraph.
 const wires = (graph, n, type, slot = null) => (n.outputs || []).filter((o, i) => (slot == null ? o.type === type || (o.type === "*" && passes(n)) : i === slot)).flatMap((o) => o.links || [])
   .map((id) => linkById(graph, id)).filter(Boolean).map((l) => ({ target: graph.getNodeById(l.target_id) || null }));
 
-// The LoRA in this node, if it is there -> { on, enable() } | null. enable() -> how many others in a list that was off
-// were unticked, so that turning the node on brings in this LoRA alone
+// The LoRA in this node, if it is there -> { on, enable() } | null. Turning on a node that was off should bring in this
+// LoRA alone: enable() -> { off: how many others were turned off for that, back: how many came back on, having no switch }
 function entry(n, lora) {
-  const awake = () => { if (off(n)) n.mode = 0; };
+  const awake = () => { if (off(n)) n.mode = 0; return { off: 0, back: 0 }; };
   const w = widget(n, "lora_name");
   // loaders and stacks with a fixed number of places: lora_01, lora_name_1 (+ switch_1)
-  for (const x of n.widgets || []) {
+  const count = Number(widget(n, "lora_count")?.value ?? Infinity); // (what is in the places after it isn't used)
+  const fixed = (n.widgets || []).map((x) => {
     const at = /^lora_(?:name_)?(\d+)$/.exec(x.name || "");
-    if (!at || typeof x.value !== "string" || slashed(x.value) !== slashed(lora.name)) continue;
-    const sw = widget(n, `switch_${at[1]}`), use = String(sw?.value ?? "On") !== "Off";
-    return { on: use && !off(n), enable: () => { awake(); if (!use) setValue(sw, "On"); } };
+    if (!at || typeof x.value !== "string" || !x.value || x.value === "None" || Number(at[1]) > count) return null;
+    const sw = widget(n, `switch_${at[1]}`);
+    return { x, sw, use: String(sw?.value ?? "On") !== "Off" };
+  }).filter(Boolean);
+  const mine = fixed.find((p) => slashed(p.x.value) === slashed(lora.name));
+  if (mine) {
+    return { on: mine.use && !off(n), enable: () => {
+      const others = off(n) ? fixed.filter((p) => p !== mine && p.use) : [];
+      others.forEach((p) => p.sw && setValue(p.sw, "Off"));
+      awake();
+      if (!mine.use) setValue(mine.sw, "On");
+      return { off: others.filter((p) => p.sw).length, back: others.filter((p) => !p.sw).length };
+    } };
   }
   if (w && slashed(w.value) === slashed(lora.name)) return { on: !off(n), enable: awake };
   for (const x of n.widgets || []) {
@@ -39,7 +51,7 @@ function entry(n, lora) {
         if (off(n)) for (const y of n.widgets) if (y !== x && y.value && typeof y.value === "object" && y.value.lora && y.value.on) { others++; setValue(y, { ...y.value, on: false }); }
         awake();
         setValue(x, { ...v, on: true });
-        return others;
+        return { off: others, back: 0 };
       } };
     }
   }
@@ -50,7 +62,7 @@ function entry(n, lora) {
         const alone = off(n), others = alone ? list.filter((l, i) => i !== at && l.active).length : 0;
         awake();
         setValue(widget(n, "loras"), list.map((l, i) => (i === at ? { ...l, active: true } : alone ? { ...l, active: false } : l)));
-        return others;
+        return { off: others, back: 0 };
       } };
     }
   }

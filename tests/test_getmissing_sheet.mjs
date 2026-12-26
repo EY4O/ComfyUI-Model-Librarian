@@ -34,8 +34,10 @@ const U = await at("util.js"), D = await at("downloads.js"), W = await at("workf
 const wf = (...v) => ({ _nodes: v.map((x, i) => { const [value, emb] = [].concat(x); return { id: i + 1, type: "Loader", properties: emb ? { models: [emb] } : {}, widgets: [{ name: "n", value }] }; }) });
 const app = { graph: null, canvas: {}, extensionManager: { toast: { add() {} } } };
 let answer, folder = "loras", posts = [], jobs = [], unasked = {}, searches = 0, hold = null, plan = null, running = false;
+// one file written in two ways is one item, as the server has it
+const grouped = (items) => { const by = new Map(); for (const i of items) { const k = i.value.replace(/\\/g, "/").toLowerCase(); by.has(k) ? by.get(k).refs.push(...i.refs) : by.set(k, i); } return [...by.values()]; };
 const answers = {
-  "/scan": (b) => ({ items: b.refs.map((r) => ({ value: r.value, folder, embedded: r.embedded, status: r.value.startsWith("have") ? "present" : "missing", refs: [r.key], node_types: [r.node_type] })), budget: 1, sm_mode: "none" }),
+  "/scan": (b) => ({ items: grouped(b.refs.map((r) => ({ value: r.value, folder, embedded: r.embedded, status: r.value.startsWith("have") ? "present" : "missing", refs: [r.key], node_types: [r.node_type] }))), budget: 1, sm_mode: "none" }),
   "/resolve": async (b) => { searches++; if (hold) await hold; return { candidates: structuredClone(answer(b)), unasked }; },
   "/resolve-url": () => ({ candidate: { source: "civitai", confidence: "high", url: "https://civitai.com/api/download/models/9", filename: "pasted.safetensors", size: 5 } }),
   "/download-plan": async (b) => { if (plan) await plan; return { files: b.files.map((f) => ({ dest: f.rel, drive: "1", exists: false, running })), drives: { 1: { name: "E:", free: 1e10, waiting: 0 } } }; },
@@ -64,6 +66,11 @@ ok(!pick.textContent.includes("Download"), "...it can be used, not downloaded a 
 pick.l.change({ target: { value: "use" } });
 await press();
 ok(names(g) === "style_v1.safetensors", "...and is, when you say so", names(g));
+
+answer = () => [c({ filename: "mine.safetensors", sha256: A, local: "SDXL/mine.safetensors", local_sure: true })];
+g = wf("SDXL/two.safetensors", "sdxl\\two.safetensors");
+await open(g); await press();
+ok(g._nodes.every((n) => n.widgets[0].value === "SDXL/mine.safetensors"), "one file written in two ways: both loaders change", g._nodes.map((n) => n.widgets[0].value));
 
 folder = null; answer = () => [c({ filename: "cust.safetensors" })];
 await open(wf("cust.safetensors"));

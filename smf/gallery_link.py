@@ -84,12 +84,12 @@ def _gone(base: str) -> bool:
     return not os.path.isdir(base) and (not drive or os.path.isdir(drive + os.sep))
 
 
-def _whole(installs: dict, me: str) -> dict:
+def _whole(installs: dict, me: str, theirs: dict) -> dict:
+    """theirs: folders in the archive that only another ComfyUI lists."""
     from . import ext  # late import: ext imports most modules
     order = [me] + sorted(k for k in installs if k != me)
     lists = {"folders": {t: _unique(p for k in order for p in _list(installs[k], "folders", t)) for t in TYPES},
-             # the archive folder is one setting for all of them: what another ComfyUI said about it before it was changed is old
-             "archive": {t: _list(installs[me], "archive", t) for t in TYPES}}
+             "archive": {t: _unique(_list(installs[me], "archive", t) + theirs[t]) for t in TYPES}}
     for t in TYPES:  # (one ComfyUI's archive can be a plain models folder of another: then it is archived)
         away = {_key(p) for p in lists["archive"][t]}
         lists["folders"][t] = [p for p in lists["folders"][t] if _key(p) not in away]
@@ -99,7 +99,7 @@ def _whole(installs: dict, me: str) -> dict:
 def _list(entry, part: str, t: str) -> list:
     v = entry.get(part) if isinstance(entry, dict) else None
     v = v.get(t) if isinstance(v, dict) else None
-    return v if isinstance(v, list) else []
+    return [p for p in v if isinstance(p, str)] if isinstance(v, list) else []
 
 
 def publish() -> dict:
@@ -112,10 +112,15 @@ def publish() -> dict:
         known = before.get("installs") if isinstance(before.get("installs"), dict) else {}
         # the drives are looked at here, not while the file is held: one that is slow to answer would hold up every other file
         mine, gone = _mine(known.get(me) if isinstance(known.get(me), dict) else {}), {k for k in known if k != me and _gone(k)}
+        # the archive folder is one setting for all of them: what another ComfyUI said about it before it was changed is old
+        archive = tiering.archive_dir()
+        here = bool(archive) and tiering._there(archive)
+        theirs = {t: [p for k, v in known.items() if k != me and k not in gone for p in _list(v, "archive", t)
+                      if tiering.is_archived(p) and p != tiering.archive_root(t) and (not here or os.path.isdir(p))] for t in TYPES}
 
         def fill(data: dict) -> dict:
             installs = data.get("installs") if isinstance(data.get("installs"), dict) else {}
-            return _whole({me: mine, **{k: v for k, v in installs.items() if k != me and isinstance(v, dict) and k not in gone}}, me)
+            return _whole({me: mine, **{k: v for k, v in installs.items() if k != me and isinstance(v, dict) and k not in gone}}, me, theirs)
 
         def said(d: dict):
             """What it says, whichever ComfyUI wrote it: they take turns, and the order of the folders isn't news."""

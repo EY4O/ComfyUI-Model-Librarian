@@ -120,6 +120,9 @@ function refValue(key) {
   return r ? r.path.reduce((o, p) => o?.[p], r.widget.value) : undefined;
 }
 
+// One file, however a loader writes it: SDXL/foo and SDXL\foo stand on one line of the list
+const sameName = (a, b) => String(a || "").replace(/\\/g, "/").toLowerCase() === String(b || "").replace(/\\/g, "/").toLowerCase();
+
 // A download that will change the workflow when it arrives. By then another workflow can be open, whose nodes have the
 // same numbers, or another model can have been picked: only a loader that still names this model is changed.
 const later = (job, kind, it, keys, value) => pending.set(job.id, { kind, keys, value, was: new Map(keys.map((k) => [k, it.value])) });
@@ -179,7 +182,7 @@ onJobsChange((jobs, finished) => {
     const p = waitingFor(pending, j);
     if (!p) continue;
     if (j.status !== "done") continue;
-    p.keys = p.keys.filter((k) => p.was.get(k) !== undefined && refValue(k) === p.was.get(k));
+    p.keys = p.keys.filter((k) => p.was.get(k) !== undefined && sameName(refValue(k), p.was.get(k)));
     if (p.kind === "repoint") p.keys.forEach((k) => setRefValue(k, p.value));
     if (p.kind === "swap") {
       let n = 0;
@@ -424,7 +427,7 @@ function getMissing() {
     },
     rel: relFor,
     download: (it, c) => download(it, c, true),
-    use: (it, name) => it.refs.filter((r) => refValue(r) === it.value && setRefValue(r, name)).length, // (another workflow can be open by now)
+    use: (it, name) => it.refs.filter((r) => sameName(refValue(r), it.value) && setRefValue(r, name)).length, // (another workflow can be open by now)
     back: () => state.root?.querySelector?.(".smf-getmissing"),
     done: () => scan().catch(() => {}),
     folders: FOLDERS,

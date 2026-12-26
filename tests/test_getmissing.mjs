@@ -40,6 +40,10 @@ const other = L(c({ sha256: B, local: "x.safetensors", local_sure: true }), {}, 
 ok(other.act === "ask" && !other.on && /SHA256 is another/.test(other.why), "...or known to be another file than the workflow names");
 ok(L(c({ local: "y.safetensors", local_sure: true, confidence: "low" }), { open: false }).act === "here", "...in a saved workflow it is only named");
 
+const linkOnly = c({ sha256: A, local: "z.safetensors", local_sure: true, link_only: true, confidence: "medium" });
+ok(L(linkOnly, {}, it("x.safetensors", { hash: A })).act === "use", "the very file is here: it is used, wherever the match was found");
+ok(/^You have z.safetensors. Check that/.test(L(linkOnly).why) && L(c({ link_only: true })).act === "page", "a match on another site that you have: check it; one you don't have: its page");
+
 const d = { name: "E:", free: 100, waiting: 20 }, e = { name: "F:", free: 10, waiting: 0 };
 const s = sum([{ on: true, act: "download", c: { size: 50 }, drive: d }, { on: true, act: "download", c: { size: 20 }, drive: d }, { on: true, act: "download", c: {}, drive: e },
   { on: true, act: "use", c: { size: 999 } }, { on: false, act: "download", c: { size: 999 }, drive: d }]);

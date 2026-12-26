@@ -139,7 +139,7 @@ const state = (g) => JSON.stringify([g._nodes.map((n) => [n.id, n.mode, n.widget
     pw.mode = mode;
     pw.widgets[1].value = { ...pw.widgets[1].value, on: true };
     const off = U.already(U.places([g]).places[0], true, ink);
-    eq([off.on, off.enable(), pw.mode, pw.widgets.map((x) => x.value.on)], [false, 1, 0, [true, false]], `a ${mode === 4 ? "bypassed" : "muted"} list is turned on for this LoRA alone, and says how many others stay off`);
+    eq([off.on, off.enable().off, pw.mode, pw.widgets.map((x) => x.value.on)], [false, 1, 0, [true, false]], `a ${mode === 4 ? "bypassed" : "muted"} list is turned on for this LoRA alone, and says how many others stay off`);
   }
 }
 // ---- wires that only pass through, two models from one node, loaders with fixed places, what goes nowhere
@@ -164,6 +164,16 @@ const state = (g) => JSON.stringify([g._nodes.map((n) => [n.id, n.mode, n.widget
   g.chain(un, st, ks);
   const had = U.already(U.places([g]).places[0], true, ink);
   eq(had?.on, true, "a stack with fixed places (lora_01) that has it");
+  const add = (name, value) => st.widgets.push({ name, value });
+  add("lora_02", "None"); add("lora_03", "other.safetensors");
+  st.mode = 4;
+  let one = U.already(U.places([g]).places[0], true, ink);
+  eq([one.on, one.enable(), st.mode], [false, { off: 0, back: 1 }, 0], "...bypassed: turned on, and it is said that its other LoRA is back too");
+  add("switch_01", "On"); add("switch_03", "On"); st.mode = 4;
+  one = U.already(U.places([g]).places[0], true, ink);
+  eq([one.enable(), st.widgets.at(-1).value], [{ off: 1, back: 0 }, "Off"], "...with switches, the other one is switched off");
+  st.widgets.find((x) => x.name === "lora_01").value = "None"; add("lora_04", ink.name); add("lora_count", 3);
+  eq(U.already(U.places([g]).places[0], true, ink), null, "...left in a place that isn't used: not in the workflow");
   g.make("LoraLoader", 4).widgets[0].value = "Flux\\ink.safetensors";
   eq(U.already(U.places([g]).places[0], true, { name: "Flux\\ink.safetensors", stem: "ink" }), null, "a loader that is wired to nothing isn't \"in the workflow\"");
 }
@@ -190,9 +200,12 @@ const state = (g) => JSON.stringify([g._nodes.map((n) => [n.id, n.mode, n.widget
   g.links.set(9, { id: 9, origin_id: 1, origin_slot: 0, target_id: -20, target_slot: 0 }); un.outputs[0].links.push(9);
   eq([U.places([g]).places.length, U.places([g]).leaves], [0, true], "a model that only leaves a subgraph: no place in there");
   const top = graph(), sub = top.make("UNETLoader", 1), ks = top.make("KSampler", 2);
-  sub.type = "a-subgraph"; sub.title = "Load my model"; sub.widgets = [];
+  Object.assign(sub, { type: "a-subgraph", title: "Load my model", widgets: [], subgraph: g, isVirtualNode: true }); // (as ComfyUI's own SubgraphNode)
   top.chain(sub, ks);
   eq(U.places([top, g]).places.map((p) => p.label), ["Load my model"], "...but behind the subgraph");
+  const low = top.make("UNETLoader", 3), ks2 = top.make("KSampler", 4);
+  low.widgets[0].value = "low.safetensors"; low.connect(0, ks2, 0);
+  eq(U.places([top, g]).places.map((p) => p.label), ["Load my model", "low"], "one model in a subgraph, one in the open: both are offered");
 }
 // ---- refused, with the workflow untouched
 for (const [what, type, lora, re] of [["not in ComfyUI's list yet", "UNETLoader", { name: "new.safetensors", stem: "new" }, /Press R/], ["a Nunchaku model", "NunchakuFluxDiTLoader", ink, /Nunchaku/]]) {

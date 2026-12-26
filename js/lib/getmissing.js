@@ -8,12 +8,14 @@ const ANY_MODEL = /^(model|pytorch_model|diffusion_pytorch_model|pytorch_lora_we
 const SHA = /^[0-9a-f]{64}$/i;
 const base = (s) => String(s || "").split(/[\\/]/).pop();
 
+const ELSEWHERE = "On a site Model Librarian doesn't download from: open its page";
+
 // -> {exact, why}: is this candidate the very file, and how is that known (or why isn't it)?
 export function judge(it, cands, c, picked = false) {
-  if (c.link_only) return { exact: false, why: "On a site Model Librarian doesn't download from: open its page" };
   const want = SHA.test(it.embedded?.hash || "") ? it.embedded.hash.toLowerCase() : "";
   if (want && c.sha256 && c.sha256.toLowerCase() !== want) return { exact: false, why: "Not the file the workflow names: its SHA256 is another" };
   if (want && c.sha256) return { exact: true, why: "The very file the workflow names (SHA256)" };
+  if (c.link_only) return { exact: false, why: ELSEWHERE };
   if (picked) return { exact: true, why: "Picked by you" };
   if (c.source === "workflow") return { exact: true, why: "The link in the workflow" };
   if (c.confidence !== "high") return { exact: false, why: c.confidence === "medium" ? "A similar name: check that it's the one" : "Only a guess: check that it's the one" };
@@ -40,10 +42,10 @@ export function line(it, cands, choice, { picked = false, has = {}, open = true 
   const { exact, why } = judge(it, list, c, picked);
   const l = { it, c, exact, why, act: "download", on: exact, folder: it.folder || c.folder || "" };
   // the file you have is this match. Whether the match is what the workflow asked for is another question
-  if (c.local && !it.lm && c.local_sure && !exact) return { ...l, act: open ? "ask" : "here", on: false, mine: true, why: `You have ${c.local}. ${why}` };
+  if (c.local && !it.lm && c.local_sure && !exact) return { ...l, act: open ? "ask" : "here", on: false, mine: true, why: `You have ${c.local}. ${why === ELSEWHERE ? "Check that it's the one" : why}` };
   if (c.local && !it.lm && c.local_sure) return open ? { ...l, act: "use", on: true, why: "" } : { ...l, act: "here", on: false, why: "" };
   if (c.local && !it.lm) return { ...l, act: open ? "ask" : "download", on: false, why: `You have a file with this name (${c.local}). It isn't known to be the same one` };
-  if (c.link_only) return { ...l, act: "page", on: false };
+  if (c.link_only) return { ...l, act: "page", on: false, why: ELSEWHERE };
   if (c.meta?.access) return { ...l, on: false, why: c.meta.access };
   if (c.gated && !has.hf_token) return { ...l, on: false, needs: "hf_token", why: "Needs a HuggingFace token, and its license accepted on its page" };
   if (c.gated) return { ...l, why: `${why}. Accept its license on its page first` };
