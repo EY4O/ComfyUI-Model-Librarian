@@ -4,9 +4,11 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
+import threading
 import time
 import uuid
 from urllib.parse import urljoin, urlparse
@@ -15,6 +17,8 @@ import aiohttp
 
 from . import basemodel, config, hashing, hfmeta, net, paths, registry, smmeta, sources
 
+log = logging.getLogger("Model Librarian")
+
 PART = ".smf-part"
 _STATE = "downloads.json"  # local to this install: these jobs run in this process
 _ACTIVE = ("queued", "downloading", "verifying")
@@ -22,6 +26,8 @@ completed = 0  # downloads finished this session: "what's already here" lookups 
 _RETRYABLE = ("error", "cancelled", "interrupted")
 _jobs: dict[str, dict] = {}
 _restored = False
+_restoring = threading.RLock()
+_held = False  # another program has the saved list open
 _tasks: dict[str, asyncio.Task] = {}
 _sem: asyncio.Semaphore | None = None
 _sem_size = 0
@@ -51,6 +57,9 @@ def _state_path() -> str:
 
 def _save() -> None:
     """Remember unfinished downloads so they survive a ComfyUI restart."""
+    _restore()
+    if not _restored:
+        return  # what is saved there couldn't be read, so it isn't written over
     keep = [{k: v for k, v in j.items() if k != "speed"} for j in _jobs.values() if j["status"] != "done"]
     try:
         tmp = _state_path() + ".tmp"
@@ -62,15 +71,34 @@ def _save() -> None:
 
 
 def _restore() -> None:
-    global _restored
+    with _restoring:  # (nobody saves the list while another thread is still reading it)
+        _restore_once()
+
+
+def _restore_once() -> None:
+    global _restored, _held
     if _restored:
         return
     _restored = True
-    try:
-        with open(_state_path(), "r", encoding="utf-8") as f:
-            saved = json.load(f)
-    except (OSError, ValueError):
-        return
+    saved = None
+    for wait in (None,) if _held else (0.05, 0.2, None):  # (a sync program or antivirus may hold it for a moment)
+        try:
+            with open(_state_path(), "r", encoding="utf-8") as f:
+                saved = json.load(f)
+            break
+        except FileNotFoundError:
+            break
+        except ValueError:  # damaged: put aside, not written over
+            try:
+                os.replace(_state_path(), _state_path() + ".damaged")
+            except OSError:
+                pass
+            break
+        except OSError:
+            if wait is None:
+                _restored, _held = False, True  # tried again at the next look
+                return
+            time.sleep(wait)
     keyed = []
     for j in saved if isinstance(saved, list) else []:
         if not isinstance(j, dict) or not j.get("id") or j["id"] in _jobs:
@@ -336,6 +364,13 @@ async def _retry(fn, *args, tries: int = 12, delay: float = 0.5):
             await asyncio.sleep(delay)
 
 
+def _take_name(part: str, dest: str) -> None:
+    """Give a finished download its name, never over a file that has it."""
+    if os.path.lexists(dest):
+        raise FileExistsError(dest)
+    os.rename(part, dest)  # (Windows refuses a name that was taken this very moment, too)
+
+
 async def _run(job: dict) -> None:
     dest = job["dest"]
     part = dest + PART
@@ -461,10 +496,20 @@ async def _run(job: dict) -> None:
                                         "(the workflow gives its SHA256, and this file's is different). Deleted.")
                 raise DownloadError("SHA256 mismatch — the downloaded file is corrupt or different "
                                     "from what the source advertises. Deleted.")
-            await _retry(os.replace, part, dest)  # antivirus may still hold the fresh file
+            try:
+                await _retry(_take_name, part, dest)  # antivirus may still hold the fresh file
+            except FileExistsError:
+                raise DownloadError(f"{os.path.basename(dest)} appeared in the folder while this was downloading. It was left "
+                                    "alone, and the download is kept: move or rename that file, then press Retry.") from None
             _rm(part + ".src")
             if job.get("auto_place") and job["folder"] == "checkpoints" and _is_unet_only(dest):
-                dest = _relocate(job, "diffusion_models")
+                move = loop.run_in_executor(None, _relocate, job, "diffusion_models")
+                while not move.done():
+                    try:
+                        await asyncio.shield(move)
+                    except asyncio.CancelledError:  # Cancel came too late, however often: the file is whole and on its way
+                        pass
+                dest = move.result()
             hashing.store(dest, digest)
             job["sha256"] = digest
 
@@ -523,15 +568,21 @@ def _is_unet_only(path: str) -> bool:
 
 
 def _relocate(job: dict, folder: str) -> str:
-    """Move a finished download to another model folder (same relative path)."""
+    """Move a finished download to another model folder (same relative path). When that is on another drive,
+    the copy is read back and compared before the first one goes. If it can't be moved it stays where it is."""
+    from . import organize  # late import: organize imports the library
     try:
         new, shared = paths.dest_path(folder, job["rel"])
     except ValueError:
         return job["dest"]
     if os.path.exists(new):
         return job["dest"]
-    os.makedirs(os.path.dirname(new), exist_ok=True)
-    shutil.move(job["dest"], new)
+    try:
+        os.makedirs(os.path.dirname(new), exist_ok=True)
+        organize._mv(job["dest"], new)
+    except OSError as ex:
+        log.warning("[Model Librarian] %s stays in %s: %s", os.path.basename(new), os.path.dirname(job["dest"]), ex)
+        return job["dest"]
     job.update(dest=new, folder=folder, shared=shared, relocated=folder)
     return new
 

@@ -160,8 +160,8 @@ def main():
     smf.tiering.on_prompt({"prompt": {"1": {"class_type": "LoraLoader", "inputs": {"lora_name": os.path.join("Illustrious", "idle.safetensors")}}}})
     def reported():
         return any(e["kind"] == "restored" and e.get("auto") for e in smf.tiering.events())
-    for _ in range(80):  # the event is recorded after the move (and its history entry), so wait for both
-        if os.path.exists(idle) and not os.path.exists(arch) and reported():
+    for _ in range(80):  # the event is recorded after the move (and its history entry), and the lock goes last: wait for all
+        if os.path.exists(idle) and not os.path.exists(arch) and reported() and not smf.busy.current():
             break
         time.sleep(0.25)
     check(os.path.exists(idle) and not os.path.exists(arch), "used while archived -> moved back to the SSD automatically")

@@ -324,11 +324,12 @@ def _sha256(path: str, progress=None) -> str:
 
 def _copy_verified(src: str, dst: str, progress=None) -> str:
     """Copy src -> dst via a temp file, verify SHA256, keep mtime. -> sha256.
-    Raises (and leaves nothing behind) on any mismatch."""
+    Raises (and leaves nothing behind) on any mismatch, and when src was written to meanwhile: the
+    caller deletes src next, and that would be the newer file."""
+    st = os.stat(src)
     want = hashing.cached_strict(src) or _sha256(src)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     tmp = dst + ".smf-copy"
-    h = hashlib.sha256()
     try:
         with open(src, "rb") as fi, open(tmp, "wb") as fo:
             while True:
@@ -344,6 +345,9 @@ def _copy_verified(src: str, dst: str, progress=None) -> str:
         got = _sha256(tmp)  # re-read from the target disk, not the write buffer
         if got != want:
             raise OSError("copy verification failed (SHA256 mismatch) — original kept")
+        now = os.stat(src)
+        if (now.st_size, now.st_mtime) != (st.st_size, st.st_mtime):
+            raise OSError("the file was written to while it was being copied — original kept")
         if os.path.exists(dst):
             raise FileExistsError(f"{os.path.basename(dst)} already exists in the target folder")
         os.replace(tmp, dst)
@@ -389,18 +393,24 @@ def _move_verified(src: str, dst: str, progress=None, about_to=None) -> list[tup
     sha = _copy_verified(src, dst, progress)
     try:
         os.remove(src)
-    except PermissionError:
-        os.remove(dst)
-        raise PermissionError("File is in use (loaded by ComfyUI or another app) — skipped")
-    moved = [(src, dst)]
+    except OSError as ex:
+        if os.path.lexists(src):  # (else it is gone all the same, and the copy is the file now)
+            os.remove(dst)
+            if isinstance(ex, PermissionError):
+                raise PermissionError("File is in use (loaded by ComfyUI or another app) — skipped") from None
+            raise
+    moved, stayed = [(src, dst)], []
     for a, b in side:
         if not os.path.exists(b):
             try:
-                shutil.copy2(a, b)
+                _copy_verified(a, b)  # (previews can be fetched again; notes and LoRA Manager's file can't)
                 os.remove(a)
                 moved.append((a, b))
-            except OSError:
-                pass
+            except OSError as ex:
+                log.warning("[Model Librarian] %s stays beside where its model was: %s", a, ex)
+                stayed.append(a)
+    if stayed:
+        _event("stayed", name=os.path.basename(src), files=stayed)
     hashing.store(dst, sha)
     from .organize import _fix_lm_metadata
     _fix_lm_metadata(dst)
@@ -616,12 +626,15 @@ def _ssd_path(src: str) -> str:
 
 
 def _same(a: str, b: str) -> bool:
-    """Both files are there and hold the same bytes (SHA256; a hash on record counts only while
-    the file's size and time are exactly what was hashed)."""
+    """Two files, both there, that hold the same bytes: one of them can go. A hash on record counts only when
+    it was read from that very file (hashing.sure). One file under two names (a folder replaced by a link
+    to the other) is not two."""
     try:
-        if not (os.path.isfile(a) and os.path.isfile(b)) or os.path.getsize(a) != os.path.getsize(b):
+        if not (os.path.isfile(a) and os.path.isfile(b)) or os.path.getsize(a) != os.path.getsize(b) or paths.one_file(a, b):
             return False
-        return (hashing.cached_strict(a) or _sha256(a)) == (hashing.cached_strict(b) or _sha256(b))
+        hashing.sure(a), hashing.sure(b)  # (can take minutes, so what counts is how both are after it)
+        sha = hashing.cached_strict(a)
+        return bool(sha) and sha == hashing.cached_strict(b)
     except OSError:
         return False
 
@@ -638,6 +651,8 @@ def _restore_path(src: str, progress=None, about_to=None) -> list[tuple[str, str
         _try_cleanup(src)
         return []
     if os.path.exists(dst):
+        if paths.one_file(src, dst):
+            raise FileExistsError(f"its folder on the SSD is a link to the archive, so {os.path.basename(dst)} is there already: nothing to bring back")
         raise FileExistsError(f"a different {os.path.basename(dst)} is already on the SSD — both kept")
     full = room_error(os.path.dirname(dst), os.path.getsize(src))
     if full:
@@ -648,11 +663,17 @@ def _restore_path(src: str, progress=None, about_to=None) -> list[tuple[str, str
     if about_to:
         about_to([(src, dst)] + side)
     sha = _copy_verified(src, dst, progress)
-    moved = [(src, dst)]
+    moved, stayed = [(src, dst)], []
     for sc, b in side:
         if not os.path.exists(b):
-            shutil.copy2(sc, b)
-            moved.append((sc, b))
+            try:
+                _copy_verified(sc, b)
+                moved.append((sc, b))
+            except OSError as ex:  # (the model is back; what couldn't follow it isn't deleted)
+                log.warning("[Model Librarian] %s stays on the archive drive: %s", sc, ex)
+                stayed.append(sc)
+    if stayed:
+        _event("stayed", name=os.path.basename(src), files=stayed)
     hashing.store(dst, sha)
     from .organize import _fix_lm_metadata
     _fix_lm_metadata(dst)
@@ -705,25 +726,32 @@ def retry_cleanup() -> int:
 
     The list is only a note of what to look at. By the time it is read, the model may have been
     archived again, so a listed file is deleted only when its copy on the SSD is there and is the
-    same file. Anything else comes off the list and stays where it is."""
+    same file. Anything else comes off the list and stays where it is.
+
+    Undo can take the SSD copy away while the two are being read, so they are looked at again under the
+    lock that every operation on the library takes, and deleted under it. That second look reads nothing
+    (the hashes are on record by then): the lock is held for a moment, not for the minutes before."""
     listed = [p for p in _usage().get("cleanup") or [] if isinstance(p, str)]
     if not listed or not connected():  # drive away: nothing can be checked, so the list waits for it
         return 0
     done, off, gone = 0, [], {}
     for p in listed:
-        try:
-            redundant = os.path.isfile(p) and any(_same(p, x) for x in _ssd_places(p))
-        except OSError:  # not in the archive folder set now, or no SSD folder for its type
-            redundant = False
-        if redundant:
+        def redundant() -> bool:
             try:
-                os.remove(p)
-                done += 1
-                gone[p] = None
+                return os.path.isfile(p) and any(_same(p, x) for x in _ssd_places(p))
+            except OSError:  # not in the archive folder set now, or no SSD folder for its type
+                return False
+        if redundant():
+            try:
+                with busy.operation("Tidying the archive drive"):
+                    if redundant():
+                        os.remove(p)
+                        done += 1
+                        gone[p] = None
             except FileNotFoundError:
                 pass
-            except OSError:
-                continue  # still open: stays listed for the next try
+            except (OSError, busy.Busy):
+                continue  # still open, or something else is moving files: stays listed for the next try
         off.append(p)
     _unlist(off)
     if gone:

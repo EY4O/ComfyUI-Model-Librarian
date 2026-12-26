@@ -6,6 +6,18 @@ What each version of Model Librarian for ComfyUI added, fixed and changed. The G
   - Copies the models a workflow uses to your fastest drive, checks every copy, and leaves the originals where they are
   - Refuses a fast drive folder that is, holds or links to a models folder, so no model is listed twice
   - Fixed: Taking a model off the fast drive keeps the file when a link makes the copy and the original the same file
+  - Fixed: Undo, Bring back, the start-up tidy and Duplicates keep a file that two folders lead to through a link
+  - Fixed: Undo during the start-up tidy of the archive drive no longer costs both copies of a model
+  - Fixed: A model trained again under its old name no longer passes for the version before it. The first duplicate scan after this update reads models of the same size again, once
+  - Fixed: A model saved again while it is being moved to another drive isn't deleted
+  - Fixed: Notes and previews that go with a model to another drive are read back and compared too, and you are told when one stayed behind
+  - Fixed: The vision projector copied with a text encoder is checked like the model before its copy is deleted or replaced
+  - Added: A copy on the fast drive can be deleted when the folder it came from isn't there any more
+  - Fixed: A finished download never replaces a file that took its name in the meantime
+  - Fixed: Cancel in the last moment of a download no longer leaves it half finished in the list
+  - Fixed: Pictures moved to another drive are read back and compared before the originals go
+  - Fixed: Update archive keeps the thumbnails, recipes and workflows of moved pictures it can't see right now, also when ComfyUI was closed during the move or a new picture took the name of a moved one
+  - Fixed: LoRA Manager's notes stay whole when the drive is full or a text holds a broken character
   - Reads recipes from more node packs: Efficiency Nodes, Easy-Use, WanVideoWrapper and Nunchaku
   - Fixed: Undo keeps what it couldn't put back, and says why
   - Fixed: A download only goes on from a part it can check, and only lands in a model folder

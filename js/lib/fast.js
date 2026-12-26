@@ -154,7 +154,7 @@ const STATES = {
   removing: () => pill("going", "warn", "ComfyUI still has this copy open. It isn't loaded from the fast drive any more, and is deleted once ComfyUI lets go of it (after a restart at the latest)"),
   orphan: () => pill("original gone", "bad", "The file this was copied from isn't there any more, so this may be the only copy. Put it back, or delete it"),
   stale: () => pill("original changed", "bad", "The file this was copied from is another file now (replaced, updated, or damaged). ComfyUI loads the original; this copy may be the only one of what was there before. It's kept until you delete it"),
-  offline: () => pill("original's drive not connected", "warn", "Kept until the drive with the original is connected again"),
+  offline: () => pill("original's drive not connected", "warn", "The folder it was copied from isn't there, so its copy is kept: connect that drive, or delete the copy if you don't need it"),
   moved: () => pill("moved", "warn", "The same file is somewhere else in your library now; this copy isn't used and goes by itself"),
   gone: () => pill("missing", "warn", "The copy isn't on the fast drive any more"),
 };
@@ -175,7 +175,8 @@ function takeOff(entries) {
 }
 
 function loneActions(e) {
-  const why = e.state === "orphan" ? "The file it was copied from is gone" : "The file it was copied from is another file now";
+  const why = e.state === "orphan" ? "The file it was copied from is gone" : e.state === "offline"
+    ? "The folder it was copied from isn't there (is its drive connected?)" : "The file it was copied from is another file now";
   return [
     e.state === "orphan" ? [h("button.smf-btn.small", {
       disabled: running(), title: `Copy it back to ${e.source} (verified), then delete the copy`,
@@ -202,7 +203,7 @@ function table(entries) {
         h("div.smf-dim.small", { title: `Copy: ${e.path}` }, `${e.section} · from ${e.source}`)),
       h("td.small", fmtSize(e.size)),
       h("td.small.smf-dim", when(e.copied)),
-      h("td", lone(e) ? loneActions(e) : null))));
+      h("td", lone(e) || e.state === "offline" ? loneActions(e) : null))));
 }
 
 export function storageSection() {

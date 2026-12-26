@@ -206,6 +206,11 @@ export function eventNotices(events) {
   }
   const errs = events.filter((e) => e.kind === "error" && !e.no_room && (e.after_use || /after use/.test(e.error || "")));
   if (errs.length) out.push({ severity: "warn", title: "Couldn't bring back", text: `${errs[0].name}: ${errs[0].error}`, life: 8000 });
+  const stayed = events.filter((e) => e.kind === "stayed");
+  if (stayed.length) {
+    out.push({ severity: "warn", title: "Notes or a preview stayed behind", life: 14000,
+      text: `${stayed.map((e) => e.name).join(", ")} moved, but not everything that goes with it. Still where it was: ${stayed.flatMap((e) => e.files || []).join(", ")}.` });
+  }
   if (events.some((e) => e.kind === "connected")) {
     out.push({ severity: "info", title: "Archive drive connected", life: 7000,
       text: "The models on it are listed again and workflows find them. No restart is needed." });

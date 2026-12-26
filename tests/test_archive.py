@@ -2,6 +2,7 @@
 WebP thumbnails that carry their own workflow. All images are made here (never real outputs)."""
 import csv
 import io
+import errno
 import json
 import os
 import shutil
@@ -224,19 +225,19 @@ def main():
                 ev = []
                 r = ar.run(root3, progress=lambda **kw: ev.append(kw))
                 check(r["moved"] == 0 and r["images"] == n + 1 and any(e.get("reused") == n + 1 for e in ev), "after undo nothing is re-read")
-                # across drives: copied (times kept), size checked, then the original removed
+                # across drives: copied (times kept), read back and compared, then the original removed
                 src = os.path.join(root3, "c.png")
                 size = os.path.getsize(src)
                 real_rename = os.rename
 
                 def no_rename(a, b):
-                    raise OSError(17, "different drive")
+                    raise OSError(errno.EXDEV, "different drive")
                 os.rename = no_rename
                 try:
                     ar._move_file(src, os.path.join(dest, "c.png"))
                 finally:
                     os.rename = real_rename
-                check(not os.path.exists(src) and os.path.getsize(os.path.join(dest, "c.png")) == size and not os.path.exists(os.path.join(dest, "c.png.mlpart")),
+                check(not os.path.exists(src) and os.path.getsize(os.path.join(dest, "c.png")) == size and not os.path.exists(os.path.join(dest, "c.png.smf-copy")),
                       "a move across drives copies, checks and removes the original")
                 try:
                     ar._move_file(os.path.join(root3, "day1", "a.png"), os.path.join(dest, "c.png"))

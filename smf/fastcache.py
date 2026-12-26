@@ -442,6 +442,20 @@ def _key_for(folder: str, name: str) -> str:
     return f"{section}/{paths.safe_rel_path(name)}"
 
 
+def _at(d: str, entries: dict, dst: str) -> str | None:
+    """The key of the entry whose copy is this file. Where upper and lower case are the same (Windows), a
+    folder renamed from style to Style gives another key for the same place."""
+    return next((k for k in entries if _norm(_copy_path(d, k)) == _norm(dst)), None)
+
+
+def _same_bytes(src: str, e: dict) -> bool:
+    """This file is the one the entry's copy was made of (its drive may have another letter now)."""
+    try:
+        return os.path.getsize(src) == e.get("size") and (hashing.cached_strict(src) or _sha256(src, _cancel.is_set)) == e.get("sha256")
+    except OSError:
+        return False
+
+
 def _add_one(folder: str, name: str, progress=None) -> dict:
     """One model, as ComfyUI names it (folder key + name), onto the fast drive."""
     d = fast_dir()
@@ -460,10 +474,19 @@ def _add_one(folder: str, name: str, progress=None) -> dict:
     if not _within(dst, d):
         raise OSError(f"a link inside the fast drive folder leads out of it (on the way to {dst}): nothing copied")
     entries = _read(d)
-    old = entries.get(key)
-    if old and os.path.isfile(dst) and _state(dict(old, removing=False), dst, d) in LONE:
-        raise OSError("the copy on the fast drive is of another file that had this name, and may be the only one left: "
-                      "see Storage → On the fast drive")
+    okey = _at(d, entries, dst)
+    old = entries.get(okey)
+    others = _listed(d, {k: v for k, v in entries.items() if k != okey})
+    lone = OSError("the copy on the fast drive is of another file that had this name, and may be the only one left: "
+                   "see Storage → On the fast drive")
+    was = _state(dict(old, removing=False), dst, d) if old else None
+    if was in LONE or (was == "moved" and not _may_go(old, dst, d)):
+        raise lone
+    if _norm(dst) in others and os.path.lexists(dst) and not _same_file(src, dst):
+        raise lone  # (it was copied beside another model, and may be the only one of its file)
+    if was == "offline" and not _same_bytes(src, old):
+        raise OSError("the copy on the fast drive is of another file that had this name, and that file's folder isn't there "
+                      "now: connect its drive, or delete that copy in Storage → On the fast drive")
     have = bool(old and _norm(old["source"]) == _norm(src) and _current(old, dst))
     extras = companions(src)
 
@@ -475,6 +498,8 @@ def _add_one(folder: str, name: str, progress=None) -> dict:
             raise OSError(f"a file that isn't one of the fast drive's copies is already at {p}: move it away, "
                           "or give the fast drive a folder of its own")
     todo = [x for x in extras if not _same_file(x, beside(x))]
+    if any(os.path.lexists(beside(x)) and (was != "moved" or _norm(beside(x)) in others) for x in todo):
+        raise lone  # (what is there beside the model isn't this one's: it may be the only one of its file, too)
     if have and not todo and not old.get("removing"):
         return {"skipped": True, "size": old.get("size") or 0}
     if _device(src) == _device(d):
@@ -493,7 +518,7 @@ def _add_one(folder: str, name: str, progress=None) -> dict:
             made.append(dst)
             if not known:
                 try:
-                    hashing.store(src, sha)  # the library knows the original's SHA256 from now on
+                    hashing.store(src, sha, st)  # the library knows the original's SHA256 from now on
                 except OSError:
                     pass
             entry = {"section": key.split("/", 1)[0], "name": key.split("/", 1)[1], "source": src, "size": st.st_size,
@@ -501,15 +526,22 @@ def _add_one(folder: str, name: str, progress=None) -> dict:
         for x in todo:
             _copy_verified(x, beside(x), progress, _cancel.is_set, hashing.cached_strict(x), replace=_norm(beside(x)) in ours)
             made.append(beside(x))
+        entry["extras"] = [os.path.basename(x) for x in extras]
+
+        def put(en):
+            if okey != key:  # (the same place under a name that differs in upper and lower case)
+                en.pop(okey, None)
+            en[key] = entry
+        _update(d, put)  # (in here: a copy that can't be listed would stay unseen, and be in its own way)
     except BaseException:
         for p in made:
+            if _norm(p) in others:
+                continue
             try:
                 _unlink(p)
             except OSError:
                 pass
         raise
-    entry["extras"] = [os.path.basename(x) for x in extras]
-    _update(d, lambda en: en.__setitem__(key, entry))
     return {"size": entry["size"], "skipped": have}
 
 
@@ -523,28 +555,77 @@ def _same_file(a: str, b: str) -> bool:
 
 
 # ---------------------------------------------------------------- taking them off again
-def _elsewhere(e: dict, d: str) -> str | None:
+def _elsewhere(e: dict, cpath: str, d: str) -> str | None:
     """The same file, somewhere else in the library now: one with the copy's SHA256, unchanged since it was
-    hashed (from the hash cache; nothing is hashed here)."""
+    hashed (from the hash cache; nothing is hashed here), that also agrees with the copy where the two are
+    compared directly. Enough to say so in the list, not to delete on (_may_go)."""
     sha = str(e.get("sha256") or "").lower()
-    try:
-        p = hashing.find_by_sha(sha) if len(sha) == 64 else None
-        if not p or _under(os.path.realpath(p), os.path.realpath(d)):  # (that's the copy, or another one, maybe through a link)
-            return None
-        return p if hashing.cached_strict(p) == sha else None
-    except Exception:
+    if len(sha) != 64:
         return None
+    try:
+        for p in hashing.all_by_sha(sha):  # (a wrong hash an older version left can name another file first)
+            # (the copy itself, or another one, maybe through a link)
+            if _under(os.path.realpath(p), os.path.realpath(d)) or paths.one_file(p, cpath):
+                continue
+            if _agree(cpath, p):
+                return p
+    except Exception:
+        pass
+    return None
+
+
+_agreed: dict[tuple, bool] = {}  # this is asked at every look at the Storage tab, and reads 24 MB each time
+
+
+def _agree(a: str, b: str) -> bool:
+    from .organize import _same_samples  # late import: organize imports the library
+    sa, sb = os.stat(a), os.stat(b)
+    k = (a, sa.st_size, sa.st_mtime_ns, b, sb.st_size, sb.st_mtime_ns)
+    if k not in _agreed:
+        if len(_agreed) > 500:
+            _agreed.clear()
+        _agreed[k] = sa.st_size == sb.st_size and _same_samples(a, b, sa.st_size)
+    return _agreed[k]
+
+
+def _may_go(e: dict, cpath: str, d: str, read: bool = True) -> bool:
+    """Nothing is lost with this copy: its original is there, unchanged, or the same file is somewhere else,
+    by a SHA256 read from that very file. read: False doesn't read it now (it can be many GB)."""
+    if _is_original(e["source"], cpath) and _current(e, cpath):
+        return True
+    try:
+        p = _elsewhere(e, cpath, d)
+        if p and read:
+            hashing.sure(p)
+        return bool(p) and (hashing.cached_strict(p) or "").lower() == str(e.get("sha256") or "").lower()
+    except OSError:
+        return False
 
 
 def _is_original(source: str, cpath: str) -> bool:
     """The original is there, and is a file apart from the copy. When the folder it was in has become a link
-    into the fast folder, both names are one file: the only one."""
-    if not os.path.isfile(source):
-        return False
-    try:
-        return not os.path.samefile(source, cpath)
-    except (OSError, ValueError):
-        return False
+    into the fast folder, both names are one file: the only one. (A copy always has its original's size and
+    time, so on two drives that don't number their files being alike says nothing.)"""
+    return os.path.isfile(source) and not paths.one_file(source, cpath, in_doubt=False)
+
+
+def _extras_state(e: dict, cpath: str, also: str | None = None) -> str | None:
+    """What was copied beside the model (a vision projector) is deleted with it, so it is judged like it:
+    None when each has its original next to the model's, or next to `also` (where the model is now).
+    Else "orphan" (an original is gone) or "stale" (one is another file now)."""
+    folder, home = os.path.dirname(cpath), os.path.dirname(e["source"])
+    worst = None
+    for x in e.get("extras") or []:
+        c = os.path.join(folder, x)
+        if not os.path.isfile(c):
+            continue
+        places = [os.path.join(p, x) for p in (home, also and os.path.dirname(also)) if p]
+        if any(_is_original(p, c) and _same_file(p, c) for p in places):
+            continue
+        if not _is_original(places[0], c):
+            return "orphan"
+        worst = "stale"
+    return worst
 
 
 LONE = ("stale", "orphan")  # the copy may be the only one of its file: never deleted without being told to
@@ -562,17 +643,20 @@ def _state(e: dict, cpath: str, d: str) -> str:
     removing waiting to be deleted: ComfyUI had the copy open. Only while nothing is lost with it (it would
              be ok or moved): if the original has gone or changed since, it's stale, orphan or offline again,
              and kept
-    gone     the copy isn't there any more"""
+    gone     the copy isn't there any more
+    What was copied beside the model counts too: ok and moved only when nothing would be lost with that either."""
     if e.get("removing"):
         real = _state(dict(e, removing=False), cpath, d)
         return "removing" if real in ("ok", "moved") else real
     if not os.path.isfile(cpath):
-        return "gone"
+        left = _extras_state(e, cpath)  # (what was copied beside it can still be there)
+        return "offline" if left == "orphan" and not os.path.isdir(os.path.dirname(e["source"])) else left or "gone"
     there = _is_original(e["source"], cpath)
     if there and _current(e, cpath):
-        return "ok"
-    if _elsewhere(e, d):
-        return "moved"
+        return _extras_state(e, cpath) or "ok"
+    now = _elsewhere(e, cpath, d)
+    if now:
+        return _extras_state(e, cpath, now) or "moved"
     if there:
         return "stale"
     return "orphan" if os.path.isdir(os.path.dirname(e["source"])) else "offline"
@@ -597,10 +681,11 @@ def _delete_copy(d: str, key: str) -> bool:
         return True
     cpath = _copy_path(d, key)
     folder = os.path.dirname(cpath)
-    shared = {x for k, o in entries.items() if k != key and os.path.dirname(_copy_path(d, k)) == folder
-              for x in o.get("extras") or []}
+    others = _listed(d, {k: o for k, o in entries.items() if k != key})
     left = False
-    for p in [cpath] + [os.path.join(folder, x) for x in e.get("extras") or [] if x not in shared]:
+    for p in [cpath] + [os.path.join(folder, x) for x in e.get("extras") or []]:
+        if _norm(p) in others:  # (another model's copy, or beside one)
+            continue
         if not _within(p, d):  # (a link in the fast folder leads out of it: what's there isn't the fast drive's)
             continue
         try:
@@ -620,18 +705,20 @@ def _put_back(d: str, key: str, e: dict, progress=None) -> None:
     """A copy whose original is gone, back to where the original was (verified like any copy)."""
     cpath = _copy_path(d, key)
     src = e["source"]
-    if os.path.exists(src):
-        if not _is_original(src, cpath):
-            raise FileExistsError(f"{src} leads to this same file, through a link: there's nothing to put back")
+    there = os.path.exists(src) or not os.path.isfile(cpath)  # (the model's copy is gone: only what was beside it can go back)
+    if os.path.isfile(cpath) and there and not _is_original(src, cpath):
+        raise FileExistsError(f"{src} leads to this same file, through a link: there's nothing to put back")
+    if os.path.isfile(cpath) and there and not _current(e, cpath):
         raise FileExistsError(f"{os.path.basename(src)} is there again")
     if not any(_under(src, r) for r in _model_folders()):  # (the list says where to write: only where models live)
         raise OSError(f"its original was in a folder that models aren't listed from any more ({os.path.dirname(src)}): "
                       f"copy it from the fast drive by hand ({cpath})")
-    sha, _st = _copy_verified(cpath, src, progress, _cancel.is_set, e.get("sha256"))
-    try:
-        hashing.store(src, sha)
-    except OSError:
-        pass
+    if not there:  # (else only what was beside it is gone)
+        sha, _st = _copy_verified(cpath, src, progress, _cancel.is_set, e.get("sha256"))
+        try:
+            hashing.store(src, sha)
+        except OSError:
+            pass
     for x in e.get("extras") or []:
         a, b = os.path.join(os.path.dirname(cpath), x), os.path.join(os.path.dirname(src), x)
         if os.path.isfile(a) and not os.path.exists(b):
@@ -649,16 +736,19 @@ def _remove_one(key: str, lone: str | None = None, progress=None) -> dict:
     if not e:
         return {"removed": True}
     state = _state(e, _copy_path(d, key), d)
-    if state == "gone":
-        _update(d, lambda en: en.pop(key, None))
-        return {"removed": True}
-    if state == "offline":
-        raise OSError("its original's drive isn't connected: kept until it is")
+    if state == "offline" and lone != "delete":
+        raise OSError("the folder its original was in isn't there (is its drive connected?): kept. You can delete it from its row")
+    if state == "moved" and not _may_go(e, _copy_path(d, key), d):
+        raise OSError("the file that looked like this one, somewhere else in your library, is another one after all, so this "
+                      "may be the only copy: kept")
     put_back = False
     if state in LONE:
         if lone == "put_back" and state == "orphan":
             _put_back(d, key, e, progress)
             put_back = True
+            if _state(dict(e, removing=False), _copy_path(d, key), d) not in ("ok", "moved", "gone"):
+                raise OSError("put back, but a file copied beside it is another one there now: what is on the fast drive stays, "
+                              "delete it from its row")
         elif lone != "delete":
             raise OSError("its original is gone, so this may be the only copy: put it back or delete it from its row" if state == "orphan"
                           else "its original is another file now, so this may be the only copy of what was there: delete it from its row")
@@ -667,27 +757,26 @@ def _remove_one(key: str, lone: str | None = None, progress=None) -> dict:
     return {"removed": False, "pending": True, "put_back": put_back}
 
 
-def sweep() -> int:
+def sweep(read: bool = True) -> int:
     """Tidy up without being asked, only where nothing can be lost: forget copies that aren't there any
     more, delete the ones whose file is somewhere else in the library now, and finish removals that were
-    waiting for ComfyUI to let go of a file."""
+    waiting for ComfyUI to let go of a file. read: False leaves a copy for the next start when a whole
+    model would have to be read to be sure (somebody is waiting for the Storage tab)."""
     d = fast_dir()
     if not d or not os.path.isfile(_manifest(d)):
         return 0
     n = 0
     for key, e in list(_read(d).items()):
-        state = _state(e, _copy_path(d, key), d)
-        if state == "gone":
-            _update(d, lambda en, k=key: en.pop(k, None))
-            n += 1
-        elif state in ("moved", "removing") and _delete_copy(d, key):
+        cpath = _copy_path(d, key)
+        state = _state(e, cpath, d)
+        if (state == "gone" or state in ("moved", "removing") and _may_go(e, cpath, d, read)) and _delete_copy(d, key):
             n += 1
     return n
 
 
-def _sweep_quietly() -> None:
+def _sweep_quietly(read: bool = True) -> None:
     try:
-        sweep()
+        sweep(read)
     except Exception:
         log.exception("[Model Librarian] couldn't tidy the fast drive")
 
@@ -707,7 +796,7 @@ def status() -> dict:
     if not out["connected"]:
         return out
     if _job.get("status") != "running":
-        _sweep_quietly()
+        _sweep_quietly(read=False)
     out["free"] = free_bytes(d)
     for key, e in sorted(_read(d).items()):
         out["entries"].append({"key": key, "section": e.get("section"), "name": e.get("name"), "size": e.get("size") or 0,
@@ -739,8 +828,10 @@ def annotate(items: list[dict]) -> dict | None:
                 g["fast"] = "on"
             elif ok and _device(src) != dev:
                 key = _key_for(g["found_folder"], g["found_as"])
-                e = entries.get(key)
-                g["fast"] = "kept" if e and _state(dict(e, removing=False), _copy_path(d, key), d) in LONE else "can"
+                at = _copy_path(d, key)
+                e = entries.get(_at(d, entries, at))
+                s = _state(dict(e, removing=False), at, d) if e else None
+                g["fast"] = "kept" if s in LONE or (s == "offline" and os.path.getsize(src) != e.get("size")) else "can"
         except Exception:
             continue
     return {"dir": d, "connected": ok, "job": job_status()}

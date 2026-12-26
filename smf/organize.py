@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import json
+import logging
 import os
 import re
 import time
@@ -146,6 +147,8 @@ def _mv(a: str, b: str) -> str | None:
     try:
         os.unlink(a)
     except BaseException:
+        if not os.path.lexists(a):  # it is gone all the same (a network drive can say otherwise): the copy is the file now
+            return sha
         try:
             os.remove(b)  # the source couldn't be removed (in use): one file, where it was, as before
         except OSError:
@@ -166,10 +169,30 @@ def _fix_lm_metadata(dst_model: str) -> None:
         prev = smmeta.find_preview(dst_model)
         if prev and meta.get("preview_url"):
             meta["preview_url"] = prev.replace("\\", "/")
-        with open(p, "w", encoding="utf-8") as f:
-            json.dump(meta, f, indent=2, ensure_ascii=False)
-    except Exception:
-        pass
+        _write_whole(p, meta)
+    except Exception:  # (the file is as it was: only the path in it is the old one)
+        logging.getLogger("Model Librarian").warning("[Model Librarian] couldn't update the path in %s", p, exc_info=True)
+
+
+def _write_whole(p: str, obj) -> None:
+    """Replace a JSON file in one step, or not at all: it holds the user's own notes and tags."""
+    try:
+        data = json.dumps(obj, indent=2, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:  # half an emoji in a text: kept as the escape it was
+        data = json.dumps(obj, indent=2).encode("ascii")
+    tmp = p + ".smf-tmp"
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, p)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _pairs(src: str, dst: str, taken: set | None = None) -> list[tuple[str, str]]:
@@ -409,6 +432,8 @@ def _undo_one(a: str, b: str) -> bool:
         # Both places hold a file: a move between drives that was cut short after its copy, or a
         # model brought back to the SSD while ComfyUI still had the archive copy open. Only when
         # the two are the same file is the run's copy removed; anything else is left alone.
+        if paths.one_file(a, b):  # its old folder is a link to the new one now
+            raise FileExistsError("its old folder is a link to where it is now, so it is in both places already: nothing to put back")
         if not tiering._same(a, b):
             raise FileExistsError("another file has its old name now — both kept")
         os.remove(b)
@@ -564,17 +589,23 @@ async def _find_dups(sections: list[str]):
         _dup.update(phase="hashing", total=len(todo))
         for e in todo:
             _dup["current"] = e["name"]
-            # never trust sidecar hashes here — a stale one could quarantine a unique file
-            e["sha256"] = hashing.cached(e["path"]) or await hashing.sha256_file(e["path"])
+            # never trust sidecar hashes here, nor one that wasn't read from this very file: a wrong one
+            # could quarantine a unique file
+            e["sha256"] = await hashing.sha256_file(e["path"], strict=True)
             _dup["done"] += 1
         by_hash: dict[str, list[dict]] = {}
         for e in todo:
             by_hash.setdefault(e["sha256"].lower(), []).append(e)
         groups = []
         for sha, g in by_hash.items():
+            g.sort(key=lambda e: _keeper_score(e, known), reverse=True)
+            apart: list[dict] = []
+            for e in g:  # one file listed under two names (two model types that lead to one folder) is one copy
+                if not any(paths.one_file(e["path"], x["path"]) for x in apart):
+                    apart.append(e)
+            g = apart
             if len(g) < 2:
                 continue
-            g.sort(key=lambda e: _keeper_score(e, known), reverse=True)
             groups.append({"sha256": sha, "size": g[0]["size"],
                            "keep": library.public(g[0]),
                            "duplicates": [library.public(x) for x in g[1:]]})
@@ -619,6 +650,14 @@ def _ids(v) -> list[str]:
     return list(dict.fromkeys(i for i in v if isinstance(i, str))) if isinstance(v, list) else []
 
 
+def _really_two(e: dict, other: dict) -> bool:
+    """Two files, not one under two names, that agree where they are compared directly."""
+    try:
+        return not paths.one_file(e["path"], other["path"]) and _same_samples(e["path"], other["path"], os.path.getsize(e["path"]))
+    except OSError:
+        return False
+
+
 @_exclusive
 def quarantine(ids: list[str], keep: list[str] | None = None) -> dict:
     """Move duplicate copies to the _duplicates folder. ids: the copies to move; keep: the copies the
@@ -641,7 +680,7 @@ def quarantine(ids: list[str], keep: list[str] | None = None) -> dict:
             why = "This is the copy you chose to keep"
         elif not _still_copy(fid, grp):
             why = "Changed, moved or deleted since the scan — scan again"
-        elif not any(i not in going and _still_copy(i, grp) for i in grp["ids"]):
+        elif not any(i not in going and _still_copy(i, grp) and _really_two(e, library.get(i)) for i in grp["ids"]):
             # (every copy was picked, or the copy to keep has gone or changed since the scan)
             why = "Not moved: no other copy of this model would be left in your model folders — scan again"
         if why:

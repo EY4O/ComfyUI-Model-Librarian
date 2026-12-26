@@ -26,7 +26,7 @@ _FLUSH_DELAY = 2.0
 _RELOAD_EVERY = 3.0
 
 _lock = threading.RLock()
-_mem: dict | None = None             # key -> {"size", "mtime", "sha256"}
+_mem: dict | None = None             # key -> {"size", "mtime", "sha256", "read": see store()}
 _mem_dir: str | None = None          # data dir _mem was loaded from
 _mem_mtime: tuple | None = None
 _checked = 0.0
@@ -145,14 +145,14 @@ def cached(path: str) -> str | None:
 
 
 def cached_strict(path: str) -> str | None:
-    """Like cached(), but only when size and mtime are exactly what was hashed
-    (for destructive decisions such as replacing a file with a hard link)."""
+    """Like cached(), but only when size and mtime are exactly what was hashed, and only a hash known to
+    have been read from this very file (for decisions such as deleting it, or another because of it)."""
     try:
         st = os.stat(path)
     except OSError:
         return None
     e = _get_cache().get(_key(path))
-    if e and e.get("size") == st.st_size and e.get("mtime") == st.st_mtime:
+    if e and e.get("size") == st.st_size and e.get("mtime") == st.st_mtime == e.get("read"):
         return e["sha256"]
     return None
 
@@ -160,20 +160,30 @@ def cached_strict(path: str) -> str | None:
 def find_by_sha(sha256: str) -> str | None:
     """An existing, unchanged file with this SHA256 (full hash or a short prefix
     like CivitAI's AutoV2), from the cache only — nothing is hashed."""
+    return next(all_by_sha(sha256), None)
+
+
+def all_by_sha(sha256: str):
+    """Every file find_by_sha could answer with, one after the other."""
     sha = (sha256 or "").lower()
     if len(sha) < 10:
-        return None
+        return
     for k, e in list(_get_cache().items()):
         h = (e.get("sha256") or "").lower()
         if h == sha or (len(sha) < 64 and h.startswith(sha)):
             if cached(k) == e.get("sha256"):  # keys are real paths, so they're openable
-                return k
-    return None
+                yield k
 
 
-def store(path: str, sha256: str) -> None:
-    st = os.stat(path)
-    e = {"size": st.st_size, "mtime": st.st_mtime, "sha256": sha256}
+def store(path: str, sha256: str, st: os.stat_result | None = None) -> None:
+    """Remember the SHA256 just read from this file (st: how the file was when the reading began).
+    "read" is the modified time it had then. Versions before 1.30.10 took a hash along to a file that had
+    been written over and gave it that file's time: such an entry has no "read", or another time in it."""
+    now = os.stat(path)
+    if st and (st.st_size, st.st_mtime) != (now.st_size, now.st_mtime):
+        return  # written to meanwhile: that hash is of neither
+    st = now
+    e = {"size": st.st_size, "mtime": st.st_mtime, "sha256": sha256, "read": st.st_mtime}
     with _lock:
         k = _key(path)
         _get_cache()[k] = e
@@ -182,6 +192,9 @@ def store(path: str, sha256: str) -> None:
 
 
 def rename(old: str, new: str) -> None:
+    """A file was moved: its hash goes with it, but only when it is still the file that was hashed.
+    A file written over since (a model trained again under its name, often of the very same size)
+    would otherwise carry the hash of what was there before, and pass for it."""
     with _lock:
         c = _get_cache()
         ko = _key(old)
@@ -190,14 +203,17 @@ def rename(old: str, new: str) -> None:
         e = c.pop(ko, None)
         if not e:
             return
-        e = dict(e)
         try:
-            e["mtime"] = os.stat(new).st_mtime
+            st = os.stat(new)
+            same = e.get("size") == st.st_size and abs(e.get("mtime", 0) - st.st_mtime) < 1  # (as cached() asks)
         except OSError:
-            pass
-        c[kn] = e
+            same = False
         _pending[ko] = None
-        _pending[kn] = e
+        if same:
+            c[kn] = _pending[kn] = dict(e)
+        else:
+            c.pop(kn, None)
+            _pending[kn] = None
         _schedule()
 
 
@@ -216,11 +232,24 @@ def _sha256_sync(path: str, progress=None) -> str:
     return h.hexdigest()
 
 
-async def sha256_file(path: str, progress=None) -> str:
-    hit = cached(path)
+def sure(path: str) -> str:
+    """This file's SHA256: the one on record when it was read from this very file, else read now. Reads the
+    whole file, so never on ComfyUI's own thread."""
+    sha = cached_strict(path)
+    if not sha:
+        st = os.stat(path)
+        sha = _sha256_sync(path)
+        store(path, sha, st)
+    return sha
+
+
+async def sha256_file(path: str, progress=None, strict: bool = False) -> str:
+    """strict: a hash on record counts only when it was read from this very file (cached_strict)."""
+    hit = cached_strict(path) if strict else cached(path)
     if hit:
         return hit
     loop = asyncio.get_running_loop()
+    st = os.stat(path)
     digest = await loop.run_in_executor(None, _sha256_sync, path, progress)
-    store(path, digest)
+    store(path, digest, st)
     return digest

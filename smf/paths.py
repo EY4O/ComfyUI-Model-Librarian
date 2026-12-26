@@ -156,6 +156,26 @@ def safe_rel_path(p: str) -> str:
     return "/".join(parts)
 
 
+def one_file(a: str, b: str, in_doubt: bool = True) -> bool:
+    """Are these two names of one and the same file, because a folder on the way is a link (a junction,
+    a symlink) or one drive has two addresses? Then removing either removes the only one. Two hard links
+    are not: removing one leaves the other. Ask this before "there's another copy" is a reason to delete.
+    in_doubt: the answer for two files alike on drives that don't number their files."""
+    try:
+        sa, sb = os.stat(a), os.stat(b)
+        ra, rb = (os.path.normcase(os.path.realpath(x)) for x in (a, b))
+        if ra == rb:
+            return True
+        two_drives = os.path.splitdrive(ra)[0] != os.path.splitdrive(rb)[0]
+        if not sa.st_ino and not sb.st_ino:
+            return in_doubt and two_drives and (sa.st_size, sa.st_mtime) == (sb.st_size, sb.st_mtime)
+        if not os.path.samestat(sa, sb):
+            return False
+        return sa.st_nlink < 2 or two_drives
+    except (OSError, ValueError):
+        return False
+
+
 # ---------------------------------------------------------------- SM detection
 def _comfy_base() -> str:
     return getattr(folder_paths, "base_path", os.getcwd())

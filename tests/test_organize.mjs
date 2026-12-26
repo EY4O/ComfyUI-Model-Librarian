@@ -76,6 +76,9 @@ ev = eventNotices([{ kind: "error", name: "a.safetensors", error: "restore after
 eq(ev.length, 1, "...also as an older server reports it");
 ev = eventNotices([{ kind: "error", name: "a.safetensors", error: "Not enough space on the archive drive" }]);
 eq(ev, [], "a failed job is shown by the job itself, not here");
+ev = eventNotices([{ kind: "stayed", name: "a.safetensors", files: ["C:/loras/a.txt"] }]);
+eq([ev.length, ev[0].severity], [1, "warn"], "notes that couldn't follow their model: one warning");
+ok(ev[0].text.includes("a.safetensors") && ev[0].text.includes("C:/loras/a.txt"), "...that says which file is still where", ev[0].text);
 ev = eventNotices([{ kind: "connected", folders: 3 }]);
 eq([ev.length, ev[0].title], [1, "Archive drive connected"], "the archive drive was plugged in: said once");
 

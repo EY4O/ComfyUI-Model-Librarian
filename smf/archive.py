@@ -18,6 +18,7 @@ originals are moved to another drive (move_originals: logged in moves/, undoable
 """
 from __future__ import annotations
 
+import collections
 import concurrent.futures
 import csv
 import difflib
@@ -482,12 +483,16 @@ def _moved_to(key: str, e) -> str | None:
     return moved if tail and isinstance(moved, str) and os.path.isabs(moved) and _ends_with(moved, tail) else None
 
 
-def _still_there(moved: str, folder: str) -> bool:
+def _still_there(moved: str, folder: str, key: str) -> bool:
     """A moved original stays in the archive while it is at that place, and while the place can't be
-    seen: its drive isn't connected, or it is on a network machine this ComfyUI was never pointed at."""
+    seen: its drive or folder isn't there, or it is on a network machine this ComfyUI was never pointed at."""
     if not _own_place(moved, folder):
         return True
-    return os.path.isfile(moved) or not _reachable(moved)
+    if os.path.isfile(moved) or not _reachable(moved):
+        return True
+    # not there: gone only when the folder that move went to is. Without it this is another drive under the same letter
+    tail = _tail(re.sub(r"#moved\d*$", "", key))
+    return not (tail and os.path.isdir(os.path.normpath(moved)[:-len(tail) - 1]))
 
 
 def _row_paths(folder: str, r) -> tuple[str, str, str]:
@@ -523,13 +528,89 @@ def _rekey_thumb(e: dict, key: str, out_dir: str) -> dict:
 
 
 def _load_index(out_dir: str) -> dict:
+    """The archive's list. No list yet is an empty one; a list that is there and can't be read is not: it is
+    the only record of the originals that were moved away, so nothing may be tidied or written without it."""
+    p = os.path.join(out_dir, "index.json")
+    for wait in (0.2, 0.5, 1.0, None):  # (a sync program or antivirus may hold it for a moment)
+        try:
+            with open(p, encoding="utf-8") as f:
+                d = json.load(f)
+            files = d.get("files") if isinstance(d, dict) else None
+            if not isinstance(files, dict):
+                raise ValueError("it isn't an archive's list")
+            return {k: v for k, v in files.items() if isinstance(k, str) and isinstance(v, dict)}
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as ex:
+            if wait is None:
+                raise ValueError(f"The archive's list can't be read, so nothing was changed ({p}: {ex}). Close what has it open and "
+                                 "try again. If it is damaged, rename it and connect the drives you moved pictures to: Update "
+                                 "archive then makes a new one, and reads the moved pictures again.") from None
+            time.sleep(wait)
+
+
+def _logged_moves(folder: str) -> list[tuple[str, str, int | None]]:
+    """Where the move logs say originals went: [(file, place, size)]. The list learns of a move only now and
+    then, so after a crash, or when it had to be made anew, the logs know more."""
+    out = []
+    d = os.path.join(folder, OUT, "moves")
     try:
-        with open(os.path.join(out_dir, "index.json"), encoding="utf-8") as f:
-            d = json.load(f)
-        files = d.get("files") if isinstance(d, dict) else None
-        return {k: v for k, v in files.items() if isinstance(k, str) and isinstance(v, dict)} if isinstance(files, dict) else {}
-    except (OSError, ValueError):
-        return {}
+        names = sorted(n for n in os.listdir(d) if n.endswith(".jsonl"))
+    except OSError:
+        return out
+    for n in names:
+        try:
+            with open(os.path.join(d, n), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        except (OSError, ValueError):
+            continue
+        for x in lines:
+            try:
+                r = json.loads(x)
+                _home, there, _dest = _row_paths(folder, r)
+            except ValueError:
+                continue
+            out.append((r["file"], there, r.get("size")))
+    return out
+
+
+def _missed_moves(folder: str, old: dict) -> tuple[dict[str, str], int]:
+    """Moved originals the list doesn't know of. One that is in the list as if it hadn't moved is marked as
+    moved there. -> ({key for the list: place} of the others that can be read, how many can't be now)."""
+    norm = lambda p: os.path.normcase(os.path.normpath(p))
+    known = {norm(e["moved"]) for k, e in old.items() if _moved_to(k, e)}
+    unlisted, away = {}, 0
+    for rel, there, size in _logged_moves(folder):
+        if norm(there) in known:
+            continue
+        try:
+            here = os.lstat(os.path.join(folder, *rel.split("/"))).st_size
+        except OSError:
+            here = None
+        if here is not None and (size is None or here == size):
+            continue  # it was put back
+        prev = old.get(rel)
+        if prev and not prev.get("moved") and (size is None or prev.get("size") == size):
+            prev["moved"] = there
+        elif _own_place(there, folder) and os.path.isfile(there):
+            # (its name may be another picture's by now: ComfyUI numbers saves again once the folder is emptier)
+            free = here is None and rel not in old and rel not in unlisted
+            unlisted[rel if free else _moved_key(collections.ChainMap(unlisted, old), rel)] = there
+        else:
+            away += _still_there(there, folder, rel)
+            continue
+        known.add(norm(there))
+    return unlisted, away
+
+
+def _set_aside(out_dir: str) -> None:
+    """The tables and workflows as they are, kept in a folder of their own before they are written anew
+    without pictures that can't be read now."""
+    to = os.path.join(out_dir, time.strftime("before-%Y%m%d-%H%M%S"))
+    for name in ("images.csv", "recipes.jsonl", "report.md", "workflows"):
+        if os.path.exists(os.path.join(out_dir, name)):
+            os.makedirs(to, exist_ok=True)
+            os.replace(os.path.join(out_dir, name), os.path.join(to, name))
 
 
 def _save_index(out_dir: str, files: dict, opts: dict) -> None:
@@ -545,8 +626,13 @@ def run(folder: str, recursive: bool = True, thumbs: bool = True, embed: bool = 
     out_dir = os.path.join(folder, OUT)
     os.makedirs(os.path.join(out_dir, "thumbs"), exist_ok=True)
     opts = {"recursive": recursive, "thumbs": thumbs, "embed": embed}
+    anew = not os.path.exists(os.path.join(out_dir, "index.json"))
     old = _load_index(out_dir)
+    listed_thumbs = {e.get("thumb") for e in old.values()}
     files = list(_walk(folder, recursive))
+    unlisted, away = _missed_moves(folder, old)
+    if anew and away:
+        _set_aside(out_dir)
     report = progress or (lambda **kw: None)
     report(phase="reading", total=len(files), done=0)
     index, todo = {}, []
@@ -557,7 +643,7 @@ def run(folder: str, recursive: bool = True, thumbs: bool = True, embed: bool = 
         except OSError:
             continue
         if prev and _moved_to(rel, prev) and (prev.get("size") != st.st_size or prev.get("mtime") != st.st_mtime) \
-                and _still_there(prev["moved"], folder):
+                and _still_there(prev["moved"], folder, rel):
             # a new file took a moved original's name (ComfyUI numbers saves again once the folder is emptier):
             # the original keeps its own entry and thumbnail
             key = _moved_key(old, rel)
@@ -571,9 +657,12 @@ def run(folder: str, recursive: bool = True, thumbs: bool = True, embed: bool = 
     # originals moved to another drive (move_originals) stay in the archive while they're there, and
     # while that drive isn't connected (they're only dropped once the drive is there and the file isn't)
     for rel, prev in list(old.items()):
-        if rel not in index and _moved_to(rel, prev) and _still_there(prev["moved"], folder):
+        if rel not in index and _moved_to(rel, prev) and _still_there(prev["moved"], folder, rel):
             index[rel] = prev
             files.append((prev["moved"], rel))
+    for rel, there in unlisted.items():
+        files.append((there, rel))
+        todo.append((there, rel))
     done = len(files) - len(todo)
     report(done=done, reused=done)
     wf_cache: dict[str, object] = {}
@@ -594,8 +683,12 @@ def run(folder: str, recursive: bool = True, thumbs: bool = True, embed: bool = 
             if wf is not None:
                 wf_cache[rel] = wf
                 e["has_workflow"] = True
-            index[rel] = e
             done += 1
+            if rel in unlisted:
+                if str(e.get("error") or "").startswith("couldn't read it"):
+                    continue  # (not put in the list: the next run finds it in the move log again)
+                e["file"], e["moved"] = re.sub(r"#moved\d*$", "", rel), unlisted[rel]
+            index[rel] = e
             if i % 25 == 0:
                 report(done=done, current=rel)
             if i and i % 500 == 0:
@@ -605,19 +698,21 @@ def run(folder: str, recursive: bool = True, thumbs: bool = True, embed: bool = 
         return {"cancelled": True, "done": done, "total": len(files)}
     report(phase="grouping", current=None)
     present = {rel for _, rel in files}
-    entries = [dict(e) for rel, e in index.items() if rel in present]
-    for e in entries:
-        if e.get("has_workflow") and e["file"] in wf_cache:
-            e["_workflow"] = wf_cache[e["file"]]
+    entries = []
+    for rel, e in index.items():
+        if rel in present:
+            entries.append(dict(e))
+            if e.get("has_workflow") and rel in wf_cache:  # (by the list's key: a moved picture and a new one can share a name)
+                entries[-1]["_workflow"] = wf_cache[rel]
     with_meta = [e for e in entries if not e.get("error")]
     no_meta = sorted((e for e in entries if e.get("error")), key=lambda e: e["file"].lower())
     _workflows_for(folder, with_meta, wf_cache)
     families = group(with_meta, mode)
-    # thumbnails of files that are gone
+    # thumbnails of files that are gone (one the list never named stays: it may be all that's left of a moved picture)
     used = {e.get("thumb") for e in entries}
     tdir = os.path.join(out_dir, "thumbs")
     for name in os.listdir(tdir):
-        if name.endswith(".webp") and name not in used:
+        if name.endswith(".webp") and name in listed_thumbs and name not in used:
             os.remove(os.path.join(tdir, name))
     report(phase="writing")
     stats = {"images": len(entries), "with_meta": len(with_meta), "variants": sum(len(f["variants"]) for f in families),
@@ -635,20 +730,13 @@ def run(folder: str, recursive: bool = True, thumbs: bool = True, embed: bool = 
     return summary
 
 
-def _workflows_for(folder: str, entries: list[dict], cache: dict) -> None:
-    """Re-reads the workflow of reused files for the variants that need one (first image of each)."""
-    # cheap: only files with a workflow whose graph wasn't read this run, and only one per prompt
-    seen = set()
-    for e in entries:
-        key = norm_prompt(e.get("prompt", ""))
-        if not e.get("has_workflow") or key in seen:
-            continue
-        seen.add(key)
-        if "_workflow" in e:
-            continue
-        p = e.get("moved") or os.path.join(folder, e["file"])
-        if e.get("moved") and not _own_place(p, folder):
-            continue  # on a network machine this ComfyUI was never pointed at: not asked
+def _workflow_of(folder: str, e: dict, away: set | None = None):
+    """The ComfyUI workflow in this file; when it can't be seen (moved to a drive that isn't connected, or to
+    a network machine this ComfyUI was never pointed at: not asked), the one its thumbnail carries.
+    away: drives that didn't answer, so that they are tried once and not for every picture."""
+    p = e.get("moved") or os.path.join(folder, e["file"])
+    drive = os.path.splitdrive(p)[0] or os.path.dirname(p)
+    if not e.get("moved") or (drive not in (away or ()) and _own_place(p, folder)):
         try:
             if e.get("video"):
                 from . import videometa
@@ -657,10 +745,56 @@ def _workflows_for(folder: str, entries: list[dict], cache: dict) -> None:
                 with open(p, "rb") as f:
                     text = imagemeta.read(f.read()).get("text") or {}
             raw = text.get("workflow") or text.get("prompt")
-            if raw:
-                e["_workflow"] = json.loads(raw)
+            return json.loads(raw) if raw else None
         except (OSError, ValueError):
+            if e.get("moved") and away is not None and not os.path.isdir(os.path.dirname(p)):
+                away.add(drive)
+    if not isinstance(e.get("thumb"), str) or os.path.basename(e["thumb"]) != e["thumb"]:
+        return None
+    try:
+        with open(os.path.join(folder, OUT, "thumbs", e["thumb"]), "rb") as f:
+            text = imagemeta.read(f.read()).get("text") or {}
+        raw = text.get("workflow") or text.get("prompt")
+        return json.loads(raw) if raw else None
+    except (OSError, ValueError):
+        return None
+
+
+def _workflows_for(folder: str, entries: list[dict], cache: dict) -> None:
+    """Re-reads the workflow of reused files for the variants that need one (first image of each)."""
+    # cheap: only files with a workflow whose graph wasn't read this run, and only one per prompt
+    seen, saved, away = set(), None, set()
+    for e in entries:
+        key = norm_prompt(e.get("prompt", ""))
+        if not e.get("has_workflow") or key in seen:
             continue
+        if "_workflow" not in e:
+            wf = _workflow_of(folder, e, away)
+            if not wf and e.get("moved"):  # (its thumbnail has none, or there is no thumbnail)
+                saved = _saved_workflows(os.path.join(folder, OUT)) if saved is None else saved
+                wf = _read_saved(saved.get(key))
+            if not wf:
+                continue
+            e["_workflow"] = wf
+        seen.add(key)
+
+
+def _saved_workflows(out_dir: str) -> dict[str, str]:
+    """{prompt: the workflow the last run saved for it}, by images.csv."""
+    try:
+        with open(os.path.join(out_dir, "images.csv"), encoding="utf-8-sig", newline="") as f:
+            return {norm_prompt(r.get("prompt") or ""): os.path.join(out_dir, "workflows", os.path.basename(r["workflow"]))
+                    for r in csv.DictReader(f) if r.get("file") and r.get("workflow")}
+    except (OSError, ValueError, KeyError, csv.Error):
+        return {}
+
+
+def _read_saved(p: str | None):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def job_status() -> dict:
@@ -745,29 +879,13 @@ def move_plan(folder: str, dest: str) -> dict:
 
 
 def _move_file(src: str, dst: str) -> None:
-    """Rename on the same drive; otherwise copy (keeping times), check the size, then remove the original."""
+    """Rename on the same drive; to another one a copy that is read back and compared (SHA256) before the
+    original goes, as models are moved: a picture can't be downloaded again."""
+    from .organize import _mv  # late import: organize imports the library
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     if os.path.exists(dst):
         raise FileExistsError(dst)
-    try:
-        os.rename(src, dst)
-        return
-    except OSError:
-        pass
-    import shutil
-    part = dst + ".mlpart"
-    try:
-        shutil.copy2(src, part)
-        if os.path.getsize(part) != os.path.getsize(src):
-            raise OSError("the copy's size doesn't match")
-        os.replace(part, dst)
-    except BaseException:
-        try:
-            os.remove(part)
-        except OSError:
-            pass
-        raise
-    os.remove(src)
+    _mv(src, dst)
 
 
 def move_originals(folder: str, dest: str, progress=None, cancelled=lambda: False) -> dict:
