@@ -176,10 +176,21 @@ def downloads_retry_and_room():
     dl._jobs.clear()
     dl._jobs.update(x=job, y={"id": "y", "dest": os.path.join(loras, "c.safetensors"), "status": "downloading", "total": 1000, "done": 400},
                     z={"id": "z", "dest": os.path.join(loras, "e.safetensors"), "status": "error", "total": 9000, "done": 0},
-                    q={"id": "q", "dest": os.path.join(d, "gone", "f.safetensors"), "status": "downloading", "total": 9000, "done": 0})
-    free, others = dl._room(job)
-    check(free > 0 and others == 600, f"the room for a download leaves out what the others on that drive still need ({others})")
+                    q={"id": "q", "dest": os.path.join(d, "gone", "f.safetensors"), "status": "downloading", "total": 9000, "done": 0},
+                    w={"id": "w", "dest": os.path.join(loras, "g.safetensors"), "status": "downloading", "total": 50000, "done": 0})
+    dl._fits.update(y=1000, z=9000, q=9000)  # (w's site hasn't answered yet, so nobody knows whether it fits)
+    usage, dl.shutil.disk_usage = dl.shutil.disk_usage, lambda p: type("U", (), {"free": 605, "total": 1, "used": 1})
+    dl._take_room(job, 0)
+    check(dl._fits.get("x") == 5, "the room for a download leaves out what the others on that drive still need")
+    job["total"] = 6
+    try:
+        dl._take_room(job, 0)
+        check(False, "one byte more is refused")
+    except dl.DownloadError as ex:
+        check("Not enough disk space" in str(ex), "one byte more is refused")
+    dl.shutil.disk_usage = usage
     dl._jobs.clear()
+    dl._fits.clear()
 
 
 def at_the_same_time():
@@ -236,6 +247,44 @@ def at_the_same_time():
             dl.shutil.disk_usage = usage
             check([j["status"] for j in js] == ["done", "done"], f"two nearly finished downloads retried together: each counts only what the other still lacks ({[j['error'] for j in js]})")
 
+            # one that can't fit takes nothing from the others, whichever answers first; of two that fit only one by one, one does
+            async def sized(q):
+                n, wait = int(q.match_info["n"]), float(q.match_info["wait"])
+                await asyncio.sleep(wait)
+                r = web.StreamResponse(headers={"Content-Length": str(n)})
+                await r.prepare(q)
+                try:
+                    for _ in range(n // 1000):
+                        await r.write(b"\0" * 1000)
+                        await asyncio.sleep(0.002)
+                except ConnectionResetError:  # (refused for room, so nobody is reading)
+                    pass
+                return r
+            for label, sizes, want in (("one far too big for the drive among small ones", [(900000, 0), (20000, 0.05), (20000, 0.05), (900000, 0.1), (20000, 0)], ["error", "done", "done", "error", "done"]),
+                                       ("two that answer together, with room for one", [(30000, 0.05), (30000, 0.05)], ["done", "error"])):
+                app2 = web.Application()
+                app2.router.add_get("/{n}/{wait}/{i}", sized)
+                r2 = web.AppRunner(app2)
+                await r2.setup()
+                s2 = web.TCPSite(r2, "127.0.0.1", 0)
+                await s2.start()
+                at = s2._server.sockets[0].getsockname()[1]
+                js = []
+                room = 70000 if len(sizes) > 2 else 50000
+
+                def left(p):
+                    here = sum(os.path.getsize(j["dest"] + e) for j in js for e in ("", ".smf-part") if os.path.exists(j["dest"] + e))
+                    return type("U", (), {"free": room - here, "total": 1, "used": 1})
+                dl.shutil.disk_usage = left
+                js += [dl.start(url=f"http://127.0.0.1:{at}/{n}/{w}/{i}", folder="loras", rel=f"room{len(sizes)}_{i}.safetensors") for i, (n, w) in enumerate(sizes)]
+                while any(j["status"] in dl._ACTIVE for j in js):
+                    await asyncio.sleep(0.02)
+                dl.shutil.disk_usage = usage
+                got = [j["status"] for j in js]
+                check(got == want or len(sizes) == 2 and sorted(got) == sorted(want), f"{label}: {got}")
+                check(not dl._fits, "nothing is kept free for downloads that are over")
+                await r2.cleanup()
+
             smf.registry.remember = lambda *a, **k: (time.sleep(0.3), remember(*a, **k))[1]
             j = dl.start(url=f"http://127.0.0.1:{port}/f/a", folder="loras", rel="late.safetensors")
             while not os.path.exists(j["dest"]):
@@ -251,6 +300,107 @@ def at_the_same_time():
             await r.cleanup()
             await smf.net.close()
     asyncio.run(go())
+
+
+def the_same_or_only_its_name():
+    """/resolve: a file you have counts as the one a page offers by its SHA256. By its name it is only offered, and not
+    when it is known to be another."""
+    import hashlib
+    import importlib
+    from aiohttp import ClientSession, web
+    d, loras = N.new("names")
+    name = "pytorch_lora_weights.safetensors"
+    p = N.put(os.path.join(loras, name), b"a lora" * 99)
+    smf = N.load("Names", {"loras": [loras]})
+    mine, want = hashlib.sha256(N.read(p)).hexdigest(), "ab" * 32
+    offer = {"sha256": want}
+
+    async def report(*a):
+        return [{"url": "https://civitai.com/api/download/models/1", "filename": name, "confidence": "high", **offer}], []
+    smf.sources.resolve_report = report
+    routes = web.RouteTableDef()
+    importlib.import_module(smf.__name__ + ".routes").workflow_routes.register(routes)
+
+    async def go():
+        app = web.Application()
+        app.add_routes(routes)
+        r = web.AppRunner(app)
+        await r.setup()
+        s = web.TCPSite(r, "127.0.0.1", 0)
+        await s.start()
+        async with ClientSession() as c:
+            async def ask():
+                async with c.post(f"http://127.0.0.1:{s._server.sockets[0].getsockname()[1]}/sm-fetcher/resolve", json={"value": "my_style.safetensors", "folder": "loras"}) as x:
+                    k = (await x.json())["candidates"][0]
+                    return k["local"], k["local_sure"]
+            got = await ask()
+            check(got == (name, False), f"a file of that name that hasn't been hashed: offered, not said to be the one ({got})")
+            smf.hashing.store(p, mine)
+            got = await ask()
+            check(got == (None, False), f"known to be another file: not offered ({got})")
+            offer["sha256"] = mine.upper()
+            got = await ask()
+            check(got == (name, True), f"the very file: said so ({got})")
+            offer["sha256"] = None
+            got = await ask()
+            check(got == (name, False), f"a page that lists no SHA256: only the name ({got})")
+        await r.cleanup()
+    asyncio.run(go())
+
+
+def stopped_and_moved_folders():
+    d, loras = N.new("late")
+    N.put(os.path.join(loras, "m.safetensors"), b"m" * 5000)
+    smf = N.load("Late", {"loras": [loras]}, write_sm_metadata=True, use_civarchive=False, share_data=False)
+    lib, cfg = smf.library, smf.config
+
+    async def by_hash(sha):
+        return {"url": "https://x/y", "meta": {"modelName": "M", "modelId": None, "versionId": 2, "hashes": {"SHA256": sha}}, "title": "M"}
+    smf.sources.civitai_by_hash = by_hash
+    write, state = smf.smmeta.write_cm_info, []
+
+    def slower(*a, **k):
+        state.append("writing")
+        time.sleep(0.4)
+        out = write(*a, **k)
+        state.append("written")
+        return out
+    smf.smmeta.write_cm_info = slower
+
+    async def go():
+        await lib.identify(["loras"])
+        while not state:
+            await asyncio.sleep(0.01)
+        lib.cancel_identify()
+        await asyncio.sleep(0.05)
+        during = smf.busy.current()
+        while lib.job_status()["status"] == "running":
+            await asyncio.sleep(0.02)
+        check(during and state == ["writing", "written"] and lib.job_status()["status"] == "cancelled" and not smf.busy.current(),
+              f"Stop while a model's details are being written: Organize has to wait until they are ({during}, {state})")
+    asyncio.run(go())
+    smf.smmeta.write_cm_info = write
+
+    # sharing is switched on while something is noted: it is noted in the folder that counts from then on
+    N.put(os.path.join(cfg.local_dir(), "note.json"), b"{}")
+    holding = threading.Event()
+    where = {"dir": cfg.local_dir()}
+    real = cfg.data_dir
+    cfg.data_dir = lambda: where["dir"]
+
+    def switch():
+        with cfg._lock:
+            holding.set()
+            time.sleep(0.2)
+            where["dir"] = os.path.join(d, "shared")
+            os.makedirs(where["dir"], exist_ok=True)
+    t = threading.Thread(target=switch)
+    t.start()
+    holding.wait()
+    cfg.update_json("note.json", {}, lambda x: x.update(a=1))
+    t.join()
+    cfg.data_dir = real
+    check(os.path.exists(os.path.join(d, "shared", "note.json")), "what is noted while sharing is switched on lands in the shared folder")
 
 
 def copies_cut_short():
@@ -283,7 +433,7 @@ def copies_cut_short():
 
 
 def main():
-    for part in (the_page_goes_on, one_reading_of_the_registry, two_models_of_one_name, downloads_retry_and_room, at_the_same_time, copies_cut_short):
+    for part in (the_page_goes_on, one_reading_of_the_registry, two_models_of_one_name, downloads_retry_and_room, at_the_same_time, the_same_or_only_its_name, stopped_and_moved_folders, copies_cut_short):
         try:
             part()
         except Exception:

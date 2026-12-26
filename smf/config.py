@@ -448,12 +448,13 @@ def file_lock(path: str, timeout: float = 15.0, stale: float = 30.0):
 def update_json(name: str, default, fn):
     """Atomically read, mutate (fn(data) edits in place) and write a data file.
     Returns the written data."""
-    p = data_path(name)
-    with _lock, file_lock(p):
-        data = _read_path(p, default, strict=True)
-        fn(data)
-        _write_path(p, data, keep=True)
-        return data
+    with _lock:
+        p = data_path(name)  # (in here: while sharing is being switched on or off, the folder is about to be another)
+        with file_lock(p):
+            data = _read_path(p, default, strict=True)
+            fn(data)
+            _write_path(p, data, keep=True)
+            return data
 
 
 def scrub_json(name: str, fn) -> int:

@@ -5,7 +5,7 @@ import asyncio
 
 from aiohttp import web
 
-from .. import fastcache, net, paths, share, sources, scanrefs, swaps, workflows
+from .. import fastcache, hashing, net, paths, share, sources, scanrefs, swaps, workflows
 from .common import P, _err, _body, _local_by_sha, off
 
 
@@ -31,18 +31,26 @@ def register(routes: web.RouteTableDef) -> None:
         # unasked: the sources that couldn't be asked this time ({site: why}), so "nothing found" isn't said for "CivitAI didn't answer"
         cands, unasked = await sources.resolve_report(b["value"], b.get("folder"), b.get("embedded"))
         # Flag candidates you already have (same file name or same SHA256), so the UI
-        # offers "Use local file" instead of downloading a second copy.
+        # offers "Use local file" instead of downloading a second copy. local_sure: by SHA256.
+        # Many different models are called pytorch_lora_weights.safetensors, so a name alone is only an offer,
+        # and none at all when that file is known to be another one.
         inv = await asyncio.to_thread(paths.Inventory)
         by_sha = await asyncio.to_thread(_local_by_sha, b.get("folder"), inv)
+
+        def sha_here(folder, name):
+            fp = inv.full_path(folder, name)
+            return (hashing.cached(fp) or "").lower() if fp else ""
         for c in cands:
-            hit = None
-            if c.get("sha256"):
-                hit = by_sha.get(c["sha256"].lower())
+            sha = (c.get("sha256") or "").lower()
+            hit = by_sha.get(sha) if sha else None
+            sure = bool(hit)
             if not hit and c.get("filename"):
-                st, _f, name, _h = inv.find(c["filename"], b.get("folder"))
+                st, f, name, _h = inv.find(c["filename"], b.get("folder"))
                 if st in ("present", "elsewhere"):
-                    hit = name
-            c["local"] = hit
+                    known = await off(sha_here, f, name) if sha else ""
+                    if not known or known == sha:
+                        hit, sure = name, bool(known)
+            c["local"], c["local_sure"] = hit, sure
         return web.json_response({"candidates": cands, "unasked": unasked})
 
     @routes.post(P + "/resolve-url")

@@ -189,6 +189,22 @@ def cancel_identify():
         t.cancel()
 
 
+async def _written(fn, *args, **kwargs):
+    """fn in a thread, whole: Stop is heard when it's done. A thread can't be stopped, and what comes after Stop
+    may move the model whose details it is still writing."""
+    work, stopped = asyncio.ensure_future(asyncio.to_thread(fn, *args, **kwargs)), None
+    while not work.done():
+        try:
+            await asyncio.shield(work)
+        except asyncio.CancelledError as ex:
+            stopped = ex
+        except Exception:
+            break
+    if stopped:
+        raise stopped
+    return work.result()
+
+
 async def _identify(sections: list[str], force: bool, ids: list[str] | None = None):
     cfg = config.load()
     try:
@@ -221,7 +237,7 @@ async def _identify(sections: list[str], force: bool, ids: list[str] | None = No
                     meta = cand["meta"]
                     if cfg.get("write_sm_metadata"):
                         meta = await sources.with_description(meta)
-                        await asyncio.to_thread(smmeta.write_cm_info, e["path"], meta, overwrite=force)
+                        await _written(smmeta.write_cm_info, e["path"], meta, overwrite=force)
                     if cfg.get("download_previews"):
                         await smmeta.download_preview(e["path"], meta.get("preview"))
                     await asyncio.to_thread(registry.remember, e["name"], cand["url"], source="civitai", sha256=sha, size=e["size"],
@@ -231,7 +247,7 @@ async def _identify(sections: list[str], force: bool, ids: list[str] | None = No
                 elif ca and (ca.get("meta") or civarchive.best_url(ca)):
                     meta = ca.get("meta") or {}
                     if meta.get("modelName") and cfg.get("write_sm_metadata"):
-                        await asyncio.to_thread(smmeta.write_cm_info, e["path"], meta, overwrite=force)
+                        await _written(smmeta.write_cm_info, e["path"], meta, overwrite=force)
                     if cfg.get("download_previews"):
                         await smmeta.download_preview(e["path"], meta.get("preview"))
                     title = " — ".join(x for x in (meta.get("modelName"), meta.get("versionName")) if x) or None

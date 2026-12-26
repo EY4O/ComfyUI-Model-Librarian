@@ -394,13 +394,17 @@ async function findAll() {
 }
 
 async function downloadAllHigh() {
-  let n = 0, here = 0, found = 0;
+  let n = 0, here = 0, found = 0, look = 0;
   for (const it of visibleItems().filter((i) => i.status === "missing")) {
     const c = state.cands[itemKey(it)];
     if (!Array.isArray(c)) continue;
     const best = c[state.choice[itemKey(it)] ?? 0];
     if (!best || best.confidence !== "high" || best.link_only) continue;
-    if (best.local && !it.lm) { // you have this file under another name or in another folder: no second copy
+    if (best.local && !it.lm && !best.local_sure) { // only the name is the same: yours to say whether it is that file
+      found++;
+      look++;
+      state.open[itemKey(it)] = true;
+    } else if (best.local && !it.lm) { // you have this file under another name or in another folder: no second copy
       found++;
       if (!saved()) it.refs.forEach((r) => setRefValue(r, best.local));
       here++;
@@ -414,6 +418,10 @@ async function downloadAllHigh() {
       ? "You have those files under another name or in another folder: open the workflow to use them."
       : "The workflow now uses the files you have.", 8000);
     if (!saved()) scan();
+  }
+  if (look) {
+    toast("info", `${look} to look at`, "You have a file with that name, but it isn't known to be the same one. Pick \"Use local file\" or \"Download\" beside it.", 9000);
+    render();
   }
   if (!found) toast("info", "Nothing to download", "Find sources first; only high-confidence matches are auto-downloaded.");
 }
@@ -678,7 +686,8 @@ function candRow(it, c, i) {
         pill(c.confidence, c.confidence === "high" ? "ok" : c.confidence === "medium" ? "warn" : "bad"), " ",
         h("b", c.filename || "?"), " ",
         c.size ? h("span.smf-dim", fmtSize(c.size)) : null,
-        c.local ? pill("already downloaded", "ok", "You have this file as " + c.local) : null,
+        c.local ? c.local_sure ? pill("already downloaded", "ok", "You have this file as " + c.local)
+          : pill("same name here", "warn", `You have a file with this name (${c.local}). It isn't known to be the same one`) : null,
         c.gated ? pill("gated", "warn", "Needs a HuggingFace token + accepted license") : null,
         c.link_only ? pill("opens in browser", "warn", "Not a host Model Librarian downloads from: open it, then paste the direct link below") : c.sha256 ? pill("sha256", "dim", "Download will be verified") : null),
       c.title ? h("div.smf-dim.small", c.title) : null),
@@ -707,15 +716,18 @@ function itemRow(it) {
       const c = cands[state.choice[k] ?? 0];
       // LoRA Manager refs live inside its `loras` list widget, so they can't be repointed
       if (c?.local && !it.lm && saved()) {
-        actions.push(h("span.smf-dim.small", { title: c.local }, "You have it as ", h("b", c.local.split(/[\\/]/).pop()), " — open the workflow to use it"));
+        actions.push(h("span.smf-dim.small", { title: c.local }, c.local_sure ? "You have it as " : "You have a file with that name: ", h("b", c.local.split(/[\\/]/).pop()), " — open the workflow to use it"));
       } else if (c?.local && !it.lm) {
         actions.push(h("button.smf-btn.primary", {
-          title: "Point this workflow at the copy you already have: " + c.local,
+          title: (c.local_sure ? "Point this workflow at the copy you already have: " : "Point this workflow at the file with that name (it isn't known to be the same one): ") + c.local,
           onclick: () => { it.refs.forEach((r) => setRefValue(r, c.local)); toast("success", "Using local file", c.local, 3000); scan(); },
         }, "Use local file"));
+      }
+      if (c?.local && !it.lm && c.local_sure) {
+        // nothing to download
       } else if (c?.link_only) {
         actions.push(h("a.smf-btn", { href: c.url, target: "_blank", rel: "noopener" }, `Open on ${c.via} ↗`));
-      } else if (c) actions.push(h("button.smf-btn.primary", { onclick: () => download(it, c) }, "Download"));
+      } else if (c) actions.push(h("button.smf-btn" + (c.local && !it.lm && !saved() ? "" : ".primary"), { onclick: () => download(it, c) }, "Download"));
     }
   }
   if (it.status === "elsewhere") {

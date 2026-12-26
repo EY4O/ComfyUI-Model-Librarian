@@ -142,7 +142,8 @@ export const FAMILY_COLORS = {
 
 export function familyBadge(family, badge) {
   const c = FAMILY_COLORS[family] || "#9ca3af";
-  return h("span.smf-fam", { style: { color: c, borderColor: c + "88" }, title: family || "Unknown" },
+  // (a share of the theme's own text colour: these are light colours, unreadable on a light theme as they are)
+  return h("span.smf-fam", { style: { color: `color-mix(in srgb,${c} 40%,var(--smf-fg,#ddd))`, borderColor: c + "88" }, title: family || "Unknown" },
     badge || (family ? family.toUpperCase() : "UNKN"));
 }
 

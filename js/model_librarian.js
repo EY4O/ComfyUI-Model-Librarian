@@ -37,10 +37,10 @@ const CSS = `
 .smf-tab{background:none;border:none;color:var(--smf-dim);padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13px}
 .smf-tab.sel{background:var(--smf-accent);color:#fff}
 .smf-tab:hover:not(.sel){background:var(--smf-bg2);color:var(--smf-fg)}
-.smf-kofi-banner{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:10px 12px 10px 16px;border-radius:10px;background:#FF813F;color:#fff}
+.smf-kofi-banner{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:10px 12px 10px 16px;border-radius:10px;background:#C2410C;color:#fff}
 .smf-kofi-banner .smf-kofi-text{flex:1;font-size:13px;line-height:1.4}
 .smf-kofi-banner .smf-kofi-text b{font-size:13.5px}
-.smf-kofi-link{background:#fff;color:#E2621F;border-radius:8px;padding:6px 12px;font-weight:700;font-size:12.5px;text-decoration:none;white-space:nowrap}
+.smf-kofi-link{background:#fff;color:#C2410C;border-radius:8px;padding:6px 12px;font-weight:700;font-size:12.5px;text-decoration:none;white-space:nowrap}
 .smf-kofi-link:hover{background:#FFF1E8}
 .smf-kofi-x{background:none;border:none;color:#fff;font-size:20px;line-height:1;cursor:pointer;padding:0 4px;opacity:.85}
 .smf-kofi-x:hover{opacity:1}
@@ -171,16 +171,16 @@ textarea.smf-input{width:100%;font-family:monospace}
 .smf-viz-title{font-size:13px;font-weight:600;margin-top:6px}
 .smf-viz-wrap{position:relative;max-width:100%;overflow-x:auto}
 .smf-viz svg{display:block;font:11px system-ui,sans-serif}
-.smf-viz-grid{stroke:rgba(255,255,255,.07);stroke-width:1}.smf-viz-base{stroke:rgba(255,255,255,.25);stroke-width:1}
-.smf-viz-ref{stroke:rgba(255,255,255,.45);stroke-width:1;stroke-dasharray:4 4}
-.smf-viz-cross{stroke:rgba(255,255,255,.35);stroke-width:1}
-.smf-viz-axis{fill:#9ca3af}.smf-viz-label{fill:#e5e7eb;font-weight:600}
+.smf-viz-grid{stroke:color-mix(in srgb,var(--smf-fg) 9%,transparent);stroke-width:1}.smf-viz-base{stroke:color-mix(in srgb,var(--smf-fg) 28%,transparent);stroke-width:1}
+.smf-viz-ref{stroke:color-mix(in srgb,var(--smf-fg) 50%,transparent);stroke-width:1;stroke-dasharray:4 4}
+.smf-viz-cross{stroke:color-mix(in srgb,var(--smf-fg) 40%,transparent);stroke-width:1}
+.smf-viz-axis{fill:var(--smf-dim)}.smf-viz-label{fill:var(--smf-fg);font-weight:600}
 .smf-viz-ring{stroke:var(--viz-surface);stroke-width:2}
-.smf-viz-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:#d1d5db;align-items:center}
+.smf-viz-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--smf-fg);align-items:center}
 .smf-viz-sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .smf-viz-tip{position:absolute;pointer-events:none;background:#111827;border:1px solid var(--smf-border);border-radius:8px;padding:6px 8px;font-size:12px;color:#e5e7eb;box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:nowrap;z-index:2}
 .smf-viz-tip-head{color:#9ca3af;margin-bottom:3px}.smf-viz-tip-row{display:flex;align-items:center;gap:6px}.smf-viz-tip-row b{margin-left:auto;padding-left:10px}
-.smf-viz-table summary{cursor:pointer;font-size:12px;color:#9ca3af}
+.smf-viz-table summary{cursor:pointer;font-size:12px;color:var(--smf-dim)}
 .smf-cmp{display:grid;grid-template-columns:110px 1fr 1fr;gap:8px 14px;font-size:13px;align-items:start}
 .smf-cmp .smf-chip{margin:0 4px 4px 0}
 .smf-cmp-imgs{display:flex;flex-wrap:wrap;gap:6px}.smf-cmp-imgs img{width:96px;height:128px;object-fit:cover;border-radius:6px;background:#111}

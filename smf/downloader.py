@@ -236,18 +236,33 @@ def start(*, url: str, folder: str, rel: str, sha256: str | None = None, size: i
     return job
 
 
-def _room(job: dict) -> tuple[int, int]:
-    """(free bytes on the drive this download goes to, how many of them the other running ones still need)."""
-    d = os.path.dirname(job["dest"])
-    drive, others = os.stat(d).st_dev, 0
-    for j in list(_jobs.values()):
-        if j is not job and j["status"] == "downloading":
+_fits: dict[str, int] = {}  # job id -> its size: the running downloads that were found to fit, whose room is theirs
+_fits_lock = threading.Lock()
+
+
+def _take_room(job: dict, have: int) -> None:
+    """Room on the drive for the rest of this download, kept for it from here on. DownloadError when there isn't
+    enough beside what the other downloads that fit still need; one that doesn't fit takes nothing from the others.
+    Looked at and taken in one step, so of two that answer together the first is counted by the second."""
+    total, d = job["total"], os.path.dirname(job["dest"])
+    with _fits_lock:
+        drive, others = os.stat(d).st_dev, 0
+        for jid, size in list(_fits.items()):
+            j = _jobs.get(jid)
+            if j is None or j is job or j["status"] != "downloading":
+                continue
             try:
                 if os.stat(os.path.dirname(j["dest"])).st_dev == drive:
-                    others += max(0, (j.get("total") or 0) - (j.get("done") or 0))
+                    others += max(0, size - (j.get("done") or 0))
             except OSError:
                 pass
-    return shutil.disk_usage(d).free, others
+        free = shutil.disk_usage(d).free
+        if total - have > free - others:
+            def say(n):
+                return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB"
+            raise DownloadError(f"Not enough disk space: need {say(total - have)}, have {say(free)}"
+                                + (f", of which the other downloads that are running need {say(others)}" if others else ""))
+        _fits[job["id"]] = total
 
 
 def cancel(job_id: str) -> bool:
@@ -432,7 +447,7 @@ async def _run(job: dict) -> None:
             if why:
                 os.remove(part)
                 have, job["restarted"] = 0, why
-            job["done"] = have  # (_room counts what the others still need: not what they have already)
+            job["done"] = have
             if not have:
                 tag = {"url": job["url"]}
                 _write_tag(src_tag, tag)
@@ -490,14 +505,11 @@ async def _run(job: dict) -> None:
                         expect = _content_range(r.headers.get("Content-Range"))[1] or (have + clen if clen and plain else None)
                     total = expect or (have + clen if clen else (job["size"] or 0))
                     job["total"] = total
+                    job["done"] = have
                     if total:
-                        free, others = await loop.run_in_executor(None, _room, job)
-                        if total - have > free - others:
-                            raise DownloadError(f"Not enough disk space: need {(total - have) / 1e9:.1f} GB, have {free / 1e9:.1f} GB"
-                                                + (f", of which the other downloads that are running need {others / 1e9:.1f} GB" if others else ""))
+                        await loop.run_in_executor(None, _take_room, job, have)
                     hasher = hashlib.sha256() if not have else None
                     mode = "ab" if have else "wb"
-                    job["done"] = have
                     t0, b0 = time.time(), have
                     with open(part, mode) as f:
                         async for chunk in r.content.iter_chunked(1024 * 1024):
@@ -565,6 +577,7 @@ async def _run(job: dict) -> None:
     finally:
         job["finished"] = time.time()
         job["speed"] = 0
+        _fits.pop(job["id"], None)
         _tasks.pop(job["id"], None)
         _save()
 
