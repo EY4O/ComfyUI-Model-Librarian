@@ -5,7 +5,7 @@ import os
 
 from aiohttp import web
 
-from .. import config, fastcache, guard, library, organize, paths, registry, swaps, tiering
+from .. import config, fastcache, gallery_link, guard, library, organize, paths, registry, swaps, tiering
 from .common import P, _err, _body, _node_installed, off
 
 
@@ -44,6 +44,7 @@ def register(routes: web.RouteTableDef) -> None:
             return _err(f"The settings couldn't be saved ({ex}). Close whatever has the settings file open, then save again.", 500)
         await off(tiering.register_folders)
         fastcache.reset()
+        gallery_link.publish_soon(0)  # (the archive, the fast drive or the data folder may be another one now)
         guard.forget()  # (the other addresses this ComfyUI is opened by may have changed)
         # warnings: what was saved and doesn't take effect (a Models folder that isn't there); moved: the data folder changed
         return web.json_response({"config": config.public(cfg), "warnings": told.get("warnings") or [], "moved": told.get("moved")})

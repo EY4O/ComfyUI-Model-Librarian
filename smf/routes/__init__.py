@@ -10,7 +10,7 @@ import threading
 
 from aiohttp import web
 
-from .. import (bridge, busy, characters, civarchive, config, downloader, ext, fastcache, guard, hashing, hfmeta, library, notes, organize, paths, recipes, registry, smmeta, sources, recipe_parse, recipe_store, scanrefs, swaps, tiering, updates, usage, videometa, workflows)  # noqa: F401  (mergers)
+from .. import (bridge, busy, characters, civarchive, config, downloader, ext, fastcache, gallery_link, guard, hashing, hfmeta, library, notes, organize, paths, recipes, registry, smmeta, sources, recipe_parse, recipe_store, scanrefs, swaps, tiering, updates, usage, videometa, workflows)  # noqa: F401  (mergers)
 from . import (archive_routes, characters_routes, core_routes, downloads_routes, ext_routes, fast_routes, gallery_routes, library_routes, organize_routes, recipes_routes,
                tiering_routes, workflow_routes)
 from .common import P, _local_by_sha  # noqa: F401  (used by tests and the bridge)
@@ -51,6 +51,7 @@ def register(routes: web.RouteTableDef) -> None:
         fastcache.install()  # models with a copy on the fast drive load from it
     except Exception:
         logging.exception("[Model Librarian] the fast drive is unavailable")
+    gallery_link.publish_soon(5, 60)  # where the models are, for the Gallery (again once every node pack is loaded)
     # Every route goes on through the guard (guard.py): it answers ComfyUI's own page, the extension and
     # programs on this PC, and not a page of another website that the browser happens to have open.
     guarded = guard.Guarded(routes)

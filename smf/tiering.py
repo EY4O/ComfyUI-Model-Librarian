@@ -170,6 +170,8 @@ def catch_up() -> list[str]:
         added = register_folders()
         if added:
             _event("connected", folders=len(added))
+            from . import gallery_link  # late import: gallery_link imports this module
+            gallery_link.publish_soon(0)
         return added
 
 

@@ -13,7 +13,8 @@ import time
 
 from aiohttp import web
 
-from .common import P, _err, _body
+from .. import gallery_link
+from .common import P, _err, _body, off
 
 _PENDING: dict[str, dict] = {}
 _KEEP = 60          # seconds a workflow waits to be claimed
@@ -27,6 +28,13 @@ def _tidy() -> None:
 
 
 def register(routes: web.RouteTableDef) -> None:
+    @routes.get(P + "/gallery/where")
+    async def gallery_where(request):
+        """Where the models are (gallery_link.py), for a program on this PC: it holds full paths."""
+        if not gallery_link.from_this_pc(request):
+            return _err("Only answered on the PC ComfyUI runs on.", 403)
+        return web.json_response(await off(gallery_link.publish))
+
     @routes.post(P + "/gallery/open")
     async def gallery_open(request):
         """{workflow (the UI graph) or prompt (the API graph), or recipe (recipe/1) with its recipe_id and thumb, name}

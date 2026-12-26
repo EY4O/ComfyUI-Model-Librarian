@@ -26,6 +26,7 @@ GET /ext/jobs
 GET /ext/model
 GET /fast/job
 GET /fast/status
+GET /gallery/where
 POST /fast/add
 POST /fast/cancel
 POST /fast/remove

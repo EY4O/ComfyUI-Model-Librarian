@@ -2,6 +2,8 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.33** — The Gallery finds every model
+  - Tells Model Librarian Gallery on this PC which folders your models are in: ComfyUI's own, the shared ones and the archive. The Gallery then no longer takes a model in the archive, or in a folder it didn't know, for one you don't have (with Gallery 1.39 or later)
 - **1.32** — Use a LoRA in the open workflow
   - **Use in this workflow** on a LoRA in the Library adds a loader for it, wired in behind the model and the LoRAs that are there, and puts its trigger words in the prompt. One Ctrl+Z takes it all back
   - Uses LoRA Manager's loader or rgthree's Power Lora Loader when the workflow has one
