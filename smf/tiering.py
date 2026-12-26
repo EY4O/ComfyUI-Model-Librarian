@@ -114,6 +114,16 @@ _watcher: threading.Thread | None = None
 _WATCH_EVERY = 15.0    # seconds between looks for a drive that wasn't connected
 
 
+def _there(d: str, limit: float = 8.0) -> bool:
+    """Is the archive folder there? No, when its drive doesn't answer in time (a network share that is
+    away can take a minute): catch_up() sees to it once it does."""
+    said: list[bool] = []
+    t = threading.Thread(target=lambda: said.append(connected() and os.path.isdir(d)), name="smf-archive-look", daemon=True)
+    t.start()
+    t.join(limit)
+    return bool(said and said[0])
+
+
 def register_folders() -> list[str]:
     """Add existing archive folders to ComfyUI's model folder lists (after the
     SSD ones, so an SSD copy always wins)."""
@@ -126,11 +136,14 @@ def register_folders() -> list[str]:
         return added
     # An external drive that isn't always on: started without it, ComfyUI never learns its folders.
     # catch_up() registers them once the drive is seen (the Storage tab, a queued prompt, the watcher).
-    _late = not (connected() and os.path.isdir(d))
+    _late = not _there(d)
     with _q_lock:
         if _late and _watcher is None:
             _watcher = threading.Thread(target=_watch_for_drive, name="smf-archive-drive", daemon=True)
             _watcher.start()
+    if _late:  # nothing to register yet, and asking about every folder of a drive that is away takes its time
+        paths.invalidate()
+        return added
     for section in paths.COMFY_TO_SM:
         root = archive_root(section)
         if root and os.path.isdir(root):

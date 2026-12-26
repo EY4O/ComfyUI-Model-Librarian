@@ -480,7 +480,7 @@ def _add_one(folder: str, name: str, progress=None) -> dict:
     lone = OSError("the copy on the fast drive is of another file that had this name, and may be the only one left: "
                    "see Storage → On the fast drive")
     was = _state(dict(old, removing=False), dst, d) if old else None
-    if was in LONE or (was == "moved" and not _may_go(old, dst, d)):
+    if was in LONE or (was == "moved" and not _may_go(old, dst, d, progress=_or_stop)):
         raise lone
     if _norm(dst) in others and os.path.lexists(dst) and not _same_file(src, dst):
         raise lone  # (it was copied beside another model, and may be the only one of its file)
@@ -588,7 +588,7 @@ def _agree(a: str, b: str) -> bool:
     return _agreed[k]
 
 
-def _may_go(e: dict, cpath: str, d: str, read: bool = True) -> bool:
+def _may_go(e: dict, cpath: str, d: str, read: bool = True, progress=None) -> bool:
     """Nothing is lost with this copy: its original is there, unchanged, or the same file is somewhere else,
     by a SHA256 read from that very file. read: False doesn't read it now (it can be many GB)."""
     if _is_original(e["source"], cpath) and _current(e, cpath):
@@ -596,10 +596,16 @@ def _may_go(e: dict, cpath: str, d: str, read: bool = True) -> bool:
     try:
         p = _elsewhere(e, cpath, d)
         if p and read:
-            hashing.sure(p)
+            hashing.sure(p, progress)
         return bool(p) and (hashing.cached_strict(p) or "").lower() == str(e.get("sha256") or "").lower()
     except OSError:
         return False
+
+
+def _or_stop(_done=0) -> None:
+    """For a long read inside a job: Stop is heard between two parts of the file."""
+    if _cancel.is_set():
+        raise Cancelled()
 
 
 def _is_original(source: str, cpath: str) -> bool:
@@ -738,7 +744,7 @@ def _remove_one(key: str, lone: str | None = None, progress=None) -> dict:
     state = _state(e, _copy_path(d, key), d)
     if state == "offline" and lone != "delete":
         raise OSError("the folder its original was in isn't there (is its drive connected?): kept. You can delete it from its row")
-    if state == "moved" and not _may_go(e, _copy_path(d, key), d):
+    if state == "moved" and not _may_go(e, _copy_path(d, key), d, progress=_or_stop):
         raise OSError("the file that looked like this one, somewhere else in your library, is another one after all, so this "
                       "may be the only copy: kept")
     put_back = False

@@ -5,7 +5,7 @@
 // open it as a new one. With LoRA Manager installed, saved recipes can also be
 // mirrored into its recipe list.
 import { call, ctx, h, clear, fmtSize, toast, pill, spinner, familyBadge, copy, apiUrl } from "./util.js";
-import { startDownload, onJobsChange } from "./downloads.js";
+import { startDownload, onJobsChange, waitingFor } from "./downloads.js";
 import { fillWorkflow, buildApiGraph, resolved, loraSyntax, lmMetadata, stem } from "./recipe_apply.js";
 import { parseStrengths } from "./compare.js";
 import { openComparison, loadInNewTab } from "./compareComfy.js";
@@ -21,9 +21,8 @@ const queued = new Map(); // jobId -> plan item
 onJobsChange((jobs, finished) => {
   let changed = false;
   for (const j of finished) {
-    const it = queued.get(j.id);
+    const it = waitingFor(queued, j);
     if (!it) continue;
-    queued.delete(j.id);
     it.job = null;
     if (j.status === "done") {
       it.status = "present";

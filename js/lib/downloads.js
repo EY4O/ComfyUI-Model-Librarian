@@ -12,6 +12,19 @@ export function onJobsChange(fn) {
   return () => listeners.delete(fn);
 }
 
+// What was waiting for this download (map: job id -> whatever it was for). Retry gives a download a new number and
+// keeps the old ones in `was`; one that failed goes on waiting, so a Retry that works still does what it was for.
+export function waitingFor(map, job) {
+  const id = [job.id, ...(job.was || [])].find((x) => map.has(x));
+  if (id === undefined) return null;
+  const it = map.get(id);
+  map.delete(id);
+  if (job.status !== "done") map.set(job.id, it);
+  return it;
+}
+
+export const isRunning = (j) => ["queued", "downloading", "verifying"].includes(j.status);
+
 export function jobs() {
   return lastJobs;
 }

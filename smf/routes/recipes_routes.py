@@ -6,7 +6,7 @@ import os
 
 from aiohttp import web
 
-from .. import recipes, recipe_parse, recipe_store, runs, videometa
+from .. import net, recipes, recipe_parse, recipe_store, runs, videometa
 from .common import P, _err, _body
 
 
@@ -34,7 +34,7 @@ def register(routes: web.RouteTableDef) -> None:
         except ValueError as ex:
             return _err(str(ex))
         except Exception as ex:
-            return _err(f"Couldn't read that link: {ex}", 502)
+            return _err(f"Couldn't read that link: {net.why(ex)}", 502)
 
     @routes.post(P + "/recipe/plan")
     async def recipe_plan(request):
@@ -103,7 +103,7 @@ def register(routes: web.RouteTableDef) -> None:
         except recipe_parse.NoMetadata as ex:
             return _err(str(ex), 422)
         except Exception as ex:  # the site didn't answer, or answered with an error
-            return _err(f"Couldn't read that link: {ex}", 502)
+            return _err(f"Couldn't read that link: {net.why(ex)}", 502)
 
     @routes.get(P + "/recipes")
     async def recipes_list(request):

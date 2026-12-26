@@ -1,7 +1,7 @@
 // "Library" tab: card gallery with CivitAI previews, folder tree, filters,
 // and bulk "Fetch metadata" (hash -> CivitAI lookup).
 import { call, ctx, h, clear, fmtSize, toast, pill, spinner, copy, familyBadge, apiUrl, debounce, lmRescan } from "./util.js";
-import { startDownload, onJobsChange, poll as pollDownloads } from "./downloads.js";
+import { startDownload, onJobsChange, waitingFor, isRunning, jobs as allJobs, poll as pollDownloads } from "./downloads.js";
 import { SORTS, sourceOf, filterEntries, sortEntries, stars, ago, autoCheckOn, identifyNotice, updatesNotice } from "./libview.js";
 import { assess, recommend, gpuName, needsTextEncoder, textEncoderOf, MARK } from "./fit.js";
 import { pickCharacter, linkLora, loraLabel } from "./characters.js";
@@ -27,9 +27,8 @@ const oldVersions = []; // [{id, name, size, section, newRel}]
 let updDone = 0, updTimer2 = null;
 onJobsChange((jobs, finished) => {
   for (const j of finished) {
-    const old = updJobs.get(j.id);
+    const old = waitingFor(updJobs, j);
     if (!old) continue;
-    updJobs.delete(j.id);
     if (j.status !== "done") continue;
     if (!oldVersions.some((o) => o.id === old.id)) oldVersions.push({ ...old, newRel: j.rel });
     updDone++;
@@ -38,7 +37,7 @@ onJobsChange((jobs, finished) => {
   // one notice and one reload for a batch of updates, once the last of them has finished
   clearTimeout(updTimer2);
   updTimer2 = setTimeout(() => {
-    if (updJobs.size) return;
+    if (allJobs().some((j) => isRunning(j) && [j.id, ...(j.was || [])].some((id) => updJobs.has(id)))) return;
     const n = updDone;
     updDone = 0;
     const archive = ctx.status?.config?.archive_dir;
@@ -500,17 +499,21 @@ async function getUpdate(e, { ask = true } = {}) {
 async function getAllUpdates() {
   const list = state.entries.filter((e) => e.update);
   if (!list.length) return;
-  const found = [];
-  let failed = 0;
+  const found = [], versions = new Set();
+  let failed = 0, again = 0;
   toast("info", "Updates", `Looking up ${list.length} new version${list.length > 1 ? "s" : ""}…`, 3000);
   for (const e of list) {
+    // one model in two folders has one new version: it is fetched once
+    if (versions.has(e.update.id)) { again++; continue; }
+    versions.add(e.update.id);
     try { found.push([e, await updCandidate(e)]); } catch { failed++; }
   }
   if (!found.length) return toast("error", "Couldn't get the updates", "CivitAI didn't answer for any of them.", 8000);
   const bytes = found.reduce((a, [, r]) => a + (r.candidate.size || 0), 0);
   const lines = found.slice(0, 12).map(([e, r]) => `• ${e.title || e.name} → ${e.update.name}  (${r.rel})`);
   if (!confirm(`Download ${found.length} new version${found.length > 1 ? "s" : ""}${bytes ? `, ${fmtSize(bytes)} in total` : ""}?\n\n${lines.join("\n")}` +
-    `${found.length > 12 ? `\n… and ${found.length - 12} more` : ""}${failed ? `\n\n${failed} couldn't be looked up and are skipped.` : ""}\n\nThe versions you have are kept.`)) return;
+    `${found.length > 12 ? `\n… and ${found.length - 12} more` : ""}${failed ? `\n\n${failed} couldn't be looked up and are skipped.` : ""}` +
+    `${again ? `\n\n${again} more of your files ${again > 1 ? "are" : "is"} the same model in another folder: each new version is downloaded once.` : ""}\n\nThe versions you have are kept.`)) return;
   let n = 0;
   for (const [e, r] of found) {
     try { await queueUpdate(e, r); n++; } catch (err) { toast("warn", "Not queued", `${e.name}: ${err.message}`, 6000); }
@@ -620,9 +623,9 @@ async function pollUpdates() {
     state.upd = await call("/updates");
     renderHead(filtered().length);
     if (state.upd.status === "running") updTimer = setTimeout(pollUpdates, 1000);
-    else if (prev === "running" && state.upd.status === "done") {
-      const n = updatesNotice(state.upd); // (said only when some models couldn't be checked)
-      if (n) toast(n.kind, n.title, n.text, 12000);
+    else if (prev === "running" && ["done", "cancelled"].includes(state.upd.status)) {
+      const n = updatesNotice(state.upd, ctx.status?.sections);
+      toast(n.kind, n.title, n.text, n.kind === "warn" ? 12000 : 8000);
       load();
     } else if (prev === "running" && state.upd.status === "error") {
       toast("error", "Updates not checked", state.upd.error || "The check stopped with an error.", 10000);
@@ -770,7 +773,7 @@ async function pollJob() {
     state.job = await call("/identify");
     renderHead(filtered().length);
     if (state.job.status === "running") jobTimer = setTimeout(pollJob, 1000);
-    else if (prev === "running" && state.job.status === "done") {
+    else if (prev === "running" && ["done", "cancelled"].includes(state.job.status)) {
       const n = identifyNotice(state.job); // (failed lookups are counted apart from "not on CivitAI", with the reason)
       toast(n.kind, n.title, n.text, n.kind === "warn" ? 12000 : 6000);
       load();

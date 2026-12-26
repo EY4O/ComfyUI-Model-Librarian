@@ -1,13 +1,25 @@
 """Helpers shared by the route modules."""
 from __future__ import annotations
 
+import asyncio
 import functools
+from concurrent.futures import ThreadPoolExecutor
 
 from aiohttp import web
 
 from .. import busy, hashing, paths
 
 P = "/sm-fetcher"
+
+
+_POOL = ThreadPoolExecutor(8, thread_name_prefix="smf-files")
+
+
+async def off(fn, *a, **k):
+    """Run something that looks at files away from ComfyUI's own thread: a drive that sleeps or a network share
+    that is away can take many seconds to answer, and ComfyUI's page, queue and previews stand still meanwhile.
+    In threads of our own, so waiting for such a drive doesn't use up the ones ComfyUI shares with everybody."""
+    return await asyncio.get_running_loop().run_in_executor(_POOL, functools.partial(fn, *a, **k))
 
 
 def _err(msg: str, status: int = 400):

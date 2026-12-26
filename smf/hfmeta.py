@@ -8,6 +8,7 @@ Fetched after a HuggingFace download and during Library → Fetch metadata.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 
@@ -39,14 +40,27 @@ def repo_of(url: str | None) -> dict | None:
     return {"repo": m.group(1), "rev": m.group(2), "path": m.group(3)}
 
 
-def link_for(name: str, sha256: str | None = None) -> dict | None:
-    """The HuggingFace repo a model file was downloaded from, via the registry."""
-    for e in (registry.lookup(name), registry.lookup_hash(sha256) if sha256 else None):
-        if e:
-            ln = repo_of(e.get("url"))
+def linker():
+    """-> find(name, sha256): the HuggingFace repo a model file was downloaded from, via the registry, which
+    is read once for all the models asked about."""
+    entries = registry.entries()
+    by_sha: dict[str, dict] = {}
+    for r in entries.values():
+        if r.get("sha256"):
+            by_sha.setdefault(r["sha256"].lower(), r)
+
+    def find(name: str, sha256: str | None = None) -> dict | None:
+        for r in (entries.get(registry.key(name)), by_sha.get(sha256.lower()) if sha256 else None):
+            ln = repo_of(r.get("url")) if r else None
             if ln:
                 return ln
-    return None
+        return None
+    return find
+
+
+def link_for(name: str, sha256: str | None = None) -> dict | None:
+    """The HuggingFace repo one model file was downloaded from."""
+    return linker()(name, sha256)
 
 
 def load() -> dict:
@@ -55,9 +69,9 @@ def load() -> dict:
 
 def annotate(entries: list[dict]) -> list[dict]:
     """Adds `hf` (repo link + cached details) to library entries from HuggingFace."""
-    cache = load()
+    cache, find = load(), linker()
     for e in entries:
-        ln = link_for(e["name"], e.get("sha256"))
+        ln = find(e["name"], e.get("sha256"))
         if not ln:
             e.pop("hf", None)
             continue
@@ -131,18 +145,24 @@ async def fetch(repo: str, force: bool = False) -> dict | None:
         d = {"fetched": time.time(), "gone": True}
     else:
         d = {**parse(info, await _readme(repo)), "fetched": time.time()}
-    config.update_json(CACHE, {"repos": {}}, lambda c: c.setdefault("repos", {}).__setitem__(repo, d))
+    await asyncio.to_thread(config.update_json, CACHE, {"repos": {}}, lambda c: c.setdefault("repos", {}).__setitem__(repo, d))
     return d
+
+
+def _due(entries: list[dict]) -> list[str]:
+    """The linked repos whose details aren't cached, or are from long ago."""
+    cache, find = load(), linker()
+    repos: dict[str, None] = {}
+    for e in entries:
+        ln = find(e["name"], e.get("sha256"))
+        if ln and time.time() - (cache.get(ln["repo"]) or {}).get("fetched", 0) > TTL:
+            repos[ln["repo"]] = None
+    return list(repos)
 
 
 async def fetch_missing(entries: list[dict], progress=None) -> int:
     """Fetches details for every linked repo not cached yet. -> repos fetched."""
-    cache = load()
-    repos = []
-    for e in entries:
-        ln = link_for(e["name"], e.get("sha256"))
-        if ln and ln["repo"] not in repos and (ln["repo"] not in cache or time.time() - cache[ln["repo"]].get("fetched", 0) > TTL):
-            repos.append(ln["repo"])
+    repos = await asyncio.to_thread(_due, entries)
     n = 0
     for repo in repos:
         if progress:

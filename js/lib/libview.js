@@ -71,17 +71,31 @@ export function identifyNotice(job) {
     return { kind: "warn", title: "Metadata not fetched",
       text: `The first ${j.done || errors} models couldn't be looked up${why}, so it stopped there. Nothing was marked as not on CivitAI. Try again later.` };
   }
-  const text = `Found ${found}, not on CivitAI ${missing}`;
+  const text = `Found ${found}, not on CivitAI ${missing}` + (found && j.kept === false
+    ? ". The titles and trigger words weren't kept: they go in a small file next to each model, and Settings → “Write Stability Matrix metadata” is off" : "");
+  if (j.status === "cancelled") {
+    return { kind: "info", title: "Stopped", text: `${j.done || 0} of ${j.total || 0} models looked up. ${text}. Fetch metadata goes on with the rest.` };
+  }
+  if (found && j.kept === false && !errors) return { kind: "warn", title: "Metadata found, but not kept", text: text + "." };
   if (!errors) return { kind: "success", title: "Metadata fetched", text };
   return { kind: "warn", title: found || missing ? "Metadata fetched, but not for every model" : "Metadata not fetched",
     text: `${text}. ${errors} couldn't be looked up${why}: they aren't marked as not found, so Fetch metadata tries them again.` };
 }
 
-// The same for Check for updates (the job from /updates) -> { kind, title, text }, or null when every model was checked.
-export function updatesNotice(job) {
+// The same for Check for updates (the job from /updates) -> { kind, title, text }.
+export function updatesNotice(job, labels = {}) {
   const j = job || {};
   const errors = j.errors || 0;
-  if (!errors) return null;
+  if (j.status === "cancelled") {
+    return { kind: "info", title: "Stopped", text: `${j.checked || 0} of ${j.total || 0} models checked. The Library shows the new versions found so far.` };
+  }
+  const where = Object.entries(j.updates_in || {}).map(([k, n]) => `${labels?.[k] || k} ${n}`).join(", ");
+  const news = j.updates ? `${j.updates} of your models ha${j.updates === 1 ? "s" : "ve"} a newer version${where ? `: ${where}` : ""}.` : "";
+  if (!errors) {
+    if (news) return { kind: "success", title: "Updates checked", text: `${news} Updates only in the Library shows them.` };
+    return j.models ? { kind: "success", title: "Updates checked", text: j.models === 1 ? "Your one model from CivitAI is up to date." : `All ${j.models} of your models from CivitAI are up to date.` }
+      : { kind: "info", title: "Nothing to check", text: "None of your models are known to be on CivitAI. Fetch metadata looks that up." };
+  }
   const why = j.error ? ` (${j.error})` : "";
   if (j.stopped_early || !j.checked) {
     return { kind: "warn", title: "Updates not checked",
@@ -89,7 +103,7 @@ export function updatesNotice(job) {
         "What the Library shows is from the last check that worked. Try again later." };
   }
   return { kind: "warn", title: "Updates checked, but not for every model",
-    text: `${j.checked} checked. ${errors} couldn't be${why}: what the Library shows for those is from an earlier check.` };
+    text: `${j.checked} checked. ${errors} couldn't be${why}: what the Library shows for those is from an earlier check.${news ? ` ${news}` : ""}` };
 }
 
 // "today", "yesterday", "12 days ago", "never"

@@ -81,6 +81,8 @@ export function h(tag, attrs, ...kids) {
     else el.setAttribute(k, v === true ? "" : v);
   }
   append(el, kids);
+  // a button that is only a symbol is read out by what its title says
+  if (attrs?.title && !attrs["aria-label"] && (el.tagName === "BUTTON" || el.tagName === "A") && !/[\p{L}\p{N}]/u.test(el.textContent || "")) el.setAttribute("aria-label", attrs.title);
   return el;
 }
 

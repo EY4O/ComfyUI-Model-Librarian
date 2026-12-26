@@ -127,7 +127,7 @@ function fastSection(c, f) {
 // files (browsers, HuggingFace, aria2) and .safetensors files cut short.
 const KIND_LABEL = {
   partial: (p) => p.retryable ? pill("can resume", "ok", "A failed/interrupted download in the tray can still resume from this file") : pill("partial", "dim", "Model Librarian's partial download"),
-  leftover: () => pill("leftover", "dim", "Left by an interrupted hard-link step"),
+  leftover: (p) => pill("leftover", "dim", /\.smf-copy$/i.test(p.path) ? "A copy to another drive that was cut short; the model itself is where it was" : "Left by an interrupted hard-link step"),
   other: (p) => pill(`partial · ${p.app}`, "warn", `A partial download, usually from ${p.app}; untouched for over 30 minutes`),
   truncated: () => pill("incomplete model", "bad", "Shorter than its own header says: it won't load. Delete it and download it again (Workflow → Find source)."),
 };
@@ -166,7 +166,7 @@ function partialsSection() {
   };
   return h("section",
     h("h3", "Leftover downloads"),
-    h("div.smf-dim.small", "Unfinished downloads in your model folders: Model Librarian's .smf-part files (ones a download in the tray can still resume start unticked), partial files from browsers and other downloaders, and .safetensors files that were cut short and won't load."),
+    h("div.smf-dim.small", "Unfinished downloads in your model folders: Model Librarian's .smf-part files (ones a download in the tray can still resume start unticked), its copies to another drive that were cut short over a day ago (.smf-copy), partial files from browsers and other downloaders, and .safetensors files that were cut short and won't load."),
     h("div", h("button.smf-btn", { onclick: find }, "Find leftover downloads")),
     box);
 }
@@ -211,7 +211,12 @@ export function tellNotices(list) {
 }
 
 // ================================================================ Settings
+// What the form on the page would save, and what it would have saved when it was drawn.
+let form = null, drawn = 0;
+export const unsaved = () => !!form && form.root.isConnected && JSON.stringify(form.read()) !== form.first;
+
 export async function mountSettings(root) {
+  const turn = ++drawn;
   const st = await refreshStatus();
   const c = st.config;
   tellNotices(st.notices);
@@ -268,7 +273,7 @@ export async function mountSettings(root) {
     value: (c.extra_rules || []).map((r) => `${r.match} => ${r.family}`).join("\n"),
   });
 
-  const save = async () => {
+  const read = () => {
     const patch = {
       vram_gb: f.vram_gb.value, headroom_gb: f.headroom_gb.value, max_concurrent: f.max_concurrent.value,
       write_sm_metadata: f.write_sm_metadata.checked, download_previews: f.download_previews.checked,
@@ -287,6 +292,11 @@ export async function mountSettings(root) {
     patch.allowed_hosts = f.allowed_hosts.value.split(/[\s,;]+/).filter(Boolean);
     if (f.hf_token?.value) patch.hf_token = f.hf_token.value;
     if (f.civitai_token?.value) patch.civitai_token = f.civitai_token.value;
+    return patch;
+  };
+  const save = async () => {
+    const patch = read(), before = mine.first;
+    mine.first = JSON.stringify(patch); // (being saved: leaving meanwhile loses nothing)
     try {
       const r = await call("/config", { method: "POST", body: patch });
       // saved, but something in it doesn't take effect (a Models folder that isn't there): say so, not a green "saved"
@@ -296,8 +306,9 @@ export async function mountSettings(root) {
         markTold([r.moved]);
         toast("info", r.moved.title, r.moved.text, 20000);
       }
-      mountSettings(root);
+      if (form === mine) mountSettings(root); // (not over one opened since)
     } catch (e) {
+      mine.first = before;
       toast("error", "Not saved", e.message);
     }
   };
@@ -315,7 +326,8 @@ export async function mountSettings(root) {
           h("span", "civitai.com → Account settings → API Keys. Needed for many downloads and for metadata lookups.")),
         field("HuggingFace token", hfRow,
           h("span", "huggingface.co/settings/tokens (read access). Needed for gated models like FLUX.1-dev — accept the license on the model page first.")),
-        h("div.smf-dim.small", "Keys are stored server-side in ComfyUI's user folder and never sent back to the browser. The env vars CIVITAI_API_KEY / HF_TOKEN also work, and win over a key saved here.")),
+        h("div.smf-dim.small", "Keys are stored server-side in ComfyUI's user folder and never sent back to the browser. The env vars CIVITAI_API_KEY / HF_TOKEN also work, and win over a key saved here."),
+        h("div.smf-toolbar", h("button.smf-btn.primary", { onclick: save, title: "Saves everything on this page" }, "Save settings"))),
       h("section",
         h("h3", "GPU"),
         h("div.smf-row.top",
@@ -333,6 +345,7 @@ export async function mountSettings(root) {
             h("option", { value: "open", selected: c.auto_check_action === "open" }, "and open this window"))),
         chk("fix_workflows_after_moves", "Repoint saved workflows after Organize / Undo (backups are kept)"),
         chk("write_sm_metadata", "Write Stability Matrix metadata (.cm-info.json) for downloaded / identified models"),
+        h("div.smf-dim.small", "Keep this on, also without Stability Matrix: that small file next to each model is where the Library gets titles, versions and trigger words from. With it off, Fetch metadata finds them but can't keep them."),
         chk("download_previews", "Save preview images next to models (<name>.preview.*)"),
         chk("nsfw_previews", "Allow NSFW preview images (otherwise the first SFW image is used)"),
         chk("blur_nsfw", "Blur NSFW models in the Library"),
@@ -377,4 +390,6 @@ export async function mountSettings(root) {
           "Add a name here only if you open ComfyUI over plain http by a public name, or a program calls it by one (commas between several; *.example.com for every name under it). " +
           "It keeps another website from reaching Model Librarian through your browser. Applies to this install.")),
       h("div.smf-toolbar", h("span.smf-spacer"), h("button.smf-btn.primary", { onclick: save }, "Save settings"))));
+  const mine = { root: root.children[0], read, first: JSON.stringify(read()) };
+  if (turn === drawn) form = mine;
 }

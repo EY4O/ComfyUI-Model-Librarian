@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import mimetypes
 import os
 import re
@@ -9,7 +10,7 @@ import re
 from aiohttp import web
 
 from .. import civarchive, config, hfmeta, library, net, notes, paths, smmeta, sources, thumbs, tiering, updates, usage
-from .common import P, _err, _busy_ok, _body
+from .common import P, _err, _busy_ok, _body, off
 
 
 def _descriptions(e: dict) -> dict:
@@ -24,12 +25,15 @@ def register(routes: web.RouteTableDef) -> None:
         section = request.query.get("section", "loras")
         if section not in library.SECTIONS:
             return _err("unknown section")
-        entries = await asyncio.to_thread(library.build, section)
-        await asyncio.to_thread(updates.annotate, entries)
-        await asyncio.to_thread(hfmeta.annotate, entries)
-        await asyncio.to_thread(notes.annotate, entries)
-        await asyncio.to_thread(tiering.annotate_usage, entries)
-        return web.json_response({
+        return web.Response(text=await off(_library, section), content_type="application/json")
+
+    def _library(section: str) -> str:
+        entries = library.build(section)
+        updates.annotate(entries)
+        hfmeta.annotate(entries)
+        notes.annotate(entries)
+        tiering.annotate_usage(entries)
+        return json.dumps({
             "section": section, "roots": [os.path.basename(r.rstrip("/\\")) for r in library.roots(section)],
             "entries": [library.public(e) for e in entries],
             "blur_nsfw": config.load().get("blur_nsfw", True),
@@ -45,12 +49,12 @@ def register(routes: web.RouteTableDef) -> None:
     @routes.get(P + "/preview/{fid}")
     async def preview(request):
         e = library.get(request.match_info["fid"])
-        if not e or not e.get("preview") or not os.path.isfile(e["preview"]):
+        if not e or not e.get("preview") or not await off(os.path.isfile, e["preview"]):
             return web.Response(status=404)
         path = e["preview"]
         w = request.query.get("w", "")
         if w.isdigit():  # cards ask for a small thumbnail instead of the full-size image
-            path = await asyncio.to_thread(thumbs.thumb_for, path, int(w))
+            path = await off(thumbs.thumb_for, path, int(w))
         ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
         return web.FileResponse(path, headers={"Content-Type": ctype,
                                                "Cache-Control": "max-age=86400" if w else "max-age=3600"})
@@ -97,7 +101,7 @@ def register(routes: web.RouteTableDef) -> None:
         except civarchive.Off as ex:  # turned off in Settings (409, not 403: the extension reads a 403 as ComfyUI refusing it)
             return _err(str(ex), 409)
         except Exception as ex:
-            return _err(f"CivArchive lookup failed: {ex}", 502)
+            return _err(f"CivArchive lookup failed: {net.why(ex)}", 502)
         return web.json_response({"record": rec, "page_url": civarchive.page_url(sha)})
 
     @routes.post(P + "/hf/details")
@@ -110,7 +114,7 @@ def register(routes: web.RouteTableDef) -> None:
         try:
             d = await hfmeta.fetch(repo, force=bool(b.get("force")))
         except Exception as ex:
-            return _err(f"HuggingFace lookup failed: {ex}", 502)
+            return _err(f"HuggingFace lookup failed: {net.why(ex)}", 502)
         return web.json_response({"repo": repo, "details": d})
 
     @routes.get(P + "/updates")
@@ -150,7 +154,7 @@ def register(routes: web.RouteTableDef) -> None:
         except LookupError as ex:
             return _err(str(ex), 404)
         except Exception as ex:
-            return _err(f"CivitAI lookup failed: {ex}", 502)
+            return _err(f"CivitAI lookup failed: {net.why(ex)}", 502)
 
     @routes.get(P + "/library/description")
     async def library_description(request):
@@ -176,7 +180,7 @@ def register(routes: web.RouteTableDef) -> None:
                 v = await net.get_json(f"{net.CIVITAI_BASE}/api/v1/model-versions/{int(e['version_id'])}")
                 version_html = (v or {}).get("description") or None
         except Exception as ex:
-            return _err(f"CivitAI lookup failed: {ex}", 502)
+            return _err(f"CivitAI lookup failed: {net.why(ex)}", 502)
         saved = await asyncio.to_thread(smmeta.save_descriptions, e["path"], model_html, version_html)
         out = await asyncio.to_thread(_descriptions, e)
         if not saved and not (out["model"] or out["version"]):
@@ -195,7 +199,7 @@ def register(routes: web.RouteTableDef) -> None:
         except (KeyError, TypeError, ValueError):
             return _err("version_id required")
         except Exception as ex:
-            return _err(f"CivitAI lookup failed: {ex}", 502)
+            return _err(f"CivitAI lookup failed: {net.why(ex)}", 502)
         if not cand:
             return _err("CivitAI doesn't have that version any more", 404)
         sub = os.path.dirname(e["rel"].replace("\\", "/"))

@@ -5,21 +5,23 @@ import asyncio
 
 from aiohttp import web
 
-from .. import fastcache, paths, share, sources, scanrefs, swaps, workflows
-from .common import P, _err, _body, _local_by_sha
+from .. import fastcache, net, paths, share, sources, scanrefs, swaps, workflows
+from .common import P, _err, _body, _local_by_sha, off
 
 
 def register(routes: web.RouteTableDef) -> None:
     @routes.post(P + "/scan")
     async def scan(request):
         body = await _body(request)
-        inv = await asyncio.to_thread(paths.Inventory)
+        return web.json_response(await off(_scan, body.get("refs", [])))
+
+    def _scan(refs: list) -> dict:
+        inv = paths.Inventory()
         budget = swaps.budget_bytes()
-        items = scanrefs.group(body.get("refs", []), inv, budget)
-        await asyncio.to_thread(scanrefs.add_trigger_words, items, inv)
-        fast = await asyncio.to_thread(fastcache.annotate, items)  # which are on the fast drive, which can go there
-        return web.json_response({"items": items, "budget": budget, "fast": fast,
-                                  "sm_mode": paths.sm_info()["mode"]})
+        items = scanrefs.group(refs, inv, budget)
+        scanrefs.add_trigger_words(items, inv)
+        fast = fastcache.annotate(items)  # which are on the fast drive, which can go there
+        return {"items": items, "budget": budget, "fast": fast, "sm_mode": paths.sm_info()["mode"]}
 
     @routes.post(P + "/resolve")
     async def resolve(request):
@@ -53,6 +55,8 @@ def register(routes: web.RouteTableDef) -> None:
             return web.json_response({"candidate": await sources.from_url(url)})
         except ValueError as ex:
             return _err(str(ex))
+        except Exception as ex:  # the site didn't answer, or answered with an error
+            return _err(f"Couldn't look up that link: {net.why(ex)}", 502)
 
     @routes.post(P + "/workflows/sources")
     async def wf_sources(request):

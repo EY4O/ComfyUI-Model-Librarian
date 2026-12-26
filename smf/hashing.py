@@ -232,24 +232,25 @@ def _sha256_sync(path: str, progress=None) -> str:
     return h.hexdigest()
 
 
-def sure(path: str) -> str:
+def sure(path: str, progress=None) -> str:
     """This file's SHA256: the one on record when it was read from this very file, else read now. Reads the
-    whole file, so never on ComfyUI's own thread."""
+    whole file, so never on ComfyUI's own thread. progress is told after every part, and stops it by raising."""
     sha = cached_strict(path)
     if not sha:
         st = os.stat(path)
-        sha = _sha256_sync(path)
+        sha = _sha256_sync(path, progress)
         store(path, sha, st)
     return sha
 
 
 async def sha256_file(path: str, progress=None, strict: bool = False) -> str:
     """strict: a hash on record counts only when it was read from this very file (cached_strict)."""
-    hit = cached_strict(path) if strict else cached(path)
-    if hit:
-        return hit
-    loop = asyncio.get_running_loop()
-    st = os.stat(path)
-    digest = await loop.run_in_executor(None, _sha256_sync, path, progress)
-    store(path, digest, st)
-    return digest
+    def work() -> str:
+        hit = cached_strict(path) if strict else cached(path)
+        if hit:
+            return hit
+        st = os.stat(path)
+        digest = _sha256_sync(path, progress)
+        store(path, digest, st)
+        return digest
+    return await asyncio.to_thread(work)  # (looking up a known hash asks the drive too)

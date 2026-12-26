@@ -176,9 +176,13 @@ def retry(job_id: str) -> dict:
     if not j or j["status"] not in _RETRYABLE:
         raise ValueError("Only failed, cancelled or interrupted downloads can be retried")
     _jobs.pop(job_id, None)
-    return start(url=j["url"], folder=j["folder"], rel=j["rel"], sha256=j.get("sha256"), size=j.get("size"),
+    job = start(url=j["url"], folder=j["folder"], rel=j["rel"], sha256=j.get("sha256"), size=j.get("size"),
                  source=j.get("source", "manual"), page_url=j.get("page_url"), title=j.get("title"),
                  meta=j.get("meta"), auto_place=bool(j.get("auto_place")))
+    # the numbers it had before: whoever waits for one of those (the workflow to be pointed at the file) finds it
+    job["was"] = [*job.get("was", []), *j.get("was", []), job_id][-20:]
+    _save()
+    return job
 
 
 def start(*, url: str, folder: str, rel: str, sha256: str | None = None, size: int | None = None,
@@ -208,6 +212,20 @@ def start(*, url: str, folder: str, rel: str, sha256: str | None = None, size: i
     _save()
     _tasks[jid] = asyncio.ensure_future(_run(job))
     return job
+
+
+def _room(job: dict) -> tuple[int, int]:
+    """(free bytes on the drive this download goes to, how many of them the other running ones still need)."""
+    d = os.path.dirname(job["dest"])
+    drive, others = os.stat(d).st_dev, 0
+    for j in list(_jobs.values()):
+        if j is not job and j["status"] == "downloading":
+            try:
+                if os.stat(os.path.dirname(j["dest"])).st_dev == drive:
+                    others += max(0, (j.get("total") or 0) - (j.get("done") or 0))
+            except OSError:
+                pass
+    return shutil.disk_usage(d).free, others
 
 
 def cancel(job_id: str) -> bool:
@@ -392,6 +410,7 @@ async def _run(job: dict) -> None:
             if why:
                 os.remove(part)
                 have, job["restarted"] = 0, why
+            job["done"] = have  # (_room counts what the others still need: not what they have already)
             if not have:
                 tag = {"url": job["url"]}
                 _write_tag(src_tag, tag)
@@ -450,10 +469,10 @@ async def _run(job: dict) -> None:
                     total = expect or (have + clen if clen else (job["size"] or 0))
                     job["total"] = total
                     if total:
-                        free = shutil.disk_usage(os.path.dirname(dest)).free
-                        if total - have > free:
-                            raise DownloadError(f"Not enough disk space: need {(total - have) / 1e9:.1f} GB, "
-                                                f"have {free / 1e9:.1f} GB")
+                        free, others = await loop.run_in_executor(None, _room, job)
+                        if total - have > free - others:
+                            raise DownloadError(f"Not enough disk space: need {(total - have) / 1e9:.1f} GB, have {free / 1e9:.1f} GB"
+                                                + (f", of which the other downloads that are running need {others / 1e9:.1f} GB" if others else ""))
                     hasher = hashlib.sha256() if not have else None
                     mode = "ab" if have else "wb"
                     job["done"] = have
@@ -503,30 +522,11 @@ async def _run(job: dict) -> None:
                                     "alone, and the download is kept: move or rename that file, then press Retry.") from None
             _rm(part + ".src")
             if job.get("auto_place") and job["folder"] == "checkpoints" and _is_unet_only(dest):
-                move = loop.run_in_executor(None, _relocate, job, "diffusion_models")
-                while not move.done():
-                    try:
-                        await asyncio.shield(move)
-                    except asyncio.CancelledError:  # Cancel came too late, however often: the file is whole and on its way
-                        pass
-                dest = move.result()
+                dest = await _to_its_end(loop.run_in_executor(None, _relocate, job, "diffusion_models"))
             hashing.store(dest, digest)
             job["sha256"] = digest
 
-            # bookkeeping
-            registry.remember(job["rel"], job["url"], source=job["source"], sha256=digest,
-                              size=os.path.getsize(dest), folder=job["folder"], page_url=job["page_url"],
-                              title=job["title"])
-            cfg = config.load()
-            meta = job.get("meta")
-            if meta and cfg.get("write_sm_metadata"):
-                meta = await sources.with_description(meta)  # the model page's text follows the file
-                try:
-                    smmeta.write_cm_info(dest, meta)
-                except Exception:
-                    pass
-            if meta and cfg.get("download_previews"):
-                await smmeta.download_preview(dest, meta.get("preview"))
+            await _to_its_end(_bookkeeping(job, dest, digest))
             hf = hfmeta.repo_of(job["url"])
             if hf:  # license, tags and model card for the Library; never holds up the download
                 asyncio.ensure_future(_hf_details(hf["repo"]))
@@ -545,6 +545,34 @@ async def _run(job: dict) -> None:
         job["speed"] = 0
         _tasks.pop(job["id"], None)
         _save()
+
+
+async def _to_its_end(work):
+    """Waits for something Cancel comes too late for, however often it is pressed: the file is whole and has its name."""
+    work = asyncio.ensure_future(work)
+    while not work.done():
+        try:
+            await asyncio.shield(work)
+        except asyncio.CancelledError:
+            if work.cancelled():
+                raise
+    return work.result()
+
+
+async def _bookkeeping(job: dict, dest: str, digest: str) -> None:
+    """What goes with a finished download: its line in the registry, its details and its preview."""
+    await asyncio.to_thread(registry.remember, job["rel"], job["url"], source=job["source"], sha256=digest,
+                            size=os.path.getsize(dest), folder=job["folder"], page_url=job["page_url"], title=job["title"])
+    cfg = config.load()
+    meta = job.get("meta")
+    if meta and cfg.get("write_sm_metadata"):
+        meta = await sources.with_description(meta)  # the model page's text follows the file
+        try:
+            await asyncio.to_thread(smmeta.write_cm_info, dest, meta)
+        except Exception:
+            pass
+    if meta and cfg.get("download_previews"):
+        await smmeta.download_preview(dest, meta.get("preview"))
 
 
 async def _hf_details(repo: str) -> None:
@@ -592,6 +620,8 @@ def _relocate(job: dict, folder: str) -> str:
 FOREIGN = {".crdownload": "Chrome / Edge", ".part": "Firefox or a download manager", ".partial": "a download manager",
            ".download": "Safari", ".incomplete": "HuggingFace", ".aria2": "aria2", ".downloading": "a download manager"}
 MODEL_EXTS = (".safetensors", ".sft", ".ckpt", ".pt", ".pth", ".bin", ".gguf")
+COPY = ".smf-copy"  # what a move or copy to another drive writes to until it is checked
+COPY_QUIET = 24 * 3600  # (another ComfyUI may be at it, and a big file takes hours on a slow drive)
 QUIET = 30 * 60  # other apps' files untouched this long aren't still downloading
 _trunc_cache: dict[str, list] = {}   # path -> [size, mtime, truncated], kept across restarts
 _trunc_loaded = False
@@ -670,6 +700,8 @@ def _leftover_kind(fn: str) -> tuple[str, str | None] | None:
         return "partial", None
     if low.endswith(".smf-link"):
         return "leftover", "Model Librarian (hard link)"
+    if low.endswith(COPY):
+        return "leftover", "Model Librarian (unfinished copy)"
     ext = os.path.splitext(low)[1]
     if ext in FOREIGN:
         return "other", FOREIGN[ext]
@@ -681,9 +713,9 @@ def _leftover_kind(fn: str) -> tuple[str, str | None] | None:
 def partials() -> list[dict]:
     """Leftovers from unfinished downloads in the model folders: our .smf-part files
     (ones still behind a retryable download are flagged; active downloads are excluded),
-    other apps' partial files, and .safetensors files cut short.
+    copies to another drive that were cut short, other apps' partial files, and .safetensors files cut short.
     -> [{path, size, age_days, kind: partial|leftover|other|truncated, app, retryable}]"""
-    from . import library  # late import: library imports nothing from here
+    from . import busy, fastcache, library, tiering  # late import: they import nothing from here
     _restore()
     active = {os.path.normcase(j["dest"] + PART) for j in _jobs.values() if j["status"] in _ACTIVE}
     active |= {os.path.normcase(j["dest"]) for j in _jobs.values() if j["status"] in _ACTIVE}
@@ -691,15 +723,25 @@ def partials() -> list[dict]:
     roots = []
     for s in library.SECTIONS:
         roots += library.roots(s)
+    # the other places copies are written to; nothing else of what is in there is looked at
+    kinds = sorted({*library.SECTIONS, *paths.COMFY_TO_SM})
+    fast = fastcache.fast_dir()
+    only_copies = [os.path.join(fast, *k.split("/")) for k in kinds] if fast else []
+    only_copies += [d for d in map(tiering.archive_root, kinds) if d]
+    known = {os.path.normcase(os.path.normpath(r)) for r in roots}  # (an archive folder ComfyUI lists is a model folder like any other)
+    only_copies = [d for d in only_copies if os.path.normcase(os.path.normpath(d)) not in known]
+    copying = bool(busy.current()) or fastcache.job_status().get("status") == "running" or bool(active)
     out, seen, checked = [], set(), set()
     now = time.time()
     _trunc_load()
-    for root in roots:
+    for root in roots + only_copies:
         for dp, dns, fns in os.walk(root):
             dns[:] = [d for d in dns if not d.startswith(".")]
             for fn in fns:
                 kind = _leftover_kind(fn)
                 low = fn.lower()
+                if low.endswith(COPY) and copying or root in only_copies and not low.endswith(COPY):
+                    continue
                 if low.endswith(PART + ".src"):  # an older version's note may hold a pasted link's API key
                     _clean_tag(os.path.join(dp, fn))
                 if not kind and not low.endswith((".safetensors", ".sft")):
@@ -718,6 +760,8 @@ def partials() -> list[dict]:
                     if now - st.st_mtime < QUIET or not _truncated_cached(p, st):
                         continue
                     kind = ("truncated", None)
+                elif low.endswith(COPY) and now - max(st.st_mtime, st.st_ctime) < COPY_QUIET:
+                    continue
                 elif kind[0] == "other" and now - st.st_mtime < QUIET:
                     continue  # may still be downloading
                 out.append({"path": p, "size": st.st_size, "age_days": round((now - st.st_mtime) / 86400, 1),

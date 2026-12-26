@@ -111,7 +111,7 @@ async def _candidate(entry: dict, kind: str) -> tuple[dict | None, str | None]:
                 if c:
                     return c, None
     except Exception as ex:  # rate limit, network: still try the other routes
-        note = f"CivitAI lookup failed: {ex}"
+        note = f"CivitAI lookup failed: {net.why(ex)}"
     url = entry.get("downloadUrl") or ""
     name = (entry.get("file_name") or entry.get("name") or "").strip()
     if url.startswith("https://"):

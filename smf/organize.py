@@ -195,10 +195,11 @@ def _write_whole(p: str, obj) -> None:
         raise
 
 
-def _pairs(src: str, dst: str, taken: set | None = None) -> list[tuple[str, str]]:
+def _pairs(src: str, dst: str, taken: set | None = None, leaving: set | None = None) -> list[tuple[str, str]]:
     """What moving a model to dst moves: the model, then its sidecars whose names are free there.
     Raises when the model's own name is taken. taken: the destinations already given to other
-    files of the same run (they count as taken, and this model's are added)."""
+    files of the same run (they count as taken, and this model's are added). leaving: the models of
+    that run already dealt with, this one is added: what two models of one name share goes with the last."""
     def free(p):
         return not os.path.exists(p) and (taken is None or os.path.normcase(p) not in taken)
 
@@ -206,12 +207,14 @@ def _pairs(src: str, dst: str, taken: set | None = None) -> list[tuple[str, str]
         raise FileExistsError(f"{os.path.basename(dst)} already exists in the target folder")
     pairs = [(src, dst)]
     s_stem, d_stem = smmeta.model_stem(src), smmeta.model_stem(dst)
-    for sc in smmeta.sidecars(src):
+    for sc in smmeta.sidecars(src, leaving or ()):
         b = d_stem + sc[len(s_stem):]
         if free(b):  # never overwrite a sidecar either
             pairs.append((sc, b))
     if taken is not None:
         taken.update(os.path.normcase(b) for _a, b in pairs)
+    if leaving is not None:
+        leaving.add(os.path.normcase(os.path.abspath(src)))
     return pairs
 
 
@@ -339,7 +342,7 @@ def apply(items: list[dict], kind: str = "organize") -> dict:
     """items: [{id, to_rel}] (ids from the last library build)."""
     items = items if isinstance(items, list) else []
     results: list = [None] * len(items)  # (in the order asked for)
-    todo, taken = [], set()
+    todo, taken, leaving = [], set(), set()
     for i, it in enumerate(items):
         it = it if isinstance(it, dict) else {}
         e = library.get(it.get("id", "")) if isinstance(it.get("id"), str) else None
@@ -352,7 +355,7 @@ def apply(items: list[dict], kind: str = "organize") -> dict:
             dst = os.path.normpath(os.path.join(root, *rel.split("/")))
             if not os.path.normcase(dst).startswith(os.path.normcase(root) + os.sep):
                 raise ValueError("Target escapes the model folder")
-            todo.append((i, e, dst, _pairs(e["path"], dst, taken),
+            todo.append((i, e, dst, _pairs(e["path"], dst, taken, leaving),
                          {"id": e["id"], "ok": True, "from": e["rel"], "to": rel, "section": e["section"]}))
         except Exception as ex:
             results[i] = {"id": e["id"], "name": e["name"], "ok": False, "error": str(ex)}
@@ -375,7 +378,9 @@ def _run_moves(run: Run, todo: list[tuple], results: list) -> str | None:
         return None
     for i, e, dst, pairs, ok in todo:
         try:
-            run.moved(_move_one(e["path"], dst, pairs))
+            # (what it shares with another model of its name stays when that one turns out not to have moved)
+            mine = {e["path"], *smmeta.sidecars(e["path"])}
+            run.moved(_move_one(e["path"], dst, [p for p in pairs if p[0] in mine]))
             results[i] = ok
         except MoveError as ex:
             run.moved(ex.stranded)
@@ -670,7 +675,7 @@ def quarantine(ids: list[str], keep: list[str] | None = None) -> dict:
     ids, kept, groups = _ids(ids), set(_ids(keep)), _dup_groups()
     going = set(ids) - kept
     results: list = [None] * len(ids)
-    todo, taken = [], set()
+    todo, taken, leaving = [], set(), set()
     for n_, fid in enumerate(ids):
         e, grp = library.get(fid), groups.get(fid)
         why = None
@@ -693,7 +698,7 @@ def quarantine(ids: list[str], keep: list[str] | None = None) -> dict:
             dst = f"{base} ({n}){ext}"
             n += 1
         try:
-            todo.append((n_, e, dst, _pairs(e["path"], dst, taken), {"id": fid, "name": e["name"], "ok": True, "to": dst}))
+            todo.append((n_, e, dst, _pairs(e["path"], dst, taken, leaving), {"id": fid, "name": e["name"], "ok": True, "to": dst}))
         except Exception as ex:
             results[n_] = {"id": fid, "name": e["name"], "ok": False, "error": str(ex)}
     rid = _run_moves(Run("duplicates"), todo, results)

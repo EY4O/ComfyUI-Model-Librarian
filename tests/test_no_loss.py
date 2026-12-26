@@ -1007,11 +1007,74 @@ def lora_manager_notes():
     check(not [f for f in os.listdir(L) if f.endswith(".smf-tmp")], "and nothing is left beside it")
 
 
+def picture_archive_small():
+    _d, L = new("pics2")
+    smf = load("PICS2", {"loras": [L]})
+    ar = smf.archive
+    d = tempfile.mkdtemp(prefix="pics_", dir=T.ROOT)
+    root, ext, then = os.path.join(d, "out"), os.path.join(d, "ext"), time.time() - 90000
+
+    def png(n, seed):
+        TA.make_png(os.path.join(root, n), f"a lighthouse number {seed} at dusk", seed, (seed, 90, 120))
+        os.utime(os.path.join(root, n), (then + seed,) * 2)
+    png("a.png", 1), png("b.png", 2)
+    ar.run(root)
+    ar.move_originals(root, ext)
+    png("a.png", 30)
+    ar.run(root, cancelled=lambda: True)
+    s = ar.run(root)
+    check(s["images"] == 3 and s["moved"] == 2, f"a new picture under a moved one's name, an update stopped, another one: nothing is listed twice ({s['images']}, {s['moved']} moved)")
+
+    clip = put(os.path.join(ext, "v.mp4"), b"not really a video")
+    e = ar.read_file(clip, "v.mp4#moved", os.path.join(root, ar.OUT), False, False)
+    check(e["video"] is True, "a moved video whose name was taken is still read as a video")
+
+    from PIL import Image
+    from PIL.PngImagePlugin import PngInfo
+    rec = smf.recipe_parse.from_text(smf.imagemeta.read(read(os.path.join(root, "a.png")))["text"])
+    cards = os.path.join(d, "cards")
+    os.makedirs(cards)
+    for i in range(6):
+        info = PngInfo()
+        info.add_text("recipe", json.dumps(rec))
+        Image.new("RGB", (64, 64), (i, 0, 0)).save(os.path.join(cards, f"p{i}.png"), pnginfo=info)
+    ar.run(cards)
+    real, reads = ar.imagemeta.read, []
+    ar.imagemeta.read = lambda *a, **k: reads.append(1) or real(*a, **k)
+    ar.run(cards)
+    ar.imagemeta.read = real
+    kept = os.listdir(os.path.join(cards, ar.OUT, "workflows"))
+    check(len(reads) == 1 and len(kept) == 1, f"pictures with the workflow inside a recipe: an update reads one of them again, not all ({len(reads)}), and keeps its workflow ({kept})")
+
+    # where a drive is a folder (Linux, Mac)
+    mnt = os.path.join(d, "mnt")
+    os.makedirs(mnt)
+    whole, ar.os.path.splitdrive = ar.os.path.splitdrive, lambda p: ("", p)
+    try:
+        empty = ar._reachable(os.path.join(mnt, "x.png"))
+        put(os.path.join(mnt, "other.png"), b"x")
+        check(not empty and ar._reachable(os.path.join(mnt, "x.png")), "no drive letters: an empty mount point counts as away, one with files in it as there")
+    finally:
+        ar.os.path.splitdrive = whole
+
+    fc = smf.fastcache
+    big = put(os.path.join(L, "big.safetensors"), b"x" * 1000)
+    fc._cancel.set()
+    try:
+        smf.hashing.sure(big, fc._or_stop)
+        stopped = False
+    except fc.Cancelled:
+        stopped = True
+    fc._cancel.clear()
+    check(stopped and not smf.hashing.cached(big) and smf.hashing.sure(big, fc._or_stop) == hashlib.sha256(b"x" * 1000).hexdigest(),
+          "Stop is heard while a model is read before its copy is taken off")
+
+
 def main():
     for part in (folders_that_became_links, tidy_while_undoing, drives_without_file_numbers, duplicates_that_are_one_file, duplicates_and_other_work, trained_again,
                  hashes_an_older_version_left, saved_again_during_a_copy, the_fast_folder_under_another_address, beside_the_model, beside_two_models, copy_over_a_kept_copy,
                  what_goes_with_a_model, a_source_that_goes_or_changes, downloads, downloads_saved_for_later,
-                 cancel_when_it_is_on_its_way, checkpoint_moved_after_its_download, picture_archive, lora_manager_notes):
+                 cancel_when_it_is_on_its_way, checkpoint_moved_after_its_download, picture_archive, picture_archive_small, lora_manager_notes):
         try:
             part()
         except Exception:

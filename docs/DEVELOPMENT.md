@@ -55,6 +55,8 @@ The run keeps to the repository: the suites' throwaway folders go into `tests/ou
 | `test_tiering.py` | SSD/HDD tiers: usage tracking, suggestions, the free-space goal, verified archive/restore, restore after use, in-use cleanup (a listed archive copy is removed only while the same file is on the SSD), undo, Undo between drives, no room on the SSD, back to the folder it came from, an archive drive plugged in after start |
 | `test_fastcache.py` | the fast drive: verified copies, ComfyUI loading from them while Model Librarian keeps to the originals, the free-space floor, taking copies off, a copy that may be the only one left (original changed or gone) kept until told, an original moved or its drive unplugged, a copy still open, the mmproj beside a GGUF text encoder, the routes |
 | `test_no_loss.py` | the only file of its kind is still there afterwards: folders that became links to each other (Undo, storage tiers, duplicates), a model trained again under its name, wrong hashes an older version left, what's copied beside a model, Copy over a kept copy, a download whose name was taken, moves between drives that arrive damaged or whose source changes meanwhile, Cancel at the end of a download, a picture archive that can't be read or whose pictures are away, LoRA Manager's notes |
+| `test_waits.py` | a slow drive doesn't hold up ComfyUI's own thread (every route that looks at files is called with slowed-down answers while a clock ticks), one reading of the registry for all models, two models of one name moved together, Retry keeps the numbers a download had, room shared by downloads, copies cut short, offline in words |
+| `test_retry.mjs` | after a Retry the workflow is pointed at the file, unless the loader names something else by then or another workflow is open |
 | `test_desktop.py` | ComfyUI Desktop folder-key handling |
 | `test_video.py` | recipes from videos written like ComfyUI does (Save Video MP4, Video Helper Suite comment, WebM tags, animated WebP), streamed uploads |
 | `test_notes.py` | your ratings, notes and tags; use counts; the Library routes |
@@ -109,6 +111,10 @@ Every `/sm-fetcher` route is registered through `guard.Guarded` (`smf/routes/__i
 - **A body is JSON** (`Content-Type: application/json`), which a page can't send to another site without asking first. A form upload passes only on the routes in `guard.UPLOADS` (`/recipe/analyze`). A request with no body passes this rule: the extension's Cancel and Retry (0.10.0 to 0.10.4) send none, and the first two rules cover it.
 
 A new route that takes an upload goes into `guard.UPLOADS`; a client that posts sends JSON. Tests: `tests/test_guard.py` (the header sets a browser, the extension, the Gallery and a script send in each situation; not a real browser).
+
+## Slow drives and ComfyUI's own thread
+
+Every route and background job shares one thread with ComfyUI's page, queue and previews. A drive that sleeps, or a network share that is away, can take many seconds over one `os.path.isfile`, so nothing in an `async def` looks at files, reads or writes a data file, or waits for a data file's lock by itself: routes hand that to `off(...)` (`smf/routes/common.py`, eight threads of our own), background jobs to `asyncio.to_thread`. At start-up `tiering._there` gives the archive drive eight seconds; without an answer it counts as not there yet, and `catch_up` registers its folders once it is.
 
 ## Routes for the Chrome extension
 

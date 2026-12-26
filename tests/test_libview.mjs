@@ -61,7 +61,15 @@ ok(n.kind === "warn" && n.title === "Metadata not fetched" && n.text.includes("f
   "Fetch metadata offline: stopped after five, says why, and that nothing was marked as not found", JSON.stringify(n));
 ok(V.identifyNotice({ found: 0, not_found: 0, errors: 3, done: 3 }).title === "Metadata not fetched" && V.identifyNotice(undefined).kind === "success",
   "nothing found and three failures isn't \"fetched\"; a job without numbers doesn't throw");
-ok(V.updatesNotice({ status: "done", errors: 0, checked: 50, done: 50 }) === null && V.updatesNotice(undefined) === null, "Check for updates, every model checked: nothing more to say");
+n = V.identifyNotice({ status: "done", found: 4, not_found: 1, errors: 0, done: 5, total: 5, kept: false });
+ok(n.kind === "warn" && n.text.includes("weren't kept") && n.text.includes("Write Stability Matrix metadata"), "found with nowhere to keep it: the notice names the setting", JSON.stringify(n));
+n = V.identifyNotice({ status: "cancelled", found: 4, not_found: 1, errors: 0, done: 5, total: 90, kept: true });
+ok(n.title === "Stopped" && n.text.startsWith("5 of 90 models looked up. Found 4"), "Fetch metadata stopped by hand: what it found so far", JSON.stringify(n));
+n = V.updatesNotice({ status: "done", errors: 0, checked: 50, done: 50, models: 40, updates: 0 });
+ok(n.kind === "success" && n.text === "All 40 of your models from CivitAI are up to date.", "Check for updates, nothing new: said", JSON.stringify(n));
+n = V.updatesNotice({ status: "done", errors: 0, models: 40, updates: 3, updates_in: { loras: 2, vae: 1 } }, { loras: "LoRAs" });
+ok(n.text.startsWith("3 of your models have a newer version: LoRAs 2, vae 1."), "new versions: how many, and in which model types", JSON.stringify(n));
+ok(V.updatesNotice(undefined).title === "Nothing to check" && V.updatesNotice({ status: "cancelled", checked: 3, total: 9 }).text.startsWith("3 of 9 models checked."), "nothing to check, and stopped by hand");
 n = V.updatesNotice({ status: "done", errors: 40, checked: 10, done: 50, error: "the site has a problem at its end (503)" });
 ok(n.kind === "warn" && n.text.includes("10 checked") && n.text.includes("40 couldn't be (the site has a problem at its end (503))"),
   "Check for updates with 40 models unchecked: the count and the reason", JSON.stringify(n));

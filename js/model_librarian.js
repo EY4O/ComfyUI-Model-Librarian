@@ -6,7 +6,7 @@ import { mountTray, poll } from "./lib/downloads.js";
 import * as wf from "./lib/workflow.js";
 import * as lib from "./lib/library.js";
 import { mountOrganize, mountDuplicates } from "./lib/organize.js";
-import { mountRegistry, mountSettings, checkLeftovers, tellNotices } from "./lib/settings.js";
+import { mountRegistry, mountSettings, checkLeftovers, tellNotices, unsaved } from "./lib/settings.js";
 import * as rec from "./lib/recipes.js";
 import * as storage from "./lib/storage.js";
 import { runTidy, ARRANGE } from "./lib/tidyComfy.js";
@@ -25,12 +25,15 @@ const LOGO = new URL("./assets/logo-64.png", import.meta.url).href;
 
 const CSS = `
 .smf-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000;display:flex;align-items:center;justify-content:center}
-.smf-modal{--smf-bg:var(--comfy-menu-bg,#202020);--smf-bg2:var(--comfy-input-bg,#2a2a2a);--smf-fg:var(--input-text,#ddd);--smf-dim:var(--descrip-text,#999);--smf-border:var(--border-color,#444);--smf-accent:#3b82f6;
+.smf-modal{--smf-bg:var(--comfy-menu-bg,#202020);--smf-bg2:var(--comfy-input-bg,#2a2a2a);--smf-fg:var(--input-text,#ddd);--smf-dim:var(--descrip-text,#999);--smf-border:var(--border-color,#444);--smf-accent:#2563eb;
+ /* readable on a light theme as well as a dark one: a share of the theme's own text colour is in each */
+ --smf-amber:color-mix(in srgb,#d97706 55%,var(--smf-fg));--smf-green:color-mix(in srgb,#16a34a 55%,var(--smf-fg));--smf-red:color-mix(in srgb,#ef4444 55%,var(--smf-fg));--smf-blue:color-mix(in srgb,#3b82f6 55%,var(--smf-fg));
  width:min(1500px,94vw);height:90vh;background:var(--smf-bg);color:var(--smf-fg);border:1px solid var(--smf-border);border-radius:12px;display:flex;flex-direction:column;overflow:hidden;font-size:13px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
-.smf-header{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--smf-border)}
+.smf-header{display:flex;align-items:center;gap:6px;flex-shrink:0;padding:8px 12px;border-bottom:1px solid var(--smf-border)}
 .smf-logo{font-weight:700;margin-right:12px;white-space:nowrap;display:inline-flex;align-items:center;gap:7px}
 .smf-logo-img{width:22px;height:22px;flex:none}
 .smf-logo-icon{display:inline-block;width:16px;height:16px;background:url(${LOGO}) center/contain no-repeat;vertical-align:middle}
+.smf-tabs{flex:1;min-width:0;flex-wrap:wrap;gap:2px 8px}
 .smf-tab{background:none;border:none;color:var(--smf-dim);padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13px}
 .smf-tab.sel{background:var(--smf-accent);color:#fff}
 .smf-tab:hover:not(.sel){background:var(--smf-bg2);color:var(--smf-fg)}
@@ -47,7 +50,7 @@ const CSS = `
 .smf-tray{border-top:1px solid var(--smf-border);padding:6px 12px;max-height:150px;overflow:auto;background:var(--smf-bg2);flex-shrink:0}
 .smf-tray-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
 .smf-job{margin:3px 0;font-size:12px}.smf-job-row{display:flex;gap:8px;align-items:center}.smf-job-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.smf-job-meta{color:var(--smf-dim);font-size:12px}.smf-job-err{color:#f87171;font-size:12px}
+.smf-job-meta{color:var(--smf-dim);font-size:12px}.smf-job-err{color:var(--smf-red);font-size:12px}
 .smf-bar{height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin-top:3px}.smf-bar>div{height:100%;background:var(--smf-accent);transition:width .3s}
 .smf-job.done .smf-bar>div{background:#22c55e}.smf-job.error .smf-bar>div{background:#ef4444}
 .smf-bar.inline{width:160px;display:inline-block;margin:0 8px}
@@ -58,25 +61,25 @@ const CSS = `
 .smf-btn{background:var(--smf-bg2);color:var(--smf-fg);border:1px solid var(--smf-border);border-radius:7px;padding:5px 11px;cursor:pointer;font-size:12.5px;white-space:nowrap}
 .smf-btn:hover:not(:disabled){border-color:var(--smf-accent)}.smf-btn:disabled{opacity:.45;cursor:default}
 .smf-btn.primary{background:var(--smf-accent);border-color:var(--smf-accent);color:#fff}
-.smf-btn.warn{border-color:#d97706;color:#fbbf24}.smf-btn.ghost{background:none}.smf-btn.small{padding:2px 8px;font-size:11.5px}
+.smf-btn.warn{border-color:#d97706;color:var(--smf-amber)}.smf-btn.ghost{background:none}.smf-btn.small{padding:2px 8px;font-size:11.5px}
 .smf-input,.smf-select{background:var(--smf-bg2);color:var(--smf-fg);border:1px solid var(--smf-border);border-radius:7px;padding:5px 8px;font-size:12.5px}
 .smf-input{min-width:220px}.smf-input.small{min-width:0;width:140px}
 textarea.smf-input{width:100%;font-family:monospace}
 .smf-pill{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11px;border:1px solid var(--smf-border);color:var(--smf-dim);white-space:nowrap}
-.smf-pill.ok{color:#4ade80;border-color:#166534}.smf-pill.warn{color:#fbbf24;border-color:#92400e}.smf-pill.bad{color:#f87171;border-color:#991b1b}
-.smf-pill.src{color:#93c5fd;border-color:#1e3a8a}.smf-pill.dim{opacity:.8}
+.smf-pill.ok{color:var(--smf-green);border-color:#166534}.smf-pill.warn{color:var(--smf-amber);border-color:#92400e}.smf-pill.bad{color:var(--smf-red);border-color:#991b1b}
+.smf-pill.src{color:var(--smf-blue);border-color:#1e3a8a}.smf-pill.dim{opacity:.8}
 .smf-fam{display:inline-block;padding:0 6px;border:1px solid;border-radius:4px;font-size:10.5px;font-weight:700;letter-spacing:.3px}
-.smf-dim{color:var(--smf-dim)}.small{font-size:11.5px}.err{color:#f87171}
+.smf-dim{color:var(--smf-dim)}.small{font-size:11.5px}.err{color:var(--smf-red)}
 .smf-empty{padding:40px;text-align:center;color:var(--smf-dim)}
 .smf-help{color:var(--smf-dim);margin-bottom:10px;line-height:1.5}.smf-help code,.smf-modal code{background:var(--smf-bg2);padding:0 4px;border-radius:4px}
-.smf-warnline{color:#fbbf24;margin:4px 0}
+.smf-warnline{color:var(--smf-amber);margin:4px 0}
 .smf-fitbox{display:flex;flex-direction:column;gap:6px}
 .smf-previewing .dom-widget,.smf-previewing .dom-widgets>*{opacity:.06!important;pointer-events:none!important}
 .smf-keepbar{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:10000;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:var(--comfy-menu-bg,#1e1e22);color:var(--input-text,#eee);border:1px solid var(--border-color,#444);box-shadow:0 8px 24px rgba(0,0,0,.45);font:13px system-ui,sans-serif}
 .smf-about details{border:1px solid var(--smf-border);border-radius:8px;padding:6px 9px;margin:2px 0}
 .smf-about summary{cursor:pointer;font-size:13px;color:var(--smf-fg)}
 .smf-about-text{white-space:pre-wrap;font-size:12.5px;line-height:1.45;max-height:240px;overflow:auto;margin-top:6px;color:var(--smf-fg)}
-.smf-fit.good{color:#4ade80}.smf-fit.slow{color:#fbbf24}.smf-fit.no{color:#f87171}.smf-ok{color:#4ade80}
+.smf-fit.good{color:var(--smf-green)}.smf-fit.slow{color:var(--smf-amber)}.smf-fit.no{color:var(--smf-red)}.smf-ok{color:var(--smf-green)}
 .smf-list{display:flex;flex-direction:column;gap:6px}
 .smf-item{border:1px solid var(--smf-border);border-radius:9px;padding:8px 10px;background:rgba(255,255,255,.015)}
 .smf-item.missing{border-left:3px solid #ef4444}.smf-item.elsewhere{border-left:3px solid #f59e0b}.smf-item.present{border-left:3px solid #22c55e}
@@ -84,33 +87,33 @@ textarea.smf-input{width:100%;font-family:monospace}
 .smf-item-sub{margin:4px 0 0 0}.smf-item-body{margin-top:8px;display:flex;flex-direction:column;gap:5px}
 .smf-cand{display:flex;gap:8px;align-items:center;padding:5px 8px;border-radius:7px;border:1px solid transparent;cursor:pointer}
 .smf-cand.sel{border-color:var(--smf-accent);background:rgba(59,130,246,.08)}.smf-cand-main{flex:1}
-.smf-link{color:#93c5fd;text-decoration:none}.smf-link:hover{text-decoration:underline}
+.smf-link{color:var(--smf-blue);text-decoration:none}.smf-link:hover{text-decoration:underline}
 .smf-table{width:100%;border-collapse:collapse}.smf-table th{text-align:left;color:var(--smf-dim);font-weight:500;padding:4px 6px;border-bottom:1px solid var(--smf-border)}
 .smf-table td{padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top}.smf-table tr.rec td{background:rgba(34,197,94,.07)}
 .smf-table tr.off td{opacity:.5}.smf-table td.thumb img{width:44px;height:58px;object-fit:cover;border-radius:4px}
 .smf-check{display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin-right:8px}
 .smf-details{margin-top:12px}.smf-details summary{cursor:pointer;color:var(--smf-dim)}
 .smf-subtabs{display:flex;gap:4px;flex-wrap:wrap}.smf-subtab{background:var(--smf-bg2);border:1px solid var(--smf-border);color:var(--smf-dim);border-radius:7px;padding:4px 10px;cursor:pointer}
-.smf-subtab.sel{color:#fff;border-color:var(--smf-accent);background:rgba(59,130,246,.25)}
+.smf-subtab.sel{color:var(--smf-fg);border-color:var(--smf-accent);background:rgba(59,130,246,.25)}
 .smf-lib{display:flex;flex:1;min-height:0;gap:10px}
 .smf-lib-side{width:220px;overflow:auto;border-right:1px solid var(--smf-border);padding-right:8px;flex-shrink:0}
 .smf-side-title{font-weight:600;margin:8px 0 4px;color:var(--smf-dim);font-size:11.5px;text-transform:uppercase;letter-spacing:.5px}
 .smf-tree-item{padding:4px 8px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.smf-tree-item:hover{background:var(--smf-bg2)}.smf-tree-item.sel{background:rgba(59,130,246,.2);color:#fff}
+.smf-tree-item:hover{background:var(--smf-bg2)}.smf-tree-item.sel{background:rgba(59,130,246,.2)}
 .smf-lib-main{flex:1;overflow:auto;min-width:0}
 .smf-lib-head{display:flex;align-items:center;gap:8px;position:sticky;top:0;background:var(--smf-bg);padding:4px 0 8px;z-index:2}
 .smf-jobinline{display:flex;align-items:center;gap:6px}
 .smf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;padding-bottom:20px}
-.smf-card{position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:#111;border:1px solid var(--smf-border);transition:transform .12s, box-shadow .12s}
+.smf-card{position:relative;aspect-ratio:3/4;border-radius:10px;overflow:clip;background:#111;border:1px solid var(--smf-border);transition:transform .12s, box-shadow .12s}
 .smf-card:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(0,0,0,.4)}
 .smf-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .smf-media.none{display:flex;align-items:center;justify-content:center;background:repeating-linear-gradient(45deg,#2a2a2a,#2a2a2a 10px,#262626 10px,#262626 20px);color:#666;font-weight:800;font-size:22px;letter-spacing:2px}
 .smf-media.blur{filter:blur(18px) brightness(.7)}
 .smf-nsfw{position:absolute;inset:40% 10%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);border-radius:8px;cursor:pointer;font-size:12px}
-.smf-card-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:5px;padding:6px;background:linear-gradient(rgba(0,0,0,.75),transparent)}
+.smf-card-top{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 5px;padding:6px;background:linear-gradient(rgba(0,0,0,.75),transparent)}
 .smf-type{font-size:10.5px;font-weight:700;color:#e5e7eb;letter-spacing:.3px}
 .smf-icon{background:rgba(0,0,0,.35);border:none;color:#e5e7eb;width:24px;height:24px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-size:13px;opacity:0;transition:opacity .15s}
-.smf-card:hover .smf-icon{opacity:1}.smf-icon:hover{background:rgba(59,130,246,.7)}
+.smf-card:hover .smf-icon,.smf-card:focus-within .smf-icon{opacity:1}.smf-icon:hover{background:rgba(59,130,246,.7)}
 .smf-card-bottom{position:absolute;bottom:0;left:0;right:0;padding:26px 8px 8px;background:linear-gradient(transparent,rgba(0,0,0,.85))}
 .smf-card-title{font-weight:700;color:#fff;font-size:13px;line-height:1.25;text-shadow:0 1px 2px #000;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:4px}
 .smf-chip{display:inline-block;font-size:11px;padding:1px 6px;border:1px solid rgba(255,255,255,.35);border-radius:4px;color:#e5e7eb;background:rgba(0,0,0,.35);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -232,11 +235,13 @@ export async function openFetcher(tab) {
   refreshStatus().then((s) => tellNotices(s.notices)).catch(() => {}); // (what happened to the data files since the page loaded)
   let body = h("div.smf-body");
   const tray = h("div.smf-tray");
-  const tabsEl = h("div.smf-row");
+  const tabsEl = h("div.smf-row.smf-tabs");
   // Each visit to a tab gets an element of its own. A tab that is still loading or polling when
   // you move on keeps the element it was given, so what it draws late lands off the page, not
   // over the tab you're looking at (and not over what you were typing there).
+  const leaving = () => !unsaved() || confirm("Settings has changes that aren't saved.\n\nLeave without saving them?");
   const show = (key) => {
+    if (!leaving()) return;
     current = key;
     const t = TABS.find((x) => x[0] === key);
     const pane = h("div.smf-body" + (t[3] ? "." + t[3] : ""));
@@ -265,6 +270,7 @@ export async function openFetcher(tab) {
     overlay.classList.remove("smf-dragging");
     if (!rec.canHandle(e.dataTransfer)) return;
     if (current !== "recipes") show("recipes");
+    if (current !== "recipes") return; // (stayed for unsaved settings)
     rec.handleDrop(e.dataTransfer);
   };
   window.addEventListener("dragover", onDragOver, true);
@@ -278,16 +284,20 @@ export async function openFetcher(tab) {
     closeOpen = null;
   };
   closeOpen = close;
+  const leave = () => { if (leaving()) close(); };
   const onKey = (e) => {
     if (e.key === "Escape") {
       e.stopPropagation();
-      close();
+      // a pop-up over the window goes first: a click beside it closes it, whichever it is
+      const pop = [...overlay.querySelectorAll(".smf-hf-pop")].at(-1);
+      if (pop) pop.click();
+      else leave();
     }
   };
   document.addEventListener("keydown", onKey, true);
-  overlay = h("div.smf-overlay", { onmousedown: (e) => { if (e.target === overlay) close(); } },
+  overlay = h("div.smf-overlay", { onmousedown: (e) => { if (e.target === overlay) leave(); } },
     h("div.smf-modal",
-      h("div.smf-header", h("span.smf-logo", h("img.smf-logo-img", { src: LOGO, alt: "" }), "Model Librarian"), tabsEl, h("button.smf-close", { onclick: close, title: "Close (Esc)" }, "×")),
+      h("div.smf-header", h("span.smf-logo", h("img.smf-logo-img", { src: LOGO, alt: "" }), "Model Librarian"), tabsEl, h("button.smf-close", { onclick: leave, title: "Close (Esc)" }, "×")),
       body, tray));
   // keep ComfyUI's canvas shortcuts from firing while typing in our inputs
   overlay.addEventListener("keydown", (e) => e.stopPropagation());

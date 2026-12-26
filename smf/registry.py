@@ -53,13 +53,22 @@ def _merge(shared: dict | None, local: dict) -> dict:
 config.register_merger(_FILE, _merge)
 
 
+def key(filename: str) -> str:
+    """What a file is listed under: its name without folders, in lower case."""
+    return filename.replace("\\", "/").rsplit("/", 1)[-1].lower()
+
+
+def entries() -> dict[str, dict]:
+    """{key(file name): entry}, for asking about many files with one reading."""
+    return _load()["entries"]
+
+
 def all_entries() -> list[dict]:
     return sorted(_load()["entries"].values(), key=lambda e: e.get("added", 0), reverse=True)
 
 
 def lookup(filename: str) -> dict | None:
-    base = filename.replace("\\", "/").rsplit("/", 1)[-1].lower()
-    return _load()["entries"].get(base)
+    return _load()["entries"].get(key(filename))
 
 
 def lookup_hash(sha256: str) -> dict | None:

@@ -203,6 +203,7 @@ async def _identify(sections: list[str], force: bool, ids: list[str] | None = No
                     todo.append(e)
         force = force or ids is not None
         _job["total"] = len(todo)
+        _job["kept"] = bool(cfg.get("write_sm_metadata"))  # (off: what is found has nowhere to go, and the notice says so)
         for e in todo:
             _job["current"] = e["name"]
             try:
@@ -214,39 +215,39 @@ async def _identify(sections: list[str], force: bool, ids: list[str] | None = No
                         ca = await civarchive.by_hash(sha)
                     except Exception:
                         ca = None
-                if not os.path.exists(e["path"]):  # moved by another ComfyUI meanwhile
+                if not await asyncio.to_thread(os.path.exists, e["path"]):  # moved by another ComfyUI meanwhile
                     raise FileNotFoundError("file moved or deleted during the lookup")
                 if cand and cand.get("meta"):
                     meta = cand["meta"]
                     if cfg.get("write_sm_metadata"):
                         meta = await sources.with_description(meta)
-                        smmeta.write_cm_info(e["path"], meta, overwrite=force)
+                        await asyncio.to_thread(smmeta.write_cm_info, e["path"], meta, overwrite=force)
                     if cfg.get("download_previews"):
                         await smmeta.download_preview(e["path"], meta.get("preview"))
-                    registry.remember(e["name"], cand["url"], source="civitai", sha256=sha, size=e["size"],
+                    await asyncio.to_thread(registry.remember, e["name"], cand["url"], source="civitai", sha256=sha, size=e["size"],
                                       folder=e["section"], page_url=cand.get("page_url"), title=cand.get("title"))
                     _job["found"] += 1
                     _job["log"].append({"name": e["name"], "ok": True, "title": cand.get("title")})
                 elif ca and (ca.get("meta") or civarchive.best_url(ca)):
                     meta = ca.get("meta") or {}
                     if meta.get("modelName") and cfg.get("write_sm_metadata"):
-                        smmeta.write_cm_info(e["path"], meta, overwrite=force)
+                        await asyncio.to_thread(smmeta.write_cm_info, e["path"], meta, overwrite=force)
                     if cfg.get("download_previews"):
                         await smmeta.download_preview(e["path"], meta.get("preview"))
                     title = " — ".join(x for x in (meta.get("modelName"), meta.get("versionName")) if x) or None
                     url = civarchive.best_url(ca)
                     if url:
-                        registry.remember(e["name"], url, source="civarchive", sha256=sha, size=e["size"],
+                        await asyncio.to_thread(registry.remember, e["name"], url, source="civarchive", sha256=sha, size=e["size"],
                                           folder=e["section"], page_url=ca["page_url"], title=title)
                     if not (meta.get("modelName") and cfg.get("write_sm_metadata")):
                         # nothing written next to it: remember the lookup, or every run asks again
-                        config.update_json(_NF, {}, lambda nf: nf.__setitem__(sha.lower(), time.time()))
+                        await asyncio.to_thread(config.update_json, _NF, {}, lambda nf, s=sha.lower(): nf.__setitem__(s, time.time()))
                     _job["found"] += 1
                     _job["archived"] = _job.get("archived", 0) + 1
                     _job["log"].append({"name": e["name"], "ok": True,
                                         "title": f"{title or 'Listed'} (CivArchive" + (", removed from CivitAI)" if ca.get("deleted_on_civitai") else ")")})
                 else:
-                    config.update_json(_NF, {}, lambda nf: nf.__setitem__(sha.lower(), time.time()))
+                    await asyncio.to_thread(config.update_json, _NF, {}, lambda nf, s=sha.lower(): nf.__setitem__(s, time.time()))
                     _job["not_found"] += 1
                     _job["log"].append({"name": e["name"], "ok": False, "title": "Not on CivitAI"})
                 await asyncio.sleep(0.25)  # be polite to the API

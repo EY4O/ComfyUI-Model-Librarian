@@ -18,6 +18,24 @@ What each version of Model Librarian for ComfyUI added, fixed and changed. The G
   - Fixed: Pictures moved to another drive are read back and compared before the originals go
   - Fixed: Update archive keeps the thumbnails, recipes and workflows of moved pictures it can't see right now, also when ComfyUI was closed during the move or a new picture took the name of a moved one
   - Fixed: LoRA Manager's notes stay whole when the drive is full or a text holds a broken character
+  - Fixed: ComfyUI's page, queue and previews no longer stand still while Model Librarian waits for a slow or sleeping drive, or saves the list of a big library
+  - Fixed: ComfyUI starts, and Settings saves, without waiting long for an archive drive that doesn't answer
+  - Fixed: Fetch metadata no longer slows down with every HuggingFace model you have
+  - Fixed: "Download all (high confidence)" uses the files you already have under another name, and doesn't download them again
+  - Fixed: After Retry, the workflow is pointed at the downloaded file, as after a download that works the first time
+  - Fixed: Downloads that run side by side count each other's size before they start, so together they don't fill the drive
+  - Fixed: "Download all updates" fetches a new version once when you have the model in two folders
+  - Added: A Save button beside the API keys, and a question before you leave Settings with changes that aren't saved
+  - Added: Check for updates says what it found, also when everything is up to date. Stop says how far it got, and shows it
+  - Fixed: Fetch metadata says so when it has nowhere to keep what it found
+  - Fixed: Two models with the same name and another ending take their shared preview and notes along when they move together
+  - Added: Copies to another drive that a crash cut short are listed with the leftover downloads
+  - Fixed: On Linux and Mac, Update archive takes a moved picture you deleted off its list
+  - Fixed: Update archive no longer lists a moved picture twice after a stopped update, or reads pictures from saved recipes again each time
+  - Fixed: Stop is heard while a model is being read before its copy is taken off the fast drive
+  - Fixed: A lookup without internet says so in plain words
+  - Fixed: Esc closes a pop-up first, and the window after that
+  - Fixed: The window can be read on light themes, fits a narrow screen, and shows a card's buttons when you reach them by keyboard
   - Reads recipes from more node packs: Efficiency Nodes, Easy-Use, WanVideoWrapper and Nunchaku
   - Fixed: Undo keeps what it couldn't put back, and says why
   - Fixed: A download only goes on from a part it can check, and only lands in a model folder

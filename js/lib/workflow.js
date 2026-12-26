@@ -1,7 +1,7 @@
 // "Workflow" tab: scan the open graph, resolve + download missing models,
 // repoint moved files and swap oversized UNets for GGUF quants.
 import { call, ctx, h, clear, fmtSize, toast, pill, spinner, copy } from "./util.js";
-import { startDownload, onJobsChange } from "./downloads.js";
+import { startDownload, onJobsChange, waitingFor } from "./downloads.js";
 import { runTidy, ARRANGE } from "./tidyComfy.js";
 import { splitWords, positivePrompts, wordStatus, addToPrompts } from "./triggers.js";
 import { parseStrengths } from "./compare.js";
@@ -111,6 +111,15 @@ export function collectRefs() {
   return refs;
 }
 
+function refValue(key) {
+  const r = refMap.get(key);
+  return r ? r.path.reduce((o, p) => o?.[p], r.widget.value) : undefined;
+}
+
+// A download that will change the workflow when it arrives. By then another workflow can be open, whose nodes have the
+// same numbers, or another model can have been picked: only a loader that still names what it named now is changed.
+const later = (job, kind, keys, value) => pending.set(job.id, { kind, keys, value, was: new Map(keys.map((k) => [k, refValue(k)])) });
+
 function setRefValue(key, value) {
   const r = refMap.get(key);
   if (!r || r.lm) return false; // never overwrite a LoRA Manager `loras` list
@@ -163,10 +172,10 @@ function swapToGGUF(key, ggufName) {
 onJobsChange((jobs, finished) => {
   let changed = false;
   for (const j of finished) {
-    const p = pending.get(j.id);
+    const p = waitingFor(pending, j);
     if (!p) continue;
-    pending.delete(j.id);
     if (j.status !== "done") continue;
+    p.keys = p.keys.filter((k) => p.was.get(k) !== undefined && refValue(k) === p.was.get(k));
     if (p.kind === "repoint") p.keys.forEach((k) => setRefValue(k, p.value));
     if (p.kind === "swap") {
       let n = 0;
@@ -352,11 +361,13 @@ async function download(it, cand) {
       url: cand.url, folder, rel, sha256: cand.sha256, size: cand.size, source: cand.source,
       page_url: cand.page_url, title: cand.title, meta: cand.meta,
     });
-    if (!saved() && !it.lm && rel !== it.value) pending.set(job.id, { kind: "repoint", keys: it.refs, value: rel });
+    if (!saved() && !it.lm && rel !== it.value) later(job, "repoint", it.refs, rel);
     toast("info", "Download queued", rel, 2500);
+    return true;
   } catch (e) {
     toast("error", "Download failed", e.message, 8000);
   }
+  return false;
 }
 
 async function manualUrl(it, url) {
@@ -383,17 +394,28 @@ async function findAll() {
 }
 
 async function downloadAllHigh() {
-  let n = 0;
+  let n = 0, here = 0, found = 0;
   for (const it of visibleItems().filter((i) => i.status === "missing")) {
     const c = state.cands[itemKey(it)];
     if (!Array.isArray(c)) continue;
     const best = c[state.choice[itemKey(it)] ?? 0];
-    if (best && best.confidence === "high" && !best.link_only && (it.folder || best.folder)) {
-      await download(it, best);
-      n++;
+    if (!best || best.confidence !== "high" || best.link_only) continue;
+    if (best.local && !it.lm) { // you have this file under another name or in another folder: no second copy
+      found++;
+      if (!saved()) it.refs.forEach((r) => setRefValue(r, best.local));
+      here++;
+    } else if (it.folder || best.folder) {
+      found++;
+      if (await download(it, best)) n++;
     }
   }
-  if (!n) toast("info", "Nothing to download", "Find sources first; only high-confidence matches are auto-downloaded.");
+  if (here) {
+    toast("success", n ? `${n} downloading, ${here} already here` : `${here} already here`, saved()
+      ? "You have those files under another name or in another folder: open the workflow to use them."
+      : "The workflow now uses the files you have.", 8000);
+    if (!saved()) scan();
+  }
+  if (!found) toast("info", "Nothing to download", "Find sources first; only high-confidence matches are auto-downloaded.");
 }
 
 function fixMoved() {
@@ -616,10 +638,10 @@ async function downloadSwap(it, opt) {
     });
     if (opt.action === "repoint") {
       const sep = ctx.status?.sep || "/";
-      pending.set(job.id, { kind: "repoint", keys: it.refs.filter((k) => !refMap.get(k)?.lm), value: opt.filename.split("/").join(sep) });
+      later(job, "repoint", it.refs.filter((k) => !refMap.get(k)?.lm), opt.filename.split("/").join(sep));
     } else if (opt.action === "swap") {
       const swappable = it.refs.filter((k) => refMap.get(k)?.node?.type === "UNETLoader");
-      if (swappable.length) pending.set(job.id, { kind: "swap", keys: swappable, value: opt.filename });
+      if (swappable.length) later(job, "swap", swappable, opt.filename);
     }
     toast("info", `${opt.quant} download queued`, `${opt.filename} (${fmtSize(opt.size)})` +
       (opt.action === "download" ? " — load it with CLIPLoader (GGUF)" : ""), 4000);

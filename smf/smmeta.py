@@ -110,12 +110,12 @@ def read_cm_info(model_path: str) -> dict | None:
         return None
 
 
-def stem_shared(model_path: str) -> bool:
+def stem_shared(model_path: str, leaving=()) -> bool:
     """Another model file uses the same stem (foo.safetensors + foo.gguf), so
-    stem-named sidecars could belong to either."""
+    stem-named sidecars could belong to either. leaving: files (normcase) that are about to move away."""
     from .paths import MODEL_EXTS
     st, me = model_stem(model_path), os.path.normcase(os.path.abspath(model_path))
-    return any(os.path.isfile(st + e) and os.path.normcase(os.path.abspath(st + e)) != me for e in MODEL_EXTS)
+    return any(os.path.isfile(st + e) and os.path.normcase(os.path.abspath(st + e)) not in (me, *leaving) for e in MODEL_EXTS)
 
 
 def _owns(sidecar: str, model_path: str) -> bool:
@@ -135,12 +135,13 @@ def _owns(sidecar: str, model_path: str) -> bool:
     return False
 
 
-def sidecars(model_path: str) -> list[str]:
+def sidecars(model_path: str, leaving=()) -> list[str]:
     """Existing companion files that belong to this model (and should move with it).
     When another model shares the stem, only sidecars that identify this exact
-    file move; previews and the rest stay with the other model."""
+    file move; previews and the rest stay with the other model, unless that one is `leaving` too:
+    then the last to go takes them."""
     st = model_stem(model_path)
-    shared = stem_shared(model_path)
+    shared = stem_shared(model_path, leaving)
     out = []
     for suf in SIDECAR_SUFFIXES:
         p = st + suf

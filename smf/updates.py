@@ -242,7 +242,7 @@ async def _check(force: bool, sections: list[str]):
                 rec = {"checked": time.time(), "name": (model or {}).get("name") or "", "versions": versions_of(model)}
                 if model is None:
                     rec["gone"] = True  # 404: removed from CivitAI
-                config.update_json(CACHE, dict(_EMPTY), lambda d, m=mid, r=rec: d.setdefault("models", {}).__setitem__(str(m), r))
+                await asyncio.to_thread(config.update_json, CACHE, dict(_EMPTY), lambda d, m=mid, r=rec: d.setdefault("models", {}).__setitem__(str(m), r))
             except asyncio.CancelledError:
                 raise
             except Exception as ex:
@@ -255,13 +255,16 @@ async def _check(force: bool, sections: list[str]):
             await asyncio.sleep(POLITE)
         _job["checked"] = _job["done"] - _job["errors"]
         if _job["checked"] or not todo:  # a check in which nothing answered isn't today's check: the daily one tries again
-            config.update_json(CACHE, dict(_EMPTY), lambda d: d.__setitem__("last_check", time.time()))
-        annotate(entries)
+            await asyncio.to_thread(config.update_json, CACHE, dict(_EMPTY), lambda d: d.__setitem__("last_check", time.time()))
+        await asyncio.to_thread(annotate, entries)
         _job["updates"] = sum(1 for e in entries if e.get("update"))
+        # for the notice: where those are, and how many models were looked at (the ones CivitAI is known to have)
+        _job["updates_in"] = {s: n for s in sections if (n := sum(1 for e in entries if e["section"] == s and e.get("update")))}
+        _job["models"] = sum(1 for e in entries if str(e.get("model_id") or "").isdigit() and e.get("version_id"))
         _job["removed"] = sorted({int(e["model_id"]) for e in entries if e.get("removed")})
         _job["status"] = "done"
     except asyncio.CancelledError:
-        _job["status"] = "cancelled"
+        _job["status"], _job["checked"] = "cancelled", _job["done"] - _job["errors"]
     except Exception as ex:
         _job["status"], _job["error"] = "error", str(ex)
     finally:

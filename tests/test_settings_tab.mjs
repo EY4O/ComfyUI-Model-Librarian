@@ -196,6 +196,26 @@ await click(buttons(root, "Save settings")[0]);
 await settle();
 ok(posts.length === 1 && !("civitai_token" in posts[0]), "  and Save sends nothing for it");
 
+// ================================================================ changes that aren't saved
+fresh({ has_civitai_token: false });
+root = await mount();
+Object.defineProperty(root.children[0], "isConnected", { get: () => root.children.length > 0, configurable: true });
+ok(S.unsaved() === false && buttons(root, "Save settings").length === 2, "Settings as drawn has nothing unsaved, and a Save beside the keys as well as at the end");
+inputOf(root, "CivitAI API key").value = "made-up-key";
+ok(S.unsaved() === true, "a key typed and not saved: leaving the tab asks first");
+await click(buttons(root, "Save settings")[0]);
+ok(posts.at(-1)?.civitai_token === "made-up-key", "the Save beside the keys saves it", JSON.stringify(posts));
+await new Promise((r) => setTimeout(r, 20)); // (the tab is drawn again)
+Object.defineProperty(root.children[0], "isConnected", { get: () => true, configurable: true });
+ok(S.unsaved() === false, "  and nothing is unsaved after that");
+const D = await import(pathToFileURL(PLUGIN + "/js/lib/downloads.js").href);
+const waits = new Map([["one", "the node"]]);
+ok(D.waitingFor(waits, { id: "one", status: "error" }) === "the node" && D.waitingFor(waits, { id: "two", was: ["one"], status: "error" }) === "the node"
+  && D.waitingFor(waits, { id: "three", was: ["one", "two"], status: "done" }) === "the node" && !waits.size && D.waitingFor(waits, { id: "four", status: "done" }) === null,
+  "a download that failed and arrived after the second Retry is still the one the workflow waits for");
+const U = await import(pathToFileURL(PLUGIN + "/js/lib/util.js").href);
+ok(U.h("button", { title: "Close" }, "×").attributes["aria-label"] === "Close" && !U.h("button", { title: "x" }, "Save").attributes["aria-label"], "a button that is only a symbol is named by its title");
+
 // ================================================================ a data file that was put aside
 const ASIDE = { id: "unreadable:notes.json.unreadable-20261222-101336", kind: "unreadable", title: "notes.json couldn't be read",
   text: "notes.json (your ratings, notes and tags) couldn't be read. It was put aside as notes.json.unreadable-20261222-101336. Both files are in E:\\SM\\Models\\.sm_model_fetcher." };

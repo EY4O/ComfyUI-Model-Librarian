@@ -114,7 +114,7 @@ def _thumb(src, meta: dict, rec: dict | None, dest: str, embed: bool) -> int:
 def read_file(path: str, rel: str, out_dir: str, thumbs: bool, embed: bool) -> dict:
     """One image or video -> its archive entry."""
     st = os.stat(path)
-    e = {"file": rel, "size": st.st_size, "mtime": st.st_mtime, "video": rel.lower().endswith(VIDEO_EXTS)}
+    e = {"file": rel, "size": st.st_size, "mtime": st.st_mtime, "video": path.lower().endswith(VIDEO_EXTS)}  # (rel can end in "#moved")
     meta, rec, data = {}, None, None
     try:
         if e["video"]:
@@ -382,8 +382,20 @@ def _walk(folder: str, recursive: bool):
 
 def _reachable(path: str) -> bool:
     """Is the drive (or network share) the path is on there at all?"""
-    anchor = os.path.splitdrive(os.path.abspath(path))[0]
-    return bool(anchor) and os.path.exists(anchor + os.sep)
+    p = os.path.abspath(path)
+    anchor = os.path.splitdrive(p)[0]
+    if anchor:
+        return os.path.exists(anchor + os.sep)
+    # no drive letters here (Linux, Mac): a drive is a folder, and that folder is empty, or gone, while the drive
+    # isn't mounted. So an empty one counts as away: at worst a deleted picture stays in the list
+    d = os.path.dirname(p)
+    while not os.path.isdir(d) and os.path.dirname(d) != d:
+        d = os.path.dirname(d)
+    try:
+        with os.scandir(d) as it:
+            return next(it, None) is not None
+    except OSError:
+        return False
 
 
 # ---------------------------------------------------------------- paths named by a file in the folder
@@ -647,7 +659,7 @@ def run(folder: str, recursive: bool = True, thumbs: bool = True, embed: bool = 
             # a new file took a moved original's name (ComfyUI numbers saves again once the folder is emptier):
             # the original keeps its own entry and thumbnail
             key = _moved_key(old, rel)
-            old[key] = _rekey_thumb(prev, key, out_dir)
+            old[key] = _rekey_thumb(old.pop(rel), key, out_dir)  # (not under both keys: a run stopped before it reads the new file would list it twice)
             prev = None
         thumb_ok = not thumbs or (prev or {}).get("thumb") or (prev or {}).get("thumb_error") or (prev or {}).get("error")
         if prev and prev.get("size") == st.st_size and prev.get("mtime") == st.st_mtime and prev.get("opts_embed") == embed and thumb_ok:
@@ -730,6 +742,15 @@ def run(folder: str, recursive: bool = True, thumbs: bool = True, embed: bool = 
     return summary
 
 
+def _workflow_in(text: dict):
+    """The workflow in a file's texts: in a chunk of its own, or inside a saved recipe."""
+    raw = text.get("workflow") or text.get("prompt")
+    if raw:
+        return json.loads(raw)
+    comfy = recipe_parse.from_text(text).get("comfy") or {}  # (NoMetadata is a ValueError)
+    return comfy.get("workflow") or comfy.get("prompt")
+
+
 def _workflow_of(folder: str, e: dict, away: set | None = None):
     """The ComfyUI workflow in this file; when it can't be seen (moved to a drive that isn't connected, or to
     a network machine this ComfyUI was never pointed at: not asked), the one its thumbnail carries.
@@ -744,8 +765,7 @@ def _workflow_of(folder: str, e: dict, away: set | None = None):
             else:
                 with open(p, "rb") as f:
                     text = imagemeta.read(f.read()).get("text") or {}
-            raw = text.get("workflow") or text.get("prompt")
-            return json.loads(raw) if raw else None
+            return _workflow_in(text)
         except (OSError, ValueError):
             if e.get("moved") and away is not None and not os.path.isdir(os.path.dirname(p)):
                 away.add(drive)
@@ -754,8 +774,7 @@ def _workflow_of(folder: str, e: dict, away: set | None = None):
     try:
         with open(os.path.join(folder, OUT, "thumbs", e["thumb"]), "rb") as f:
             text = imagemeta.read(f.read()).get("text") or {}
-        raw = text.get("workflow") or text.get("prompt")
-        return json.loads(raw) if raw else None
+        return _workflow_in(text)
     except (OSError, ValueError):
         return None
 

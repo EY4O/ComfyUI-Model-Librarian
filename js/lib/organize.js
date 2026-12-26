@@ -63,18 +63,19 @@ function afterMoves() {
 
 function workflowsPanel() {
   const r = wfs.result;
-  const fixable = r?.workflows.filter((w) => w.fixes.length) || [];
+  const fixable = r?.workflows.filter((w) => w.fixes.length && !w.written) || [];
+  const fixed = r?.workflows.filter((w) => w.written) || [];
   const other = r?.workflows.filter((w) => !w.fixes.length) || [];
   return h("details.smf-details", { open: !!r },
-    h("summary", "Saved workflows", r ? ` — ${r.fixable_files} to fix` : ""),
+    h("summary", "Saved workflows", r ? ` — ${[fixed.length ? `${fixed.length} fixed` : "", fixable.length || !fixed.length ? `${fixable.length} to fix` : ""].filter(Boolean).join(", ")}` : ""),
     h("div.smf-help", "Moving models breaks saved workflows that name them. This repoints each reference that no longer exists when exactly one file with that name exists now. ",
       ctx.status?.config?.fix_workflows_after_moves ? "It runs automatically after Organize and Undo." : "Turn on automatic fixing in Settings."),
     h("div.smf-toolbar",
       h("button.smf-btn", { disabled: wfs.busy, onclick: () => checkWorkflows(false) }, wfs.busy ? "Checking…" : "Check saved workflows"),
       fixable.length ? h("button.smf-btn.primary", { disabled: wfs.busy, onclick: () => checkWorkflows(true) },
         `Fix ${fixable.length} workflow(s)`) : null),
-    fixable.map((w) => h("div.smf-dupgroup",
-      h("b", w.file),
+    [...fixed, ...fixable].map((w) => h("div.smf-dupgroup",
+      h("b", w.file), w.written ? pill("fixed", "ok") : null,
       w.fixes.map((f) => h("div.smf-dim.small", f.old, " → ", h("span", { style: { color: "var(--smf-fg)" } }, f.new))),
       w.ambiguous.length ? h("div.smf-warnline.small", `${w.ambiguous.length} name(s) match more than one file — left alone`) : null)),
     other.length ? h("div.smf-dim.small", `${other.length} other workflow(s) reference models that aren't installed (open them and use the Workflow tab to download).`) : null,
@@ -327,7 +328,7 @@ function swapKeep(g, dup) {
 async function quarantine() {
   const { ids, keep } = dupChoice(d.status?.groups, d.keep, d.off);
   if (!ids.length) return;
-  if (!confirm(`Move ${ids.length} duplicate file(s) to the _duplicates folder?\n\nNothing is deleted — check the folder and delete it yourself when you're happy. Undo is available in Organize → History.`)) return;
+  if (!confirm(`Move ${ids.length} duplicate file(s) to the _duplicates folder?\n\nNothing is deleted, so this frees no space yet: check the folder and delete it yourself when you're happy. Undo is available in Organize → History.`)) return;
   let r;
   try {
     r = await call("/duplicates/quarantine", { method: "POST", body: { ids, keep } });
@@ -383,7 +384,8 @@ function renderDup() {
           h("button.smf-btn", { disabled: !sel.length, onclick: hardlink,
             title: "Each duplicate path becomes a hard link to the kept file: every path keeps working (workflows, LoRA Manager, Stability Matrix) and the bytes are stored once. Same drive only." },
           `Replace ${sel.length} with hard links`),
-          h("button.smf-btn.primary", { disabled: !sel.length, onclick: quarantine }, `Move ${sel.length} to _duplicates (frees ${fmtSize(freed)})`)),
+          h("button.smf-btn.primary", { disabled: !sel.length, onclick: quarantine,
+            title: `They stay on the same drive: deleting that folder afterwards is what frees the ${fmtSize(freed)}.` }, `Move ${sel.length} to _duplicates`)),
         choice.groups.map((g) => h("div.smf-dupgroup",
           h("div.smf-dim.small", `${fmtSize(g.size)} · sha256 ${g.sha256.slice(0, 12)}…`),
           h("div.smf-duprow.keep", pill("KEEP", "ok"), h("span", g.keep.root_name + "/" + g.keep.rel),

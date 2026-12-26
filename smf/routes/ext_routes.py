@@ -5,7 +5,7 @@ import asyncio
 
 from aiohttp import web
 
-from .. import characters, civarchive, ext
+from .. import characters, civarchive, ext, net
 from .common import P, _err, _body
 
 
@@ -31,7 +31,7 @@ def register(routes: web.RouteTableDef) -> None:
         except LookupError as ex:
             return _err(str(ex), 404)
         except Exception as ex:
-            return _err(f"CivitAI lookup failed: {ex}", 502)
+            return _err(f"CivitAI lookup failed: {net.why(ex)}", 502)
 
     @routes.post(P + "/ext/companions")
     async def ext_companions(request):
@@ -49,7 +49,7 @@ def register(routes: web.RouteTableDef) -> None:
         except LookupError as ex:
             return _err(str(ex), 404)
         except Exception as ex:
-            return _err(f"Couldn't start that download: {ex}", 502)
+            return _err(f"Couldn't start that download: {net.why(ex)}", 502)
 
     @routes.get(P + "/ext/model")
     async def ext_model(request):
@@ -64,7 +64,7 @@ def register(routes: web.RouteTableDef) -> None:
         except LookupError as ex:
             return _err(str(ex), 404)
         except Exception as ex:
-            return _err(f"CivitAI lookup failed: {ex}", 502)
+            return _err(f"CivitAI lookup failed: {net.why(ex)}", 502)
 
     @routes.post(P + "/ext/civarchive")
     async def ext_civarchive(request):
@@ -79,7 +79,7 @@ def register(routes: web.RouteTableDef) -> None:
             # asking. Don't answer 409 here for anything else without changing the extension first.
             return _err(str(ex), 409)
         except Exception as ex:
-            return _err(f"CivArchive lookup failed: {ex}", 502)
+            return _err(f"CivArchive lookup failed: {net.why(ex)}", 502)
 
     @routes.post(P + "/ext/download-url")
     async def ext_download_url(request):
@@ -90,7 +90,7 @@ def register(routes: web.RouteTableDef) -> None:
         except ValueError as ex:
             return _err(str(ex))
         except Exception as ex:
-            return _err(f"Couldn't read that link: {ex}", 502)
+            return _err(f"Couldn't read that link: {net.why(ex)}", 502)
 
     @routes.get(P + "/ext/jobs")
     async def ext_jobs(request):

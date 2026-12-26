@@ -218,7 +218,9 @@ def _note(p: str, kept: str | None, restored: bool) -> None:
 def _dump(tmp: str, obj) -> None:
     try:
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(obj, f, indent=2, ensure_ascii=False)
+            s = json.dumps(obj, ensure_ascii=False)
+            # (indented while it's small enough to be read by a person; thousands of models take seconds that way)
+            f.write(s if len(s) > 50_000 else json.dumps(obj, indent=2, ensure_ascii=False))
             f.flush()
             try:
                 os.fsync(f.fileno())  # on the disk before it takes the old file's name: after a power cut the name must not lead to an empty file
@@ -567,24 +569,24 @@ def _forget_keys(bak: str, now: dict) -> None:
 def save(patch: dict, report: dict | None = None) -> dict:
     """report, when given, is filled with what the user should be told besides "saved": "warnings"
     (sentences) and "moved" (the data folder changed: a notice as notices() gives them)."""
-    # file contents, not load(): env-var tokens must never be written to disk.
-    # strict: a settings file that can't be read and can't be put aside is not written over (Unreadable).
-    local = _read_path(os.path.join(local_dir(), _CONFIG), {}, strict=True)
-    cfg = _saved(local)
-    old_root = str(local.get("models_root") or "")
-    for k, v in patch.items():
-        if k not in DEFAULTS:
-            continue
-        if k in SECRET_KEYS and v is None:
-            continue  # None = leave unchanged
-        if k == "vram_gb" and (v is None or str(v).strip() == ""):
-            cfg["vram_set"] = False  # blank: what the GPU reports. (The number stays, for a ComfyUI on an older version that shares these settings.)
-            continue
-        cfg[k] = _coerce(k, v)
-        if k == "vram_gb":
-            cfg["vram_set"] = cfg[k] > 0
-    moved = None
-    with _lock:
+    with _lock:  # (from reading to writing: of two saves at once, the second starts from what the first wrote)
+        # file contents, not load(): env-var tokens must never be written to disk.
+        # strict: a settings file that can't be read and can't be put aside is not written over (Unreadable).
+        local = _read_path(os.path.join(local_dir(), _CONFIG), {}, strict=True)
+        cfg = _saved(local)
+        old_root = str(local.get("models_root") or "")
+        for k, v in patch.items():
+            if k not in DEFAULTS:
+                continue
+            if k in SECRET_KEYS and v is None:
+                continue  # None = leave unchanged
+            if k == "vram_gb" and (v is None or str(v).strip() == ""):
+                cfg["vram_set"] = False  # blank: what the GPU reports. (The number stays, for a ComfyUI on an older version that shares these settings.)
+                continue
+            cfg[k] = _coerce(k, v)
+            if k == "vram_gb":
+                cfg["vram_set"] = cfg[k] > 0
+        moved = None
         if cfg["share_data"] and shared_dir():
             shared = {k: v for k, v in cfg.items() if k not in LOCAL_KEYS}
             update_json(_CONFIG, {}, lambda d: (d.clear(), d.update(shared)))
