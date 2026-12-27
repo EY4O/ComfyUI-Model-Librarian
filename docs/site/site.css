@@ -392,8 +392,8 @@ main > :not(.wires) { position: relative; z-index: 1; }
 .log .ver span { display: block; font-size: 0.8125rem; color: var(--dim); }
 .log h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.5; text-wrap: balance; }
 .log ul { margin: 6px 0 0; padding: 0; list-style: none; }
-.log li { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 8px; padding: 3px 0; max-width: 72ch; color: var(--text-2); text-wrap: pretty; }
-.log li span { font-size: 0.8125rem; line-height: 1.55rem; color: var(--dim); }
+.log li { position: relative; padding: 3px 0 3px 68px; max-width: 72ch; color: var(--text-2); text-wrap: pretty; }
+.log li > span { position: absolute; left: 0; font-size: 0.8125rem; line-height: 1.55rem; color: var(--dim); }
 .log .added span { color: var(--text); font-weight: 600; }
 .changes[data-show="added"] li:not(.added), .changes[data-show="fixed"] li:not(.fixed),
 .changes[data-show="added"] article:not(:has(.added)), .changes[data-show="fixed"] article:not(:has(.fixed)) { display: none; }
