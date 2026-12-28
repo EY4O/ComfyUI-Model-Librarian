@@ -563,7 +563,7 @@
     <header class="node-head"><span class="dot"></span><h2 class="title" id="h-comfyui">Model Librarian</h2><span class="tag">ComfyUI custom nodes · v1.38</span></header>
     <div class="node-body">
       <article id="comfyui-1-38">
-        <p class="ver"><b>1.38</b><span>27 December</span></p>
+        <p class="ver"><b>1.38</b><span>27 December<br>up to 1.38.1</span></p>
         <div>
           <h3>Recipes fill ComfyUI's own templates</h3>
           <ul>
@@ -571,6 +571,7 @@
             <li class="changed"><span>Changed</span> It follows the wires to where a prompt, seed or size is really set, fills only what a run uses, and names what it couldn't set</li>
             <li class="fixed"><span>Fixed</span> A recipe's LoRAs are no longer left out when the workflow loads its model with <b>Load Diffusion Model</b>. The LoRA loaders are added for you</li>
             <li class="fixed"><span>Fixed</span> <b>Open as new workflow</b> and <b>Compare strengths</b> use your own files, also the ones you linked with <b>Use my file…</b></li>
+            <li class="fixed"><span>Fixed</span> A LoRA behind a switch is no longer reported as set while the model goes around it, in workflows with a model loader from another node pack</li>
           </ul>
         </div>
       </article>
