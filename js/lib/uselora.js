@@ -203,7 +203,7 @@ export function addLora(place, lora, createNode) {
   if (!w || value == null) return { error: "ComfyUI hasn't listed this LoRA yet. Press R in ComfyUI to refresh its lists, then try again." };
   insertLoader(graph, end, () => n, end === source ? place.slot : undefined);
   settle(graph, n, end);
-  setValue(w, value);
+  setValue(w, value, n);
   for (const k of ["strength_model", "strength_clip", "strength", "lora_strength"]) setValue(widget(n, k), s);
   return { node: n, how: "new" };
 }

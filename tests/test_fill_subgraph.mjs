@@ -404,6 +404,16 @@ const items = [
   const r = fill([{ kind: "lora", status: "present", comfy_name: "Krea\\ink.safetensors", weight: 0.7 }]);
   eq([w(a, "lora_name"), a.mode, b.mode, w(sw, "switch"), r.applied.includes("1 LoRA")], ["Krea\\ink.safetensors", 0, 4, true, true], "an unknown model loader: a LoRA counts as set only on the model's way, and the switch stays on it");
 }
+{
+  // ComfyUI takes its "missing" notice away when a node says that a setting changed
+  const { box, fill } = template(), told = [];
+  box.onWidgetChanged = (name, v, was) => { told.push([name, v, was]); if (name === "seed_1") throw new Error("another node pack's"); };
+  fill();
+  eq(told.filter(([n]) => /name/.test(n)), [["unet_name", "Krea\\mine.safetensors", "krea2.safetensors"], ["lora_name_1", "Krea\\ink.safetensors", "dark.safetensors"]], "a filled box says which files changed, with the old and the new name");
+  ok(told.some(([n]) => n === "seed_1") && box.store.get("value").value === "a lighthouse", "...and one that fails at that doesn't stop the fill");
+  told.length = 0; fill();
+  eq(told.filter(([n]) => /name/.test(n)), [], "filled again with the same files: nothing to say");
+}
 
 console.log(fail ? `\nFAILED: ${fail}` : "\nALL PASSED");
 process.exit(fail ? 1 : 0);

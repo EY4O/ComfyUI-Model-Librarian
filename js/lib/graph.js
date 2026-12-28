@@ -12,10 +12,19 @@ export const off = (n) => n.mode === MUTED || n.mode === BYPASS;
 // The id that ComfyUI gives a subgraph's inputs, as the start of a wire in there (a number, or text in newer versions)
 export const fromOutside = (link) => Number(link?.origin_id) === -10;
 
-export function setValue(w, v) {
+export function setValue(w, v, node = w?.node) {
   if (!w) return;
+  const was = w.value;
   w.value = v;
   w.callback?.(v);
+  changed(node, w, v, was);
+}
+
+// Tells ComfyUI that a setting was changed, as it does itself after a change by hand. It takes its red outline and its
+// "missing" notice for the old file away then.
+export function changed(node, w, v, was) {
+  if (v === was) return;
+  try { node?.onWidgetChanged?.(w.name ?? "", v, was, w); } catch (e) { console.warn("Model Librarian:", e); } // (another node pack's: the value is set)
 }
 
 export function linkById(graph, id) {

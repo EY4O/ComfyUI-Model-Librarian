@@ -125,7 +125,7 @@ function applyLoras(graphs, chains, loras, createNode, order, warnings) {
   const fill = (s, l, chain) => {
     const v = comboValue(s.lora.widget, l.name);
     if (v == null) return false;
-    setValue(s.lora.widget, v);
+    setValue(s.lora.widget, v, s.lora.node);
     for (const x of s.all) {
       for (const k of ["strength_model", "strength", "lora_strength"]) {
         const at = settingOf(x.at, x.node, k);
@@ -134,7 +134,7 @@ function applyLoras(graphs, chains, loras, createNode, order, warnings) {
         const same = strengths.find((y) => sameSetting(y.at, at));
         if (same && same.weight !== l.weight) warnings.push(`${same.stem} and ${l.stem} get one strength from ${title(at.node)}: ${l.weight}`);
         strengths.push({ at, weight: l.weight, stem: l.stem });
-        setValue(at.widget, l.weight);
+        setValue(at.widget, l.weight, at.node);
       }
       setValue(settingOf(x.at, x.node, "strength_clip")?.widget, l.clip);
       put(x);
@@ -271,7 +271,7 @@ export function fillWorkflow(graph, recipe, items, { createNode } = {}) {
       }
       const val = comboValue(at.widget, v);
       if (val == null) continue;
-      setValue(at.widget, val);
+      setValue(at.widget, val, at.node);
       into.push(label);
       return r;
     }
@@ -324,7 +324,7 @@ function setSize({ at, node }, size, applied, warnings) {
   if (keys.some((k, i) => !was[i].widget && !unwire(at, node, k, was[i].from, true))) return void warnings.push(`size: left as it is, ${names} sets it`);
   const now = keys.map((k, i) => (was[i].widget ? was[i] : unwire(at, node, k, was[i].from)));
   if (now.some((x) => !x)) return void warnings.push(`size: ${names} no longer sets it, type it in`);
-  values.forEach((v, i) => setValue(now[i].widget, v));
+  values.forEach((v, i) => setValue(now[i].widget, v, now[i].node));
   applied.push(names ? `size (no longer from ${names})` : "size");
 }
 

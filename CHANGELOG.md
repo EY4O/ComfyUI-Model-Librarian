@@ -2,6 +2,8 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.38.2** — ComfyUI's "missing" notice goes away with the missing file
+  - After **Fill current workflow**, or after you picked another file in the **Workflow** tab, ComfyUI kept its red outline and its notice about the old file. They go away at once now
 - **1.38.1** — LoRAs stay on in workflows with other model loaders
   - **Fill current workflow** could report a LoRA as set while the model went around it, in workflows with a switch around several LoRA loaders and a model loader from another node pack, such as KJNodes'
 - **1.38** — Recipes fill ComfyUI's own templates and open with your files

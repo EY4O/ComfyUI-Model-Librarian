@@ -11,6 +11,7 @@ import * as fast from "./fast.js";
 import { undoVersion } from "./useversion.js";
 import { showFitting } from "./libview.js";
 import { inUse, off } from "./uselora.js";
+import { changed } from "./graph.js";
 import { misfit } from "./family.js";
 
 const MODEL_RE = /\.(safetensors|ckpt|pt|pt2|pth|bin|gguf|sft|onnx)$/i;
@@ -136,8 +137,10 @@ function setRefValue(key, value) {
   if (!r || r.lm) return false; // never overwrite a LoRA Manager `loras` list
   const { node, widget, path } = r;
   if (!path.length) {
+    const was = widget.value;
     widget.value = value;
     try { widget.callback?.(value, ctx.app.canvas, node); } catch {}
+    changed(node, widget, value, was);
   } else {
     let o = widget.value;
     for (const p of path.slice(0, -1)) o = o[p];
