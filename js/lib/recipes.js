@@ -4,9 +4,10 @@
 // into the shared models folder, then fill the open workflow with it or
 // open it as a new one. With LoRA Manager installed, saved recipes can also be
 // mirrored into its recipe list.
-import { call, ctx, h, clear, fmtSize, toast, pill, spinner, familyBadge, copy, apiUrl } from "./util.js";
+import { call, ctx, h, clear, fmtSize, toast, pill, spinner, familyBadge, copy, apiUrl, asOneStep } from "./util.js";
 import { startDownload, onJobsChange, waitingFor } from "./downloads.js";
 import { fillWorkflow, buildApiGraph, resolved, loraSyntax, lmMetadata, stem } from "./recipe_apply.js";
+import { withYours } from "./yours.js";
 import { parseStrengths } from "./compare.js";
 import { openComparison, loadInNewTab } from "./compareComfy.js";
 
@@ -406,10 +407,16 @@ function closeWindow() {
 
 function fillCurrent() {
   const d = r.d;
-  const graph = ctx.app?.graph;
+  const graph = ctx.app?.rootGraph ?? ctx.app?.graph;
   if (!graph) return toast("error", "No workflow", "Open a workflow in ComfyUI first.");
   const createNode = (type) => globalThis.LiteGraph?.createNode?.(type) || null;
-  const res = fillWorkflow(graph, d.recipe, d.items, { createNode });
+  let res;
+  try {
+    res = asOneStep(() => fillWorkflow(graph, d.recipe, d.items, { createNode }));
+  } catch (e) {
+    console.error("[Model Librarian] fill workflow", e);
+    return toast("error", "Couldn't fill this workflow", `${e.message || e}. Ctrl+Z takes back what was set.`, 9000);
+  }
   if (!res.ok) return toast("warn", "Couldn't fill this workflow", res.error, 7000);
   toast(res.warnings.length ? "warn" : "success", "Recipe applied", [`Set: ${res.applied.join(", ")}`, ...res.warnings].join(" · "), 9000);
   if (!res.warnings.length) closeWindow();
@@ -420,9 +427,13 @@ async function openAsNew() {
   const c = d.recipe.comfy || {};
   const name = (d.recipe.title || "recipe").replace(/[\\/:*?"<>|]+/g, "_");
   try {
-    // in a new tab, without risking the open one (see loadInNewTab)
-    if (c.workflow?.nodes) await loadInNewTab(ctx.app, () => ctx.app.loadGraphData(c.workflow, true, true, name), name);
-    else if (c.prompt && ctx.app.loadApiJson) await loadInNewTab(ctx.app, () => ctx.app.loadApiJson(c.prompt, name), name);
+    // in a new tab, without risking the open one (see loadInNewTab), with the names of your files
+    const own = c.workflow?.nodes ? c.workflow : c.prompt && ctx.app.loadApiJson ? c.prompt : null;
+    if (own) {
+      const { data, changed } = withYours(own, d.items);
+      await loadInNewTab(ctx.app, () => (own === c.workflow ? ctx.app.loadGraphData(data, true, true, name) : ctx.app.loadApiJson(data, name)), name);
+      if (changed.length) toast("info", "Opened with your files", changed.map(([was, now]) => `${was} → ${now}`).join(" · "), 7000);
+    }
     else {
       const g = buildApiGraph(d.recipe, d.items);
       if (!g) return toast("warn", "Can't build a workflow", "This recipe uses a UNet/diffusion model, which needs model-specific loaders. Use “Fill current workflow” on a workflow for that model instead.", 9000);
@@ -440,7 +451,7 @@ async function compareRecipe() {
   const d = r.d, c = d.recipe.comfy || {}, cmp = d.compare;
   const strengths = parseStrengths(cmp.text);
   if (!strengths.length) return toast("warn", "Compare strengths", "Type the strengths to compare, like 0, 0.4, 0.7, 1.", 4000);
-  const api = c.prompt && typeof c.prompt === "object" ? c.prompt : buildApiGraph(d.recipe, d.items);
+  const api = c.prompt && typeof c.prompt === "object" ? withYours(c.prompt, d.items).data : buildApiGraph(d.recipe, d.items);
   if (!api) return toast("warn", "Compare strengths", "This recipe has no ComfyUI workflow to copy, and its model needs model-specific loaders. Fill a workflow for that model, then use Compare strengths in the Workflow tab.", 9000);
   try {
     // the recipe's workflow names the LoRA as its creator had it; yours may be named differently

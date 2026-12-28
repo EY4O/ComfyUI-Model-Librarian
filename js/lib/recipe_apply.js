@@ -2,9 +2,12 @@
 // sampler settings, model, LoRAs), or build a plain txt2img graph from scratch.
 // No ComfyUI imports, so the logic runs under Node for the tests: the graph and
 // a createNode(type) function are passed in.
-import { clipAt, loaderFor, places, settle } from "./uselora.js"; // (it uses this file's graph helpers: both only inside functions)
+import { BYPASS, insertLoader, linkById, lmLoader, loraSyntax, nodesOf, outSlot, setValue, stem, widget } from "./graph.js";
+import { isLora, modelChain, origin, reached, sameSetting, scopes, settingOf, textNode, title, turn, unwire, writeText } from "./source.js";
+import { clipAt, loaderFor, places, settle } from "./uselora.js";
 
-export const stem = (p) => String(p || "").split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i, "");
+export { loraSyntax, stem };
+
 const base = (p) => String(p || "").split(/[\\/]/).pop().toLowerCase();
 
 // The models a recipe uses, with the names this ComfyUI knows them by. `items`
@@ -24,27 +27,7 @@ export function resolved(recipe, items) {
   };
 }
 
-// <lora:name:w> text, for LoRA Manager's loader box or A1111-style prompts
-export function loraSyntax(loras) {
-  const n = (x) => Number(x.toFixed(3));
-  return loras.map((l) => `<lora:${l.stem}:${n(l.weight)}${Math.abs(l.clip - l.weight) > 1e-6 ? ":" + n(l.clip) : ""}>`).join(" ");
-}
-
 // ---------------------------------------------------------------- graph helpers
-const PROMPT_NAMES = ["text", "prompt", "text_g", "text_l", "clip_l", "t5xxl"];
-const TEXT_NAMES = [...PROMPT_NAMES, "positive", "wildcard_text", "string", "value", "text_positive"];
-const isTextWidget = (w) => typeof w.value === "string" && (TEXT_NAMES.includes(w.name) || w.type === "customtext" || !!w.options?.multiline);
-const textWidgets = (n) => (n.widgets || []).filter(isTextWidget);
-export const widget = (n, name) => (n.widgets || []).find((w) => w.name === name);
-export const nodesOf = (graph) => graph._nodes || graph.nodes || [];
-const BYPASS = 4;
-
-export function setValue(w, v) {
-  if (!w) return;
-  w.value = v;
-  w.callback?.(v);
-}
-
 // A combo widget only takes values from its own list (matched by file name).
 function comboValue(w, v) {
   const opts = Array.isArray(w?.options?.values) ? w.options.values : null;
@@ -52,200 +35,290 @@ function comboValue(w, v) {
   return opts.find((o) => o === v) ?? opts.find((o) => base(o) === base(v)) ?? opts.find((o) => stem(o).toLowerCase() === stem(v).toLowerCase()) ?? null;
 }
 
-function setPrompt(node, text) {
-  const boxes = textWidgets(node).filter((w) => PROMPT_NAMES.includes(w.name));
-  for (const w of boxes.length ? boxes : textWidgets(node).slice(0, 1)) setValue(w, text);
-}
+// Wan 2.2 and its kind have a model for high and one for low noise, each with its own LoRA: which one is this file for?
+const noiseOf = (s) => (/(high|low)[ _.-]?noise/i.exec(stem(s)) || /(?:^|[^a-z])(high|low)(?![a-z])/i.exec(stem(s)) || [])[1]?.toLowerCase() || null;
 
-function inputNode(graph, node, slot) {
-  if (node.getInputNode) return node.getInputNode(slot);
-  const link = node.inputs?.[slot]?.link;
-  const l = link == null ? null : linkById(graph, link);
-  return l ? graph.getNodeById(l.origin_id) : null;
-}
-
-export function linkById(graph, id) {
-  const L = graph.links;
-  return L instanceof Map ? L.get(id) : L?.[id];
-}
-
-// Follows conditioning back from a sampler input to the node holding the text.
-function upstreamText(graph, node, inputName, depth = 0) {
-  if (!node || depth > 8 || !node.inputs) return null;
-  const slot = node.inputs.findIndex((i) => i.name === inputName);
-  if (slot < 0) return null;
-  const src = inputNode(graph, node, slot);
-  if (!src) return null;
-  if (textWidgets(src).length) return src;
-  for (const k of ["conditioning", "conditioning_1", "positive", "text", "guider"]) {
-    const found = upstreamText(graph, src, k, depth + 1);
-    if (found) return found;
-  }
-  return null;
-}
-
-export const outSlot = (n, type) => (n.outputs || []).findIndex((o) => o.type === type);
-export const lmLoader = (n) => /LoraManager/.test(n.type || "") && !/Randomizer/.test(n.type || "") && widget(n, "loras");
-
-// Inserts a LoRA loader right after `after` (a model or LoRA loader): its
-// MODEL and CLIP consumers are moved onto the new node. slot: which of its outputs, when it has several models.
-export function insertLoader(graph, after, createNode, slot = outSlot(after, "MODEL")) {
-  const n = createNode("LoraLoader");
-  if (!n) return null;
-  graph.add(n);
-  const [x, y] = after.pos || [0, 0];
-  n.pos = [x + 40, y + (after.size?.[1] || 120) + 40];
-  for (const type of ["MODEL", "CLIP"]) {
-    const from = type === "MODEL" ? slot : outSlot(after, type), to = outSlot(n, type);
-    const inp = (n.inputs || []).findIndex((i) => i.type === type);
-    if (from < 0 || to < 0 || inp < 0) continue;
-    for (const id of [...(after.outputs[from].links || [])]) {
-      const l = linkById(graph, id);
-      const target = l && graph.getNodeById(l.target_id);
-      if (target && target !== n) n.connect(to, target, l.target_slot);
-    }
-    after.connect(from, n, inp);
-  }
-  return n;
-}
-
-// Where the next LoRA loader goes, and which: behind the model that the recipe set (else any), at the end of its chain of
-// loaders with a CLIP when it has one. -> { end, slot, type, only } | { error }   only: this model's label, when there are more
-function nextLoader(graph, loaders, model) {
-  const feedsLoader = (n) => {
-    const s = outSlot(n, "MODEL");
-    return s >= 0 && (n.outputs[s].links || []).some((id) => {
-      const l = linkById(graph, id);
-      return l && loaders.includes(graph.getNodeById(l.target_id));
+// Where the next LoRA loader goes, and which: behind the model that the sampler gets (else any), at the end of its chain of
+// loaders with a CLIP when it has one. -> { at, end, slot, type, only } | { error }   only: this model's label, when there are more
+function nextLoader(graphs, loaders, model) {
+  const feedsLoader = ({ at, node }) => {
+    const s = outSlot(node, "MODEL");
+    return s >= 0 && [...(node.outputs[s].links || [])].some((id) => {
+      const l = linkById(at.graph, id), to = l && at.graph.getNodeById(l.target_id);
+      return !!to && loaders.some((x) => x.node === to);
     });
   };
-  const all = places([graph]).places.sort((a, b) => a.source.id - b.source.id);
-  const mine = all.find((p) => p.source === model);
-  const chain = loaders.filter((n) => outSlot(n, "MODEL") >= 0 && clipAt({ graph, end: n }) && !feedsLoader(n));
-  const last = mine ? chain.find((n) => mine.reached.has(n)) : chain[0];
-  if (last) return { end: last, type: "LoraLoader", only: all.length > 1 ? all.find((p) => p.reached.has(last))?.label : null };
+  const all = places(graphs.map((g) => g.graph)).places.map((p) => ({ ...p, at: graphs.find((g) => g.graph === p.graph) }))
+    .sort((a, b) => graphs.indexOf(a.at) - graphs.indexOf(b.at) || a.source.id - b.source.id);
+  const boxes = []; // the model is loaded in a subgraph and used outside of it: its place is behind the box
+  for (let at = model?.at; at?.up; at = at.up.at) boxes.push(at.up.box);
+  const mine = model && (all.find((p) => p.source === model.node) || all.find((p) => boxes.includes(p.source)));
+  const chain = loaders.filter((x) => outSlot(x.node, "MODEL") >= 0 && clipAt({ graph: x.at.graph, end: x.node }) && !feedsLoader(x));
+  const last = mine ? chain.find((x) => mine.reached.has(x.node)) : chain[0];
+  if (last) return { at: last.at, end: last.node, type: "LoraLoader", only: all.length > 1 ? all.find((p) => p.reached.has(last.node))?.label : null };
   const place = mine || all.find((p) => widget(p.source, "ckpt_name")) || all[0];
   if (!place) return { error: "No model loader to put it behind was found in this workflow." };
-  const { source, slot, end } = place;
+  const { at, graph, source, slot, end } = place;
   const only = all.length > 1 ? place.label : null;
   // a checkpoint whose loaders have no CLIP: right behind it, so the LoRA gets the CLIP too
-  if (!clipAt(place) && clipAt({ graph, source, end: source })) return { end: source, slot, type: "LoraLoader", only };
+  if (!clipAt(place) && clipAt({ graph, source, end: source })) return { at, end: source, slot, type: "LoraLoader", only };
   const { type, error } = loaderFor(place);
-  return error ? { error } : { end, slot: end === source ? slot : undefined, type, only };
+  return error ? { error } : { at, end, slot: end === source ? slot : undefined, type, only };
 }
 
-function applyLoras(graph, loras, model, createNode, applied, warnings) {
-  const nodes = nodesOf(graph);
+/**
+ * The workflow's LoRA loaders with one LoRA each on the way of this sampler's model, as places to fill: those in use first,
+ * then the ones behind a switch, as far as that doesn't cut off an earlier one or change what runs (fits). Loaders that take
+ * their LoRA from one setting (a list on the subgraph's box) are one place. -> [{ lora: where its LoRA is set, all: [{ at, node, path }] }]
+ */
+function loraSlots(chain, chains, order, fits) {
+  const out = [], needs = [];
+  for (const r of chain.nodes.filter((x) => isLora(x.node)).sort((a, b) => a.cost - b.cost || order(a, b))) {
+    const lora = settingOf(r.at, r.node, "lora_name");
+    if (!lora?.widget || out.some((s) => sameSetting(s.lora, lora))) continue;
+    const mine = r.path.map((sw) => ({ to: sw.to, set: settingOf(sw.at, sw.node, "switch") }));
+    if (mine.some((n) => !n.set?.widget || needs.some((x) => sameSetting(x.set, n.set) && x.to !== n.to))) continue;
+    if (r.cost >= 1) { // try it
+      const done = r.path.filter((sw) => turn(sw)), good = fits(chain, [r.node]);
+      for (const sw of done) turn({ ...sw, to: !sw.to });
+      if (!good) continue;
+    }
+    needs.push(...mine);
+    const twins = chains.flatMap((c) => c.nodes).filter((x) => isLora(x.node) && x.node !== r.node && settingOf(x.at, x.node, "lora_name")?.widget && sameSetting(settingOf(x.at, x.node, "lora_name"), lora));
+    out.push({ lora, all: [r, ...new Map(twins.map((x) => [x.node, x])).values()] });
+  }
+  return out;
+}
+
+const loads = ({ at, node }) => !!(settingOf(at, node, "ckpt_name") || settingOf(at, node, "unet_name")); // a node that loads a model
+
+/**
+ * Puts the LoRAs in. chains: the samplers' models [{ start, nodes, model }], the one to fill first; those that belong to
+ * another picture have other: true. -> the message's part about them, or null
+ */
+function applyLoras(graphs, chains, loras, createNode, order, warnings) {
   const missing = loras.filter((l) => !l.installed);
   if (missing.length) warnings.push(`${missing.length} LoRA${missing.length > 1 ? "s aren't" : " isn't"} installed yet: ${missing.map((l) => l.stem).join(", ")}`);
-  const use = loras.filter((l) => l.installed);
-
-  // LoRA Manager's loader takes the whole list
-  const lm = nodes.find((n) => lmLoader(n) && n.mode !== BYPASS);
-  if (lm) {
-    setValue(widget(lm, "loras"), loras.map((l) => ({ name: l.stem, strength: l.weight, clipStrength: l.clip, active: l.installed, expanded: false })));
-    const text = widget(lm, "text");
-    if (text && typeof text.value === "string") setValue(text, loraSyntax(use));
-    if (loras.length) applied.push(`${use.length} LoRA${use.length === 1 ? "" : "s"} (LoRA Manager loader)`);
-    return;
-  }
-
-  const loaders = nodes.filter((n) => widget(n, "lora_name") && /Lora/i.test(n.type || "")).sort((a, b) => a.id - b.id);
-  let set = 0, added = 0, noRoom = 0, why = "", only = null;
-  const fill = (n, l) => {
-    const w = widget(n, "lora_name");
-    const v = comboValue(w, l.name);
+  // what runs; with the end of the workflow off (a muted Save Image): what leads to these samplers
+  const start = chains[0].start.node, whole = reached(graphs).has(start);
+  const runs = () => (whole ? reached(graphs) : reached(graphs, chains.filter((c) => !c.other).map((c) => c.start)));
+  const onModel = (chain) => (chain.hidden ? new Set(runs().keys()) : new Set(modelChain(chain.start).filter((x) => x.cost < 1).map((x) => x.node)));
+  // does the sampler still run, with the same model and with these loaders on it?
+  const fits = (chain, nodes) => {
+    if (!runs().has(start)) return false;
+    const on = onModel(chain);
+    return nodes.every((n) => on.has(n)) && (!chain.model || on.has(chain.model.node));
+  };
+  const before = runs(), used = [], strengths = [], done = [];
+  let set = 0, added = 0, noRoom = 0, why = "", only = null, list = null;
+  const put = (x) => { // in use: not bypassed, and each switch on its side
+    if (x.node.mode === BYPASS) x.node.mode = 0;
+    for (const sw of x.path || []) turn(sw);
+  };
+  const fill = (s, l, chain) => {
+    const v = comboValue(s.lora.widget, l.name);
     if (v == null) return false;
-    setValue(w, v);
-    for (const k of ["strength_model", "strength", "lora_strength"]) setValue(widget(n, k), l.weight);
-    setValue(widget(n, "strength_clip"), l.clip);
-    if (n.mode === BYPASS) n.mode = 0;
+    setValue(s.lora.widget, v);
+    for (const x of s.all) {
+      for (const k of ["strength_model", "strength", "lora_strength"]) {
+        const at = settingOf(x.at, x.node, k);
+        if (at?.from) warnings.push(`${l.stem}: ${title(at.from)} sets its strength, not the recipe`);
+        if (!at?.widget) continue;
+        const same = strengths.find((y) => sameSetting(y.at, at));
+        if (same && same.weight !== l.weight) warnings.push(`${same.stem} and ${l.stem} get one strength from ${title(at.node)}: ${l.weight}`);
+        strengths.push({ at, weight: l.weight, stem: l.stem });
+        setValue(at.widget, l.weight);
+      }
+      setValue(settingOf(x.at, x.node, "strength_clip")?.widget, l.clip);
+      put(x);
+    }
+    used.push({ ...s, name: l.stem, chain });
     return true;
   };
-  use.forEach((l, i) => {
-    let n = loaders[i];
-    if (!n) {
-      const at = nextLoader(graph, loaders, model);
-      n = at.end && insertLoader(graph, at.end, () => createNode(at.type), at.slot);
-      if (!n) return void (noRoom++, why = at.error || `ComfyUI has no ${at.type} node here.`);
-      settle(graph, n, at.end);
-      loaders.push(n);
-      added++;
-      only ||= at.only;
+  const chainOf = (l) => { const n = noiseOf(l.name); return (n && chains.find((c) => !c.other && c.noise === n)) || chains[0]; };
+  for (const chain of chains) {
+    const mine = loras.filter((l) => chainOf(l) === chain), use = mine.filter((l) => l.installed);
+    if (chain !== chains[0] && !mine.length) continue;
+    // LoRA Manager's loader takes the whole list
+    const lm = chain.nodes.find((x) => lmLoader(x.node) && x.node.mode !== BYPASS);
+    if (lm) {
+      setValue(widget(lm.node, "loras"), mine.map((l) => ({ name: l.stem, strength: l.weight, clipStrength: l.clip, active: l.installed, expanded: false })));
+      const text = widget(lm.node, "text");
+      if (text && typeof text.value === "string") setValue(text, loraSyntax(use));
+      if (use.length) put(lm);
+      if (mine.length) list = (list || 0) + use.length;
+      done.push(chain);
+      continue;
     }
-    if (fill(n, l)) return void set++;
-    n.mode = BYPASS; // (else it runs with whatever LoRA is in it)
-    warnings.push(`${l.stem} isn't in ComfyUI's LoRA list yet (refresh after the download finishes)`);
-  });
-  const spare = loaders.slice(use.length).filter((n) => n.mode !== BYPASS);
-  for (const n of spare) n.mode = BYPASS;
+    for (const x of chain.nodes) {
+      const lora = before.has(x.node) && isLora(x.node) && settingOf(x.at, x.node, "lora_name");
+      if (lora && !lora.widget) warnings.push(`${title(x.node)} gets its LoRA from ${lora.from ? title(lora.from) : "another node"}, which was left as it is`);
+    }
+    const slots = loraSlots(chain, chains, order, fits), taken = [];
+    use.forEach((l, i) => {
+      let s = slots[i];
+      if (!s) {
+        const to = nextLoader(graphs, taken.flatMap((t) => t.all), chain.model);
+        const n = to.end && insertLoader(to.at.graph, to.end, () => createNode(to.type), to.slot);
+        if (!n) return void (noRoom++, why = to.error || `ComfyUI has no ${to.type} node here.`);
+        settle(to.at.graph, n, to.end);
+        s = { lora: settingOf(to.at, n, "lora_name"), all: [{ at: to.at, node: n, path: [] }] };
+        added++;
+        only ||= to.only;
+      }
+      taken.push(s);
+      if (fill(s, l, chain)) return void set++;
+      for (const x of s.all) x.node.mode = BYPASS; // (else it runs with whatever LoRA is in it)
+      warnings.push(`${l.stem} isn't in ComfyUI's LoRA list yet (refresh after the download finishes)`);
+    });
+  }
+
+  // what else runs: the workflow's own LoRAs behind this model, and the ones that a switch has just put on
+  const keep = new Set(used.flatMap((s) => s.all.map((x) => x.node))), spare = [];
+  const single = (x) => isLora(x.node) && !keep.has(x.node) && !lmLoader(x.node) && settingOf(x.at, x.node, "lora_name")?.widget;
+  let left = 0;
+  for (const chain of chains) {
+    if (done.includes(chain)) continue;
+    for (const x of chain.nodes.filter(single)) {
+      if (x.node.mode === BYPASS || !runs().has(x.node)) continue;
+      if (chain.other && before.has(x.node)) { left++; continue; }
+      // off with the switch that leads around it, when nothing else changes with that; else bypassed
+      const sw = [...x.path].reverse().find((s) => settingOf(s.at, s.node, "switch")?.widget);
+      if (sw && turn({ ...sw, to: !sw.to })) {
+        const good = !runs().has(x.node) && chains.every((c) => c.other || fits(c, used.filter((s) => s.chain === c).map((s) => s.all[0].node)));
+        if (!good) turn(sw), x.node.mode = BYPASS;
+      } else x.node.mode = BYPASS;
+      const lora = settingOf(x.at, x.node, "lora_name");
+      if (!spare.some((s) => sameSetting(s, lora))) spare.push(lora);
+    }
+  }
+  for (const s of used) if (!s.all.some((x) => onModel(s.chain).has(x.node))) warnings.push(`${s.name} is in the workflow, but nothing that runs uses its loader`);
   if (spare.length) warnings.push(`bypassed ${spare.length} unused LoRA loader${spare.length > 1 ? "s" : ""}`);
   if (noRoom) warnings.push(`${noRoom} LoRA${noRoom > 1 ? "s" : ""} left out: couldn't add a loader. ${why}`);
   if (only) warnings.push(`this workflow loads several models: LoRA loaders were added behind ${only} only`);
-  if (set) applied.push(`${set} LoRA${set === 1 ? "" : "s"}${added ? ` (${added} loader${added > 1 ? "s" : ""} added)` : ""}`);
+  else if (left) warnings.push("this workflow has more than one sampler with its own model: the LoRA loaders of the others were left as they are");
+  if (list != null) return `${list} LoRA${list === 1 ? "" : "s"} (LoRA Manager loader)`;
+  return set ? `${set} LoRA${set === 1 ? "" : "s"}${added ? ` (${added} loader${added > 1 ? "s" : ""} added)` : ""}` : null;
 }
 
-// Fills the open workflow with the recipe. -> { ok, applied: [...], warnings: [...] }
+// Fills the open workflow with the recipe, in its subgraphs too: the sampler that runs (the first, when there are more), and
+// what it gets its model, texts and size from. -> { ok, applied: [...], warnings: [...] }
 export function fillWorkflow(graph, recipe, items, { createNode } = {}) {
-  const nodes = nodesOf(graph);
-  const res = resolved(recipe, items);
-  const applied = [], warnings = [];
-  let pos = null, neg = null;
-  for (const n of nodes) {
-    if (n.mode === BYPASS) continue;
-    pos = pos || upstreamText(graph, n, "positive");
-    neg = neg || upstreamText(graph, n, "negative");
-  }
-  if (!pos) for (const n of nodes) if (/Guider/.test(n.type || "")) pos = pos || upstreamText(graph, n, "conditioning");
-  if (!pos) return { ok: false, error: "Couldn't find the prompt box in this workflow — try “Open as new workflow”.", applied, warnings };
-  const p = recipe.prompt || {};
-  setPrompt(pos, p.positive || "");
-  applied.push("prompt");
-  if (neg && neg !== pos) {
-    setPrompt(neg, p.negative || "");
-    applied.push("negative");
+  const res = resolved(recipe, items), warnings = [];
+  const graphs = scopes(graph), index = new Map(graphs.map((g, i) => [g.graph, i]));
+  // the workflow's own nodes first (a subgraph's box only shows what is set in it)
+  const order = (a, b) => index.get(a.at.graph) - index.get(b.at.graph) || a.node.id - b.node.id;
+  const has = ({ node }, ...names) => (node.inputs || []).some((i) => names.includes(i.name) && i.link != null);
+  const hasCond = (r) => has(r, "positive", "noise", "guider");
+  const running = () => {
+    const live = [...reached(graphs).values()].sort(order);
+    return live.some(hasCond) ? live : graphs.flatMap((at) => nodesOf(at.graph).filter((n) => !n.subgraph && n.mode !== BYPASS).map((node) => ({ at, node }))).sort(order);
+  };
+  const textOf = (r, want) => textNode(r.at, r.node, want, want) || textNode(r.at, r.node, "guider", want);
+  let live = running();
+  // (a guider, a pipe, or a node that only prepares the texts or the model, is a part of what a sampler gets)
+  const own = ["seed", "noise_seed", "steps", "guider", "sampler", "sigmas"];
+  const samples = (r) => has(r, "model", "guider") && ["LATENT", "IMAGE"].some((t) => outSlot(r.node, t) >= 0) && (has(r, ...own) || own.some((k) => widget(r.node, k)));
+  const samplers = live.filter(hasCond).sort((a, b) => samples(b) - samples(a) || has(b, "model", "guider") - has(a, "model", "guider"));
+  // the first pass: of the samplers with a text, one that no other one comes before
+  const upTo = (r) => reached(graphs, [r]);
+  const first = (list) => list.find((r) => { const up = upTo(r); return !list.some((x) => x !== r && up.has(x.node)); }) || list[0];
+  const texted = samplers.filter((r) => textOf(r, "positive"));
+  const speaker = first(texted.filter(samples)) || texted[0]; // what the texts are found from: the sampler, or a node on its way
+  const main = !speaker || samples(speaker) ? speaker : first(samplers.filter((r) => samples(r) && upTo(r).has(speaker.node))) || speaker;
+  if (!main) return { ok: false, error: "Couldn't find the prompt box in this workflow — try “Open as new workflow”.", applied: [], warnings };
+
+  // each sampler's model: this one's first, then those of the same picture (a second pass, high and low noise), then others
+  const mine = upTo(main);
+  const chains = [main, ...samplers.filter((r) => r !== main && has(r, "model", "guider"))].map((start) => {
+    const nodes = modelChain(start), model = nodes.find(loads) || null, at = model && (settingOf(model.at, model.node, "ckpt_name") || settingOf(model.at, model.node, "unet_name"));
+    return { start, nodes, model, noise: noiseOf(at?.widget?.value), other: start !== main && !mine.has(start.node) && !upTo(start).has(main.node) };
+  });
+  // what only another sampler uses, and what comes after this one (a detailer), isn't this one's
+  const theirs = () => { const up = upTo(main); return new Set(samplers.filter((r) => r.node !== main.node).flatMap((r) => [...upTo(r).keys()]).filter((n) => !up.has(n))); };
+  if (!chains[0].model) { // a node hides where its model comes from: all that isn't another one's
+    const not = theirs(), known = new Set(chains[0].nodes.map((x) => x.node));
+    Object.assign(chains[0], { hidden: true, nodes: [...chains[0].nodes, ...live.filter((r) => !not.has(r.node) && !known.has(r.node)).map((r) => ({ ...r, path: [], cost: 0 }))] });
+    chains[0].model = chains[0].nodes.find(loads) || null;
   }
 
-  // first match wins, samplers first, so a hires-fix pass keeps its own steps
-  const hasCond = (n) => (n.inputs || []).some((i) => i.name === "positive" || i.name === "noise");
-  const ordered = nodes.filter((n) => n.mode !== BYPASS).sort((a, b) => hasCond(b) - hasCond(a) || a.id - b.id);
-  const setFirst = (names, v, label) => {
-    if (v == null || v === "") return false;
-    for (const n of ordered) {
-      const w = (n.widgets || []).find((x) => names.includes(x.name));
+  // first match wins, this sampler first with the nodes that a custom one gets its settings from, so a hires-fix pass keeps
+  // its own steps. What only another sampler uses isn't in it.
+  let ordered = [];
+  const look = () => {
+    live = running();
+    const up = upTo(main), not = theirs(), after = (r) => (r.node.widgets || []).some((x) => ["seed", "noise_seed", "steps", "cfg", "sampler_name", "scheduler", "width"].includes(x.name)) && upTo(r).has(main.node);
+    const near = ["noise", "guider", "sampler", "sigmas"].map((k) => origin(main.at, main.node, (main.node.inputs || []).findIndex((i) => i.name === k))).filter((o) => o && o.input == null);
+    ordered = [...new Map([main, ...near, ...[...up.values()].sort(order), ...live.filter((r) => !not.has(r.node) && (up.has(r.node) || !after(r)))].map((r) => [r.node, r])).values()];
+  };
+  look();
+  const setFirst = (names, v, label, into, among = ordered) => {
+    if (v == null || v === "") return null;
+    for (const r of among) {
+      const w = (r.node.widgets || []).find((x) => names.includes(x.name));
       if (!w) continue;
-      const val = comboValue(w, v);
+      const at = settingOf(r.at, r.node, w.name);
+      if (!at.widget) {
+        warnings.push(`${label}: left as it is, ${at.from ? title(at.from) : "another node"} sets it`);
+        return r;
+      }
+      const val = comboValue(at.widget, v);
       if (val == null) continue;
-      setValue(w, val);
-      applied.push(label);
-      return n;
+      setValue(at.widget, val);
+      into.push(label);
+      return r;
     }
     return null;
   };
-  const s = recipe.settings || {};
-  setFirst(["seed", "noise_seed"], s.seed, "seed");
-  setFirst(["steps"], s.steps, "steps");
-  setFirst(["cfg"], s.cfg, "CFG");
-  if (s.sampler && !setFirst(["sampler_name"], s.sampler, "sampler")) warnings.push(`sampler ${s.sampler} isn't available here`);
-  setFirst(["scheduler"], s.scheduler, "scheduler");
-  let model = null; // the node that loads it
-  if (s.clip_skip) setFirst(["stop_at_clip_layer"], -Math.abs(Number(s.clip_skip)), "clip skip");
+
+  // the model and the LoRAs first: a switch that leads to a LoRA can lead to other steps, sizes and texts too
+  const models = [], settings = [], texts = [];
   if (res.model) {
+    const n = noiseOf(res.model.name), chain = (n && chains.find((c) => !c.other && c.noise === n)) || chains[0];
     if (!res.model.installed) warnings.push(`model ${stem(res.model.name)} isn't installed yet`);
-    else if (!(model = setFirst(["ckpt_name", "unet_name"], res.model.name, "model"))) warnings.push(`couldn't set the model (${stem(res.model.name)})`);
+    else if (!setFirst(["ckpt_name", "unet_name"], res.model.name, "model", models, chain.model ? [chain.model] : ordered)) warnings.push(`couldn't set the model (${stem(res.model.name)})`);
   }
+  const loras = applyLoras(graphs, chains, res.loras, createNode || (() => null), order, warnings); // no LoRAs: loaders get bypassed
+  look();
+
+  const s = recipe.settings || {};
+  setFirst(["seed", "noise_seed"], s.seed, "seed", settings);
+  setFirst(["steps"], s.steps, "steps", settings);
+  setFirst(["cfg"], s.cfg, "CFG", settings);
+  if (s.sampler && !setFirst(["sampler_name"], s.sampler, "sampler", settings)) warnings.push(`sampler ${s.sampler} isn't available here`);
+  setFirst(["scheduler"], s.scheduler, "scheduler", settings);
+  if (s.clip_skip) setFirst(["stop_at_clip_layer"], -Math.abs(Number(s.clip_skip)), "clip skip", settings);
   if (s.width && s.height) {
-    const sized = nodes.filter((n) => n.mode !== BYPASS && widget(n, "width") && widget(n, "height"));
-    const latent = sized.find((n) => /Latent/i.test(n.type || "")) || sized[0];
-    if (latent) {
-      setValue(widget(latent, "width"), Number(s.width));
-      setValue(widget(latent, "height"), Number(s.height));
-      applied.push("size");
-    }
+    const sized = ordered.filter(({ node }) => widget(node, "width") && widget(node, "height") && outSlot(node, "LATENT") >= 0);
+    const latent = sized.find(({ node }) => /Latent/i.test(node.type || "")) || sized[0];
+    if (latent) setSize(latent, { width: Number(s.width), height: Number(s.height) }, models, warnings);
   }
-  applyLoras(graph, res.loras, model, createNode || (() => null), applied, warnings); // no LoRAs: loaders get bypassed
+
+  const p = recipe.prompt || {}, pos = textOf(speaker, "positive"), neg = textOf(speaker, "negative");
+  const write = (to, text, label) => {
+    const r = writeText(to, text);
+    if (r.ok) texts.unshift(label, ...r.notes);
+    else warnings.push(`${label}: left as it is, ${r.by ? title(r.by) : "another node"} writes it`);
+    warnings.push(...r.warnings);
+  };
+  if (neg && (neg.node !== pos?.node || neg.name !== pos.name)) write(neg, p.negative || "", "negative");
+  if (pos) write(pos, p.positive || "", "prompt"); // (after the negative: when both come from one text, this is the one that counts)
   graph.setDirtyCanvas?.(true, true);
-  return { ok: true, applied, warnings };
+  return { ok: true, applied: [...new Set([...texts, ...settings, ...models, loras].filter(Boolean))], warnings: [...new Set(warnings)] };
+}
+
+// A size can come from a node with a list of sizes, which can't hold the recipe's: its wires go, the numbers count.
+function setSize({ at, node }, size, applied, warnings) {
+  const keys = Object.keys(size), values = Object.values(size);
+  const preset = (x) => x.widget && x.node !== node && !x.node.subgraph && (x.node.widgets || []).some((w) => Array.isArray(w.options?.values) && /ratio|preset|aspect|resolution|dimension|size/i.test(w.name));
+  const was = keys.map((k) => settingOf(at, node, k)).map((x) => (preset(x) ? { from: x.node } : x));
+  const names = [...new Set(was.filter((x) => !x.widget).map((x) => (x.from ? title(x.from) : "another node")))].join(" and ");
+  if (was.every((x) => x.widget) && sameSetting(was[0], was[1]) && values[0] !== values[1]) return void warnings.push(`size: left as it is, ${title(was[0].node)} sets width and height to one number`);
+  if (keys.some((k, i) => !was[i].widget && !unwire(at, node, k, was[i].from, true))) return void warnings.push(`size: left as it is, ${names} sets it`);
+  const now = keys.map((k, i) => (was[i].widget ? was[i] : unwire(at, node, k, was[i].from)));
+  if (now.some((x) => !x)) return void warnings.push(`size: ${names} no longer sets it, type it in`);
+  values.forEach((v, i) => setValue(now[i].widget, v));
+  applied.push(names ? `size (no longer from ${names})` : "size");
 }
 
 // A plain txt2img graph (API format) for recipes without a ComfyUI workflow.

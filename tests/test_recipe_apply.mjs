@@ -226,7 +226,8 @@ function krea(loader = "UNETLoader") {
   const ck = g.make("CheckpointLoaderSimple", 8), lo = g.make("LoraLoader", 9), t2 = g.make("CLIPTextEncode", 10), k2 = g.make("KSampler", 11);
   ck.connect(0, lo, 0); ck.connect(1, lo, 1); lo.connect(0, k2, 0); lo.connect(1, t2, 0);
   const r = fill();
-  eq([src(g, ks, "model").type, src(g, src(g, ks, "model"), "model") === un, src(g, k2, "model") === lo], ["LoraLoaderModelOnly", true, true], "the added loader goes behind the recipe's model, not another one's chain");
+  const last = src(g, ks, "model"), first = src(g, last, "model");
+  eq([last.type, first.type, src(g, first, "model") === un, src(g, k2, "model") === lo], ["LoraLoaderModelOnly", "LoraLoaderModelOnly", true, true], "the LoRAs go behind the model of the sampler that gets the prompt, not into another one's chain");
   ok(r.warnings.some((x) => /krea2_turbo only/.test(x)), "...and says so");
 }
 

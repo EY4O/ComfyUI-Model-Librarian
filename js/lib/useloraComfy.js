@@ -4,7 +4,7 @@ import { ctx, h, clear, toast, asOneStep } from "./util.js";
 import { places, already, addLora, wordChoice } from "./uselora.js";
 import { closeness } from "./family.js";
 import { positivePrompts, addToPrompts, splitWords } from "./triggers.js";
-import { stem } from "./recipe_apply.js";
+import { stem } from "./graph.js";
 import { allGraphs, setText, openBases } from "./workflow.js";
 
 // These places' models with their families (null: not known, or it takes long to say)

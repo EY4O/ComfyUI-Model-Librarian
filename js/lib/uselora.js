@@ -1,10 +1,9 @@
 // "Use in this workflow": puts one LoRA into the open workflow. It goes into the loader that already takes a list
 // (LoRA Manager's, rgthree's Power Lora Loader), or into a new loader wired in behind the model and its other LoRAs.
 // No ComfyUI imports, so it's tested in node: the graphs and createNode(type) are passed in.
-import { insertLoader, linkById, lmLoader, loraSyntax, nodesOf, outSlot, setValue, stem, widget } from "./recipe_apply.js";
+import { fromOutside, insertLoader, linkById, lmLoader, loraSyntax, nodesOf, off, outSlot, setValue, stem, widget } from "./graph.js";
 
-const MUTED = 2, BYPASSED = 4;
-export const off = (n) => n.mode === MUTED || n.mode === BYPASSED;
+export { off };
 const slashed = (p) => String(p || "").replace(/\\/g, "/").toLowerCase();
 const power = (n) => /^Power Lora Loader/.test(n.type || "") && typeof n.addNewLoraWidget === "function";
 const single = (n) => !!widget(n, "lora_name") && outSlot(n, "MODEL") >= 0 && (n.inputs || []).some((i) => i.type === "MODEL");
@@ -13,7 +12,6 @@ const lmList = (n) => { const v = widget(n, "loras")?.value; return Array.isArra
 // Nodes that only pass a wire on (a Reroute, KJNodes' Get): the model comes from somewhere else. A subgraph's own box is
 // a virtual node to ComfyUI too, but a model can be loaded inside it.
 const passes = (n) => !n.subgraph && (!!n.isVirtualNode || /^(Reroute|GetNode)/.test(n.type || "") || (n.inputs || []).some((i) => i.type === "*" && i.link != null));
-const FROM_OUTSIDE = -10; // the id that ComfyUI gives a subgraph's inputs
 const wired = (n) => (n.outputs || []).some((o) => (o.links || []).length);
 
 // Where a node's MODEL (or CLIP) goes, from one output (slot) or all. target: null for a wire that leaves the subgraph.
@@ -118,7 +116,7 @@ export function places(graphs) {
         // (through a subgraph's box: what the wire meets in there)
         if (n.subgraph && !off(n)) for (const m of nodesOf(n.subgraph)) for (const i of m.inputs || []) {
           const l = i.link != null ? linkById(n.subgraph, i.link) : null;
-          if (l?.origin_id === FROM_OUTSIDE && l.origin_slot === way) walk(n.subgraph, m, l.target_slot);
+          if (fromOutside(l) && l.origin_slot === way) walk(n.subgraph, m, l.target_slot);
         }
         for (const w of wires(g, n, "MODEL", n === source ? slot : null)) w.target ? walk(g, w.target, w.slot) : g === graph && exits.add(w.slot);
       };

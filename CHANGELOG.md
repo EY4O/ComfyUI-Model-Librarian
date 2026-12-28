@@ -2,6 +2,13 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.38** — Recipes fill ComfyUI's own templates and open with your files
+  - **Fill current workflow** works in workflows whose nodes are in subgraphs, such as ComfyUI's own templates for Krea 2 Turbo, Flux and Qwen Image. It sets what is shown on the subgraph's box there, and the rest inside
+  - It follows the wires: a prompt, seed or size that comes from another node is set in that node, and a switch that a LoRA is behind goes on. A step that rewrites the prompt with a language model is switched off when the workflow has a switch for it, so the recipe's prompt is used as it is. What it can't set it names, with the node that sets it
+  - Only what a run uses is filled: samplers and LoRA loaders that are off, hang loose or are on a switch's other side stay as they are. With several pictures in one workflow, the model, LoRAs and settings go where the prompt goes
+  - The negative prompt is set too when it runs through a ControlNet or an image to video node. High and low noise LoRAs each go to their own model
+  - **Open as new workflow** and **Compare strengths** put your files in the picture's own workflow, also those you linked with **Use my file…**, in subgraphs too. The recipe keeps the names it was saved with
+  - **Use in this workflow** follows a model into a subgraph in current versions of ComfyUI
 - **1.37.1** — Recipes with LoRAs fill Flux, Krea 2 and Qwen Image workflows
   - **Fill current workflow** left a recipe's LoRAs out when the workflow loads its model with **Load Diffusion Model** and has no LoRA loader yet. It adds the loaders now, behind the model that the recipe sets. With several models in the workflow, it says which one got them
   - **Fill current workflow** and **Use in this workflow** never add a LoRA loader with its CLIP input left open
