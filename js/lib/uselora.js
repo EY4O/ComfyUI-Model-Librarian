@@ -148,7 +148,7 @@ export function already(place, only, lora) {
 }
 
 // A new node below `after`, moved down until it covers nothing.
-function settle(graph, n, after) {
+export function settle(graph, n, after) {
   const box = (m) => [m.pos?.[0] || 0, (m.pos?.[1] || 0) - 30, m.size?.[0] || 200, (m.size?.[1] || 100) + 30];
   for (let i = 0; i < 200; i++) {
     const [x, y, w, h] = box(n);
@@ -156,6 +156,22 @@ function settle(graph, n, after) {
     if (!hit) return;
     n.pos = [n.pos[0], (hit.pos?.[1] || 0) + (hit.size?.[1] || 100) + 40];
   }
+}
+
+// Does a CLIP come out of this place's end? A loader behind a bare diffusion model has none to pass on.
+export function clipAt({ graph, source, end }) {
+  const clipIn = (end.inputs || []).find((i) => i.type === "CLIP");
+  return outSlot(end, "CLIP") >= 0 && (end === source ? wires(graph, end, "CLIP").length > 0 : clipIn ? clipIn.link != null : true);
+}
+
+// Which loader goes there -> { type } | { error }: the same kind as the workflow's own, when that can be connected; else
+// with CLIP where the model's file brings the CLIP the workflow uses
+export function loaderFor(place) {
+  const clip = clipAt(place), wants = (n) => (n.inputs || []).some((i) => i.type === "CLIP");
+  const own = [...place.reached].find((n) => single(n) && !n.subgraph && !/^LoraLoader(ModelOnly)?$/.test(n.type || "") && (clip || !wants(n)));
+  if (own) return { type: own.type };
+  if (/nunchaku/i.test(place.source.type || "")) return { error: "A Nunchaku model needs Nunchaku's own LoRA loader. Add one to the workflow, then try again." };
+  return { type: clip ? "LoraLoader" : "LoraLoaderModelOnly" };
 }
 
 /**
@@ -179,12 +195,8 @@ export function addLora(place, lora, createNode) {
     if (size && into.size) into.size[1] = Math.max(into.size[1], size[1]);
     return { node: into, how: "list" };
   }
-  // the same kind of loader as the workflow's own; else with CLIP where the model's file brings the CLIP the workflow uses
-  const own = [...place.reached].find((n) => single(n) && !n.subgraph && !/^LoraLoader(ModelOnly)?$/.test(n.type || ""));
-  if (!own && /nunchaku/i.test(source.type || "")) return { error: "A Nunchaku model needs Nunchaku's own LoRA loader. Add one to the workflow, then try again." };
-  const clipIn = (end.inputs || []).find((i) => i.type === "CLIP"); // (a loader behind a bare diffusion model has none to pass on)
-  const clip = outSlot(end, "CLIP") >= 0 && (end === source ? wires(graph, end, "CLIP").length > 0 : clipIn ? clipIn.link != null : true);
-  const type = own ? own.type : clip ? "LoraLoader" : "LoraLoaderModelOnly";
+  const { type, error } = loaderFor(place);
+  if (error) return { error };
   const n = createNode(type);
   if (!n) return { error: `ComfyUI has no ${type} node here.` };
   const w = widget(n, "lora_name");

@@ -2,6 +2,11 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.37.1** — Recipes with LoRAs fill Flux, Krea 2 and Qwen Image workflows
+  - **Fill current workflow** left a recipe's LoRAs out when the workflow loads its model with **Load Diffusion Model** and has no LoRA loader yet. It adds the loaders now, behind the model that the recipe sets. With several models in the workflow, it says which one got them
+  - **Fill current workflow** and **Use in this workflow** never add a LoRA loader with its CLIP input left open
+  - A LoRA that ComfyUI hasn't listed yet no longer leaves a loader running with another LoRA: the loader stays bypassed. Added loaders cover no other nodes, and Nunchaku's LoRA loader gets the recipe's strength
+  - A picture with thousands of spaces in its prompt, or a very long word in its settings, is read right away. It could hold up ComfyUI for minutes
 - **1.37** — Fits this workflow
   - The **Library** can show only the LoRAs, embeddings and ControlNets that work with the model in the open workflow: tick **Fits this workflow**. What is made for that very model comes first, then its relatives (an SDXL or NoobAI LoRA on an Illustrious model). The ones that might fit, because a base model isn't known for certain, are left out, and a button shows them
   - The **Workflow** tab and a LoRA's details say when a LoRA is made for another base model, so it most likely does nothing in this workflow. **LoRAs that fit…** opens the Library with the ones that do

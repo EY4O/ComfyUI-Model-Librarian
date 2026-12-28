@@ -14,6 +14,7 @@ const SPECS = {
   UNETLoader: { w: { unet_name: "flux.safetensors" }, out: ["MODEL"] },
   NunchakuFluxDiTLoader: { w: { model_path: "svdq.safetensors" }, out: ["MODEL"] },
   NunchakuFluxLoraLoader: { w: { lora_name: LORAS, lora_strength: 1 }, in: M, out: ["MODEL"] },
+  "LoraLoader|pysssss": { w: { lora_name: LORAS, strength_model: 1, strength_clip: 1 }, in: MC, out: ["MODEL", "CLIP"] },
   LoraLoader: { w: { lora_name: LORAS, strength_model: 0.4, strength_clip: 0.4 }, in: MC, out: ["MODEL", "CLIP"] },
   LoraLoaderModelOnly: { w: { lora_name: LORAS, strength_model: 0.4 }, in: M, out: ["MODEL"] },
   ModelSamplingFlux: { w: { max_shift: 1 }, in: M, out: ["MODEL"] },
@@ -141,6 +142,10 @@ const state = (g) => JSON.stringify([g._nodes.map((n) => [n.id, n.mode, n.widget
     const off = U.already(U.places([g]).places[0], true, ink);
     eq([off.on, off.enable().off, pw.mode, pw.widgets.map((x) => x.value.on)], [false, 1, 0, [true, false]], `a ${mode === 4 ? "bypassed" : "muted"} list is turned on for this LoRA alone, and says how many others stay off`);
   }
+}
+{
+  const g = graph(), un = g.make("UNETLoader", 1), own = g.make("LoraLoader|pysssss", 2), mo = g.make("LoraLoaderModelOnly", 3), ks = g.make("KSampler", 4);
+  eq(use(g.chain(un, own, mo, ks)).r.node.type, "LoraLoaderModelOnly", "the workflow's own kind of loader isn't used where it has no CLIP to connect");
 }
 // ---- wires that only pass through, two models from one node, loaders with fixed places, what goes nowhere
 {

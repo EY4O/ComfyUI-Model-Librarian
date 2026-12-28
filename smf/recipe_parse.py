@@ -183,19 +183,22 @@ _LORA_TAG = re.compile(r"<(?:lora|lyco):([^:>]+)(?::(-?[\d.]+))?(?::(-?[\d.]+))?
 
 def _take_lora_tags(text: str, loras: list) -> str:
     """The prompt without its <lora:...> tags (collected into `loras`). A tag takes one of the commas around
-    it with it, never both: "a fox <lora:x:1>, snow" stays two tags, "a fox, snow"."""
+    it with it, never both: "a fox <lora:x:1>, snow" stays two tags, "a fox, snow".
+    A pattern that begins with a run of spaces starts only at the run's first one, (?<!\\s): tried from every
+    space of a long run, it takes minutes."""
     def repl(m):
         _merge_lora(loras, _lora(file=m.group(1).strip(), weight=m.group(2) or 1, clip_weight=m.group(3), _src="tag"))
         return "\0"
     out = _LORA_TAG.sub(repl, (text or "").replace("\0", ""))
     out = re.sub(r"\0(?:\s*\0)+", "\0", out)                # tags in a row count as one
     out = re.sub(r",\s*\0\s*,", ",", out)                   # a comma on both sides: one stays
-    out = re.sub(r"^\s*\0\s*,?\s*|\s*,?\s*\0\s*$", "", out)  # first or last in the prompt: its comma goes with it
+    out = re.sub(r"^\s*\0\s*,?\s*", "", out)               # first or last in the prompt: its comma goes with it
+    out = re.sub(r"(?<!\s)\s*(?:,\s*)?\0\s*$", "", out)
     out = re.sub(r"\n[ \t]*\0[ \t]*(?=\n)", "", out)        # on a line of its own
-    out = re.sub(r"\s*\0(?=\s*,)", "", out)                 # "a fox <lora>, snow": the comma stays
+    out = re.sub(r"(?<!\s)\s*\0(?=\s*,)", "", out)          # "a fox <lora>, snow": the comma stays
     out = re.sub(r"(,\s*)\0[ \t]*", r"\1", out)             # "a fox, <lora> snow"
-    out = re.sub(r"[ \t]*\0[ \t]*", " ", out)               # between two words: a space
-    return re.sub(r"[ \t]{2,}", " ", re.sub(r"\s*,\s*(,\s*)+", ", ", out)).strip().strip(",").strip()
+    out = re.sub(r"(?<![ \t])[ \t]*\0[ \t]*", " ", out)     # between two words: a space
+    return re.sub(r"[ \t]{2,}", " ", re.sub(r"(?<!\s)\s*,\s*(,\s*)+", ", ", out)).strip().strip(",").strip()
 
 
 def _balanced(s: str, start: int) -> str | None:
@@ -247,7 +250,8 @@ def parse_a1111(text: str, pair: bool = True) -> dict:
                     pass
                 tail = tail[:m.start()] + tail[m.start(1) + len(raw):]
     kv = {}
-    for m in re.finditer(r'([A-Za-z][\w /\-]*?):\s*("(?:\\.|[^"\\])*"|[^,]*)(?:,|$)', tail):
+    # (a name is looked for once per run of letters, from its first one: from every letter, a run of 100,000 takes a minute)
+    for m in re.finditer(r'(?<![\w /\-])(?:(?![A-Za-z])[\w /\-])*([A-Za-z][\w /\-]*):\s*("(?:\\.|[^"\\])*"|[^,]*)(?:,|$)', tail):
         v = m.group(2).strip()
         kv[m.group(1).strip()] = v[1:-1] if len(v) >= 2 and v[0] == '"' == v[-1] else v
     loras: list = []

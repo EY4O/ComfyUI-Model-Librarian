@@ -2,6 +2,7 @@
 // sampler settings, model, LoRAs), or build a plain txt2img graph from scratch.
 // No ComfyUI imports, so the logic runs under Node for the tests: the graph and
 // a createNode(type) function are passed in.
+import { clipAt, loaderFor, places, settle } from "./uselora.js"; // (it uses this file's graph helpers: both only inside functions)
 
 export const stem = (p) => String(p || "").split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i, "");
 const base = (p) => String(p || "").split(/[\\/]/).pop().toLowerCase();
@@ -86,7 +87,7 @@ function upstreamText(graph, node, inputName, depth = 0) {
 export const outSlot = (n, type) => (n.outputs || []).findIndex((o) => o.type === type);
 export const lmLoader = (n) => /LoraManager/.test(n.type || "") && !/Randomizer/.test(n.type || "") && widget(n, "loras");
 
-// Inserts a LoraLoader right after `after` (a checkpoint or LoRA loader): its
+// Inserts a LoRA loader right after `after` (a model or LoRA loader): its
 // MODEL and CLIP consumers are moved onto the new node. slot: which of its outputs, when it has several models.
 export function insertLoader(graph, after, createNode, slot = outSlot(after, "MODEL")) {
   const n = createNode("LoraLoader");
@@ -108,9 +109,9 @@ export function insertLoader(graph, after, createNode, slot = outSlot(after, "MO
   return n;
 }
 
-// The end of the checkpoint -> LoRA chain, where new loaders go.
-function chainEnd(graph, loaders) {
-  const nodes = nodesOf(graph);
+// Where the next LoRA loader goes, and which: behind the model that the recipe set (else any), at the end of its chain of
+// loaders with a CLIP when it has one. -> { end, slot, type, only } | { error }   only: this model's label, when there are more
+function nextLoader(graph, loaders, model) {
   const feedsLoader = (n) => {
     const s = outSlot(n, "MODEL");
     return s >= 0 && (n.outputs[s].links || []).some((id) => {
@@ -118,13 +119,22 @@ function chainEnd(graph, loaders) {
       return l && loaders.includes(graph.getNodeById(l.target_id));
     });
   };
-  const withClip = (n) => outSlot(n, "MODEL") >= 0 && outSlot(n, "CLIP") >= 0;
-  const end = loaders.filter(withClip).find((n) => !feedsLoader(n));
-  if (end) return end;
-  return nodes.find((n) => withClip(n) && widget(n, "ckpt_name")) || null;
+  const all = places([graph]).places.sort((a, b) => a.source.id - b.source.id);
+  const mine = all.find((p) => p.source === model);
+  const chain = loaders.filter((n) => outSlot(n, "MODEL") >= 0 && clipAt({ graph, end: n }) && !feedsLoader(n));
+  const last = mine ? chain.find((n) => mine.reached.has(n)) : chain[0];
+  if (last) return { end: last, type: "LoraLoader", only: all.length > 1 ? all.find((p) => p.reached.has(last))?.label : null };
+  const place = mine || all.find((p) => widget(p.source, "ckpt_name")) || all[0];
+  if (!place) return { error: "No model loader to put it behind was found in this workflow." };
+  const { source, slot, end } = place;
+  const only = all.length > 1 ? place.label : null;
+  // a checkpoint whose loaders have no CLIP: right behind it, so the LoRA gets the CLIP too
+  if (!clipAt(place) && clipAt({ graph, source, end: source })) return { end: source, slot, type: "LoraLoader", only };
+  const { type, error } = loaderFor(place);
+  return error ? { error } : { end, slot: end === source ? slot : undefined, type, only };
 }
 
-function applyLoras(graph, loras, createNode, applied, warnings) {
+function applyLoras(graph, loras, model, createNode, applied, warnings) {
   const nodes = nodesOf(graph);
   const missing = loras.filter((l) => !l.installed);
   if (missing.length) warnings.push(`${missing.length} LoRA${missing.length > 1 ? "s aren't" : " isn't"} installed yet: ${missing.map((l) => l.stem).join(", ")}`);
@@ -141,13 +151,13 @@ function applyLoras(graph, loras, createNode, applied, warnings) {
   }
 
   const loaders = nodes.filter((n) => widget(n, "lora_name") && /Lora/i.test(n.type || "")).sort((a, b) => a.id - b.id);
-  let set = 0, added = 0, noRoom = 0;
+  let set = 0, added = 0, noRoom = 0, why = "", only = null;
   const fill = (n, l) => {
     const w = widget(n, "lora_name");
     const v = comboValue(w, l.name);
     if (v == null) return false;
     setValue(w, v);
-    setValue(widget(n, "strength_model"), l.weight);
+    for (const k of ["strength_model", "strength", "lora_strength"]) setValue(widget(n, k), l.weight);
     setValue(widget(n, "strength_clip"), l.clip);
     if (n.mode === BYPASS) n.mode = 0;
     return true;
@@ -155,19 +165,23 @@ function applyLoras(graph, loras, createNode, applied, warnings) {
   use.forEach((l, i) => {
     let n = loaders[i];
     if (!n) {
-      const after = chainEnd(graph, loaders);
-      n = after && insertLoader(graph, after, createNode);
-      if (!n) return void noRoom++;
+      const at = nextLoader(graph, loaders, model);
+      n = at.end && insertLoader(graph, at.end, () => createNode(at.type), at.slot);
+      if (!n) return void (noRoom++, why = at.error || `ComfyUI has no ${at.type} node here.`);
+      settle(graph, n, at.end);
       loaders.push(n);
       added++;
+      only ||= at.only;
     }
-    if (fill(n, l)) set++;
-    else warnings.push(`${l.stem} isn't in ComfyUI's LoRA list yet (refresh after the download finishes)`);
+    if (fill(n, l)) return void set++;
+    n.mode = BYPASS; // (else it runs with whatever LoRA is in it)
+    warnings.push(`${l.stem} isn't in ComfyUI's LoRA list yet (refresh after the download finishes)`);
   });
   const spare = loaders.slice(use.length).filter((n) => n.mode !== BYPASS);
   for (const n of spare) n.mode = BYPASS;
   if (spare.length) warnings.push(`bypassed ${spare.length} unused LoRA loader${spare.length > 1 ? "s" : ""}`);
-  if (noRoom) warnings.push(`${noRoom} LoRA${noRoom > 1 ? "s" : ""} left out: couldn't add a loader (no checkpoint loader found)`);
+  if (noRoom) warnings.push(`${noRoom} LoRA${noRoom > 1 ? "s" : ""} left out: couldn't add a loader. ${why}`);
+  if (only) warnings.push(`this workflow loads several models: LoRA loaders were added behind ${only} only`);
   if (set) applied.push(`${set} LoRA${set === 1 ? "" : "s"}${added ? ` (${added} loader${added > 1 ? "s" : ""} added)` : ""}`);
 }
 
@@ -204,9 +218,9 @@ export function fillWorkflow(graph, recipe, items, { createNode } = {}) {
       if (val == null) continue;
       setValue(w, val);
       applied.push(label);
-      return true;
+      return n;
     }
-    return false;
+    return null;
   };
   const s = recipe.settings || {};
   setFirst(["seed", "noise_seed"], s.seed, "seed");
@@ -214,10 +228,11 @@ export function fillWorkflow(graph, recipe, items, { createNode } = {}) {
   setFirst(["cfg"], s.cfg, "CFG");
   if (s.sampler && !setFirst(["sampler_name"], s.sampler, "sampler")) warnings.push(`sampler ${s.sampler} isn't available here`);
   setFirst(["scheduler"], s.scheduler, "scheduler");
+  let model = null; // the node that loads it
   if (s.clip_skip) setFirst(["stop_at_clip_layer"], -Math.abs(Number(s.clip_skip)), "clip skip");
   if (res.model) {
     if (!res.model.installed) warnings.push(`model ${stem(res.model.name)} isn't installed yet`);
-    else if (!setFirst(["ckpt_name", "unet_name"], res.model.name, "model")) warnings.push(`couldn't set the model (${stem(res.model.name)})`);
+    else if (!(model = setFirst(["ckpt_name", "unet_name"], res.model.name, "model"))) warnings.push(`couldn't set the model (${stem(res.model.name)})`);
   }
   if (s.width && s.height) {
     const sized = nodes.filter((n) => n.mode !== BYPASS && widget(n, "width") && widget(n, "height"));
@@ -228,7 +243,7 @@ export function fillWorkflow(graph, recipe, items, { createNode } = {}) {
       applied.push("size");
     }
   }
-  applyLoras(graph, res.loras, createNode || (() => null), applied, warnings); // no LoRAs: loaders get bypassed
+  applyLoras(graph, res.loras, model, createNode || (() => null), applied, warnings); // no LoRAs: loaders get bypassed
   graph.setDirtyCanvas?.(true, true);
   return { ok: true, applied, warnings };
 }

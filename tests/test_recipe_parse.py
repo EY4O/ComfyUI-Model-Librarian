@@ -6,6 +6,7 @@ import os
 import shutil
 import struct
 import sys
+import time
 import zlib
 
 import test_shared as T
@@ -647,6 +648,14 @@ def main():
           f"HTTP: plan normalizes a partial recipe from another extension ({st_plan}, {planned.get('items')})")
     check(st_ok == 200 and body["recipe"]["format"] == "a1111" and body["recipe"]["title"] == "up" and "items" in body, "HTTP: multipart upload analyzed")
     check(st_bad == 422 and "error" in err, "HTTP: non-image -> 422 with a message")
+
+    # long runs of one character: each of these took minutes, with ComfyUI waiting
+    n, began = 100_000, time.perf_counter()
+    for run in ("a", " ", "\n", " ,", "a: "):
+        for text in (f"a fox\nSteps: 4, {run * n}, Seed: 7", f"a fox <lora:x:1>{run * n}y{run * n}\nSteps: 4, Seed: 7"):
+            check(rp.parse_a1111(text)["settings"]["steps"] == 4, f"a run of {n} {run!r} is read")
+    took = time.perf_counter() - began
+    check(took < 10, f"long runs are read quickly ({took:.1f} s)")
 
     print("\nFAILED: %d" % check.failed if check.failed else "\nALL PASSED")
     shutil.rmtree(T.ROOT, ignore_errors=True)
