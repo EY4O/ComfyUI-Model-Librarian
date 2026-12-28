@@ -38,8 +38,8 @@
   </nav>
 </header>
 
-<!-- Released versions only, newest first: a version goes in when people can get it. A small release (1.38.1) goes into its version's
-     article, with the range on the date's second line. Each point is Added, Fixed or Changed. -->
+<!-- Released versions only, newest first: a version goes in when people can get it. One listing for each app and day, with that day's
+     versions as the heading and its small fixes put together. Each point is Added, Fixed or Changed. An id on a point keeps old links working. -->
 <main class="changes" id="content" tabindex="-1">
   <header class="log-top">
     <h1>Changelog</h1>
@@ -57,26 +57,11 @@
   <section class="node log log-gal" id="gallery" aria-labelledby="h-gallery">
     <header class="node-head"><span class="dot"></span><h2 class="title" id="h-gallery">Model Librarian Gallery</h2><span class="tag">Windows app · v1.45</span></header>
     <div class="node-body">
-      <article id="gallery-1-45">
-        <p class="ver"><b>1.45</b><span>26 December<br>1.45.0 to 1.45.5</span></p>
+      <article id="gallery-1-45-5">
+        <p class="ver"><b>1.45.4 to 1.45.5</b><span>28 December</span></p>
         <div>
-          <h3>More pictures on every page</h3>
+          <h3>Export, Undo and held keys</h3>
           <ul>
-            <li class="added"><span>Added</span> Tags are cards with some of their pictures. List shows more tags at once</li>
-            <li class="added"><span>Added</span> Characters and Artists show their latest pictures, and a page starts with a larger portrait. An artist's page has pictures per month</li>
-            <li class="added"><span>Added</span> Statistics starts with the pictures you rated 4 or 5, and shows the newest picture of each checkpoint, LoRA, character and folder</li>
-            <li class="changed"><span>Changed</span> Settings has an icon for each section, larger headings and notes that are easier to read</li>
-            <li class="changed"><span>Changed</span> The .xmp file that Lightroom or darktable keeps beside a picture goes with it when you move, rename or delete it in the Gallery, and comes back with Undo. Emptying the Trash sends both to the Recycle Bin</li>
-            <li class="fixed"><span>Fixed</span> Pictures made with Run through a workflow open in current ComfyUI with the picture and seed they were made with. Ones made before this stay as they are</li>
-            <li class="fixed"><span>Fixed</span> Queue variations and Run through a workflow save the right seed in every picture, inside subgraphs too</li>
-            <li class="fixed"><span>Fixed</span> Ratings, tags and notes stay with their pictures when a drive is pulled out during a scan, or when pictures are renumbered outside the Gallery. A copy on another drive takes them over when the original is deleted</li>
-            <li class="fixed"><span>Fixed</span> One oddly named file no longer keeps its whole folder out of the Gallery, and pictures with very long paths can be edited, deleted and restored</li>
-            <li class="fixed"><span>Fixed</span> A 16-bit picture is only edited as a copy, so the original keeps its full colour</li>
-            <li class="fixed"><span>Fixed</span> A rating or note changed in another program's XMP sidecar isn't written over</li>
-            <li class="fixed"><span>Fixed</span> An import from a card that was cut short can be picked up again, and the Gallery asks before it closes during an import or export</li>
-            <li class="fixed"><span>Fixed</span> Statistics shows every year under All time, and searching for ext:jpg finds .jpeg too</li>
-            <li class="fixed"><span>Fixed</span> A tag list longer than the window is no longer cut off</li>
-            <li class="fixed"><span>Fixed</span> Yes and No on a character's pictures to review are no longer cut short</li>
             <li class="fixed"><span>Fixed</span> A picture with thousands of spaces or empty lines in its prompt is read right away</li>
             <li class="fixed"><span>Fixed</span> Export without the prompt and workflow takes all of it out of a still picture. Videos and moving pictures are copied as they are, prompt included, and the Gallery says so</li>
             <li class="fixed"><span>Fixed</span> Exported copies keep their colours and lossless WebP. Rotating or cropping a TIFF, a lossless WebP or a CMYK JPEG keeps its quality</li>
@@ -90,475 +75,213 @@
           </ul>
         </div>
       </article>
-      <article id="gallery-1-44">
-        <p class="ver"><b>1.44</b><span>26 December<br>1.44.0 to 1.44.1</span></p>
+      <article id="gallery-1-45">
+        <p class="ver"><b>1.38.1 to 1.45.3</b><span>26 December</span></p>
         <div>
-          <h3>Private</h3>
+          <h3>Private, copy and paste, and pictures on every page</h3>
           <ul>
-            <li class="added"><span>Added</span> Keep a folder, an album or a tag out of sight, in the grid, search, Statistics and every count</li>
-            <li class="added"><span>Added</span> Ctrl+Shift+P shows it on your PC and hides it again. Phones and tablets never show it</li>
-            <li class="added"><span>Added</span> It's out of sight, not encrypted: the files stay where they are, and other programs show them</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-43">
-        <p class="ver"><b>1.43</b><span>26 December<br>1.43.0 to 1.43.2</span></p>
-        <div>
-          <h3>Run through a workflow</h3>
-          <ul>
-            <li class="added"><span>Added</span> Pick up to 50 pictures and queue them all in ComfyUI through a workflow you've used, such as an upscale</li>
+            <li class="added" id="gallery-1-44"><span>Added</span> <b>Private</b> keeps a folder, an album or a tag out of sight, in the grid, search, Statistics and every count. Ctrl+Shift+P shows it on your PC. Phones and tablets never do. It isn't encryption: the files stay where they are, and other programs show them</li>
+            <li class="added" id="gallery-1-43"><span>Added</span> <b>Run through a workflow</b>: pick up to 50 pictures and queue them all in ComfyUI through a workflow you've used, such as an upscale</li>
+            <li class="added" id="gallery-1-42"><span>Added</span> <b>Copy and paste</b>: Ctrl+C copies the selected files for Explorer, a chat or ComfyUI, and Ctrl+V pastes into the folder that's open. Copy as an image leaves out how it was made</li>
+            <li class="added" id="gallery-1-41"><span>Added</span> <b>A Tags page</b>: every tag with some of its pictures, to rename, merge or delete everywhere at once, with Undo. Tags written two ways, such as soft_light and Soft Light, are pointed out</li>
+            <li class="added"><span>Added</span> Characters and Artists show their latest pictures, and a page starts with a larger portrait. An artist's page has pictures per month</li>
+            <li class="added"><span>Added</span> Statistics starts with the pictures you rated 4 or 5, and shows the newest picture of each checkpoint, LoRA, character and folder</li>
+            <li class="added" id="gallery-1-39"><span>Added</span> Finds your models in every folder ComfyUI has, and says Archived instead of Missing (with Model Librarian 1.33 or newer)</li>
+            <li class="added" id="gallery-1-40"><span>Added</span> Counts how many pictures each model made and at what strength, for Model Librarian 1.34 or newer to show. Counts only, on your PC, with a switch in Settings</li>
+            <li class="added"><span>Added</span> Search says which part it didn't understand</li>
+            <li class="changed"><span>Changed</span> Settings has an icon for each section, larger headings and notes that are easier to read</li>
+            <li class="changed"><span>Changed</span> The .xmp file that Lightroom or darktable keeps beside a picture goes with it when you move, rename or delete it in the Gallery, and comes back with Undo. Emptying the Trash sends both to the Recycle Bin</li>
+            <li class="fixed"><span>Fixed</span> Queue variations and Run through a workflow save the right seed in every picture, and those pictures open in current ComfyUI as they were made. Ones made before this stay as they are</li>
+            <li class="fixed"><span>Fixed</span> Ratings, tags and notes stay with their pictures when a drive is pulled out during a scan, and when files are renumbered, replaced or moved to another library folder</li>
             <li class="fixed"><span>Fixed</span> A damaged or missing index offers its backup when the Gallery starts</li>
-            <li class="fixed"><span>Fixed</span> Ratings stay with their pictures when files are renumbered, replaced or moved to another library folder</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-42">
-        <p class="ver"><b>1.42</b><span>26 December</span></p>
-        <div>
-          <h3>Copy and paste</h3>
-          <ul>
-            <li class="added"><span>Added</span> Ctrl+C copies the selected files for Explorer, a chat or ComfyUI</li>
-            <li class="added"><span>Added</span> Copy as an image copies one without how it was made</li>
-            <li class="added"><span>Added</span> Ctrl+V pastes files or a copied picture into the folder that's open</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-41">
-        <p class="ver"><b>1.41</b><span>26 December</span></p>
-        <div>
-          <h3>A page for your tags</h3>
-          <ul>
-            <li class="added"><span>Added</span> Every tag with how many pictures have it, to rename, merge or delete everywhere at once, with Undo</li>
-            <li class="added"><span>Added</span> Tags written two ways, such as soft_light and Soft Light, are pointed out</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-40">
-        <p class="ver"><b>1.40</b><span>26 December</span></p>
-        <div>
-          <h3>Counts for Model Librarian</h3>
-          <ul>
-            <li class="added"><span>Added</span> Counts how many pictures each model made and at what strength, for Model Librarian 1.34 or newer to show. Counts only, on your PC, with a switch in Settings</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-39">
-        <p class="ver"><b>1.39</b><span>26 December</span></p>
-        <div>
-          <h3>Finds every model</h3>
-          <ul>
-            <li class="added"><span>Added</span> Finds your models in every folder ComfyUI has, and says Archived instead of Missing (with Model Librarian 1.33 or newer)</li>
+            <li class="fixed"><span>Fixed</span> One oddly named file no longer keeps its whole folder out of the Gallery, and pictures with very long paths can be edited, deleted and restored</li>
+            <li class="fixed"><span>Fixed</span> Moving or saving a file never replaces one that took its name meanwhile, and pictures that only look the same at both ends aren't taken for duplicates</li>
+            <li class="fixed"><span>Fixed</span> A 16-bit picture is only edited as a copy, and a rating or note changed in another program's XMP sidecar isn't written over</li>
+            <li class="fixed"><span>Fixed</span> An import from a card that was cut short can be picked up again, and the Gallery asks before it closes during an import or export</li>
+            <li class="fixed"><span>Fixed</span> Moving, tagging and undoing many files is faster, and so is the first look at a big library</li>
+            <li class="fixed"><span>Fixed</span> iPhone photos show their right colours, and the hidden files a Mac leaves on USB sticks no longer show as broken pictures</li>
+            <li class="fixed"><span>Fixed</span> Statistics shows every year under All time, and long tag lists and the Yes and No on pictures to review are no longer cut off</li>
           </ul>
         </div>
       </article>
       <article id="gallery-1-38">
-        <p class="ver"><b>1.38</b><span>22 to 26 December<br>1.38.0 to 1.38.3</span></p>
+        <p class="ver"><b>1.35.6 to 1.38.0</b><span>22 December</span></p>
         <div>
-          <h3>The keyboard works in more places</h3>
+          <h3>The keyboard in more places, and a way back</h3>
           <ul>
-            <li class="added"><span>Added</span> Arrows, letters and Enter move through Characters, Artists and Recipes</li>
+            <li class="added"><span>Added</span> <b>The keyboard.</b> Arrows, letters and Enter move through Characters, Artists and Recipes</li>
             <li class="added"><span>Added</span> F2 renames and Delete removes an album, smart folder or subfolder in the sidebar</li>
             <li class="added"><span>Added</span> Compare can be zoomed, panned and played from the keyboard</li>
-            <li class="added"><span>Added</span> Search says which part it didn't understand</li>
-            <li class="fixed"><span>Fixed</span> Pictures that only look the same at both ends aren't taken for duplicates</li>
-            <li class="fixed"><span>Fixed</span> Moving or saving a file never replaces one that took its name meanwhile</li>
-            <li class="fixed"><span>Fixed</span> Moving, tagging and undoing many files is faster, and so is the first look at a big library</li>
-            <li class="fixed"><span>Fixed</span> iPhone photos show their right colours</li>
-            <li class="fixed"><span>Fixed</span> The hidden files a Mac leaves on USB sticks no longer show as broken pictures</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-37">
-        <p class="ver"><b>1.37</b><span>22 December</span></p>
-        <div>
-          <h3>Undo in the viewer, and a way back</h3>
-          <ul>
-            <li class="added"><span>Added</span> Undo has a button in the viewer and returns to the picture it was about</li>
+            <li class="added" id="gallery-1-37"><span>Added</span> <b>Undo in the viewer, and a way back.</b> Undo has a button in the viewer and returns to the picture it was about</li>
             <li class="added"><span>Added</span> After following a link out of a picture, Back returns you to the same spot</li>
             <li class="added"><span>Added</span> Find similar looks in the whole library</li>
             <li class="added"><span>Added</span> Try again when something didn't go through</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-36">
-        <p class="ver"><b>1.36</b><span>22 December<br>1.36.0 to 1.36.1</span></p>
-        <div>
-          <h3>Easier bug reports</h3>
-          <ul>
-            <li class="added"><span>Added</span> Copy details in Settings gathers what a bug report needs, and shows it to you first</li>
+            <li class="added" id="gallery-1-36"><span>Added</span> <b>Easier bug reports.</b> Copy details in Settings gathers what a bug report needs, and shows it to you first</li>
             <li class="added"><span>Added</span> A small error log on your PC, without file names, paths or prompts</li>
             <li class="fixed"><span>Fixed</span> Statistics opens at once, even with 100,000 files</li>
             <li class="fixed"><span>Fixed</span> A library that can't be opened says why</li>
+            <li class="fixed"><span>Fixed</span> Setup puts the old version back if anything goes wrong</li>
+            <li class="fixed"><span>Fixed</span> Undo keeps what you changed since</li>
+            <li class="fixed"><span>Fixed</span> Moves to another drive are compared from start to end</li>
+            <li class="fixed"><span>Fixed</span> Very big pictures get thumbnails, up to 400 megapixels</li>
           </ul>
         </div>
       </article>
-      <article id="gallery-1-35">
-        <p class="ver"><b>1.35</b><span>18 to 22 December<br>1.35.0 to 1.35.9</span></p>
+      <article id="gallery-1-35-5">
+        <p class="ver"><b>1.35.1 to 1.35.5</b><span>21 December</span></p>
         <div>
-          <h3>An installer, and two audits' worth of fixes</h3>
+          <h3>Fixes from an audit</h3>
           <ul>
-            <li class="added"><span>Added</span> One setup file, no administrator needed, with a Start menu shortcut and an uninstaller</li>
-            <li class="fixed"><span>Fixed</span> Setup puts the old version back if anything goes wrong</li>
             <li class="fixed"><span>Fixed</span> Delete, Move and Rename work on a video that's playing</li>
-            <li class="fixed"><span>Fixed</span> Undo keeps what you changed since</li>
-            <li class="fixed"><span>Fixed</span> Moves to another drive are compared from start to end</li>
             <li class="fixed"><span>Fixed</span> Save this frame saves exactly the frame you see</li>
             <li class="fixed"><span>Fixed</span> Prompts are read from more node packs</li>
-            <li class="fixed"><span>Fixed</span> Very big pictures get thumbnails, up to 400 megapixels</li>
             <li class="fixed"><span>Fixed</span> Home Wi-Fi access only listens on the network you agreed to</li>
           </ul>
         </div>
       </article>
-      <article id="gallery-1-34">
-        <p class="ver"><b>1.34</b><span>18 December</span></p>
+      <article id="gallery-1-35">
+        <p class="ver"><b>1.28 to 1.35</b><span>18 December</span></p>
         <div>
-          <h3>Import from a camera card</h3>
+          <h3>An installer, Export, and importing from a camera card</h3>
           <ul>
-            <li class="added"><span>Added</span> Copies pictures and videos into your library, filed by day or month</li>
+            <li class="added"><span>Added</span> <b>An installer.</b> One setup file, no administrator needed, with a Start menu shortcut and an uninstaller</li>
+            <li class="added" id="gallery-1-34"><span>Added</span> <b>Import from a camera card.</b> Copies pictures and videos into your library, filed by day or month</li>
             <li class="added"><span>Added</span> Skips what you already have, and never changes the card</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-33">
-        <p class="ver"><b>1.33</b><span>18 December</span></p>
-        <div>
-          <h3>Video scrubbing</h3>
-          <ul>
-            <li class="added"><span>Added</span> Move across a video's tile to see its frames</li>
+            <li class="added" id="gallery-1-33"><span>Added</span> <b>Video scrubbing.</b> Move across a video's tile to see its frames</li>
             <li class="added"><span>Added</span> Step frame by frame, and save one as a picture with its prompt and workflow</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-32">
-        <p class="ver"><b>1.32</b><span>18 December</span></p>
-        <div>
-          <h3>Ratings and tags for other programs</h3>
-          <ul>
-            <li class="added"><span>Added</span> Writes XMP files for Lightroom, Bridge, digiKam and darktable, if you turn it on</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-31">
-        <p class="ver"><b>1.31</b><span>18 December</span></p>
-        <div>
-          <h3>Queue variations</h3>
-          <ul>
-            <li class="added"><span>Added</span> Sends a picture's workflow back to ComfyUI with 2 to 16 new seeds</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-30">
-        <p class="ver"><b>1.30</b><span>18 December</span></p>
-        <div>
-          <h3>Export</h3>
-          <ul>
-            <li class="added"><span>Added</span> Copies as they are, or as JPEG, PNG or WebP, in a size you choose, with or without their generation data</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-29">
-        <p class="ver"><b>1.29</b><span>18 December</span></p>
-        <div>
-          <h3>Pick and reject</h3>
-          <ul>
-            <li class="added"><span>Added</span> In the viewer, Up picks, Down rejects, and it moves on by itself</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-28">
-        <p class="ver"><b>1.28</b><span>18 December</span></p>
-        <div>
-          <h3>Batches in one stack</h3>
-          <ul>
-            <li class="added"><span>Added</span> Pictures from one run show as one tile with a count</li>
+            <li class="added" id="gallery-1-32"><span>Added</span> <b>Ratings and tags for other programs.</b> Writes XMP files for Lightroom, Bridge, digiKam and darktable, if you turn it on</li>
+            <li class="added" id="gallery-1-31"><span>Added</span> <b>Queue variations.</b> Sends a picture's workflow back to ComfyUI with 2 to 16 new seeds</li>
+            <li class="added" id="gallery-1-30"><span>Added</span> <b>Export.</b> Copies as they are, or as JPEG, PNG or WebP, in a size you choose, with or without their generation data</li>
+            <li class="added" id="gallery-1-29"><span>Added</span> <b>Pick and reject.</b> In the viewer, Up picks, Down rejects, and it moves on by itself</li>
+            <li class="added" id="gallery-1-28"><span>Added</span> <b>Batches in one stack.</b> Pictures from one run show as one tile with a count</li>
           </ul>
         </div>
       </article>
       <article id="gallery-1-27">
-        <p class="ver"><b>1.27</b><span>17 December</span></p>
+        <p class="ver"><b>1.23.1 to 1.27</b><span>17 December</span></p>
         <div>
-          <h3>Find similar</h3>
+          <h3>Compare, Group by and Find similar</h3>
           <ul>
-            <li class="added"><span>Added</span> Press S for the pictures that look most like this one</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-26">
-        <p class="ver"><b>1.26</b><span>17 December</span></p>
-        <div>
-          <h3>Models you have</h3>
-          <ul>
-            <li class="added"><span>Added</span> Marks each checkpoint and LoRA as present or missing</li>
+            <li class="added"><span>Added</span> <b>Find similar.</b> Press S for the pictures that look most like this one</li>
+            <li class="added" id="gallery-1-26"><span>Added</span> <b>Models you have.</b> Marks each checkpoint and LoRA as present or missing</li>
             <li class="added"><span>Added</span> Gets a missing one through Model Librarian</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-25">
-        <p class="ver"><b>1.25</b><span>17 December</span></p>
-        <div>
-          <h3>Group by</h3>
-          <ul>
-            <li class="added"><span>Added</span> Groups the grid by checkpoint, LoRA, character or folder</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-24">
-        <p class="ver"><b>1.24</b><span>17 December</span></p>
-        <div>
-          <h3>Compare</h3>
-          <ul>
-            <li class="added"><span>Added</span> Two to eight pictures side by side, zoomed and moved together</li>
+            <li class="added" id="gallery-1-25"><span>Added</span> <b>Group by.</b> Groups the grid by checkpoint, LoRA, character or folder</li>
+            <li class="added" id="gallery-1-24"><span>Added</span> <b>Compare.</b> Two to eight pictures side by side, zoomed and moved together</li>
             <li class="added"><span>Added</span> Under each, only the settings that differ</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-23">
-        <p class="ver"><b>1.23</b><span>1 November to 17 December<br>1.23.0 to 1.23.1</span></p>
-        <div>
-          <h3>Managing artists</h3>
-          <ul>
-            <li class="added"><span>Added</span> Right-click an artist to edit, merge or delete them, with Undo</li>
             <li class="fixed"><span>Fixed</span> Renaming a file only in its capitals keeps its rating and tags</li>
             <li class="fixed"><span>Fixed</span> Moves never replace a file saved under the same name</li>
           </ul>
         </div>
       </article>
-      <article id="gallery-1-22">
-        <p class="ver"><b>1.22</b><span>1 November</span></p>
+      <article id="gallery-1-23">
+        <p class="ver"><b>1.22 to 1.23</b><span>1 November</span></p>
         <div>
-          <h3>Smart Folders</h3>
+          <h3>Smart Folders, and managing artists</h3>
           <ul>
-            <li class="added"><span>Added</span> Folders that keep collecting whatever meets your rules, with rule groups and a live count</li>
+            <li class="added"><span>Added</span> <b>Managing artists.</b> Right-click an artist to edit, merge or delete them, with Undo</li>
+            <li class="added" id="gallery-1-22"><span>Added</span> <b>Smart Folders.</b> Folders that keep collecting whatever meets your rules, with rule groups and a live count</li>
             <li class="added"><span>Added</span> An Eagle library's smart folders come in with their rules</li>
             <li class="added"><span>Added</span> Search takes OR, brackets and filters for size, shape, dates and duration</li>
           </ul>
         </div>
       </article>
       <article id="gallery-1-21">
-        <p class="ver"><b>1.21</b><span>30 October to 1 November<br>1.21.0 to 1.21.1</span></p>
+        <p class="ver"><b>1.20 to 1.21</b><span>30 October</span></p>
         <div>
-          <h3>Recipes in the Gallery</h3>
+          <h3>Recipes, and folders from the sidebar</h3>
           <ul>
-            <li class="added"><span>Added</span> Model Librarian's recipes as cards, each with its prompt, settings and models</li>
+            <li class="added"><span>Added</span> <b>Recipes in the Gallery.</b> Model Librarian's recipes as cards, each with its prompt, settings and models</li>
             <li class="added"><span>Added</span> Bring recipes in from pictures, videos, files or a CivitAI link</li>
-            <li class="fixed"><span>Fixed</span> Several artists' downloads filed together go to each artist's own folder</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-20">
-        <p class="ver"><b>1.20</b><span>30 October<br>1.20.0 to 1.20.1</span></p>
-        <div>
-          <h3>Folders from the sidebar</h3>
-          <ul>
-            <li class="added"><span>Added</span> Make, rename, move and delete folders in the sidebar</li>
+            <li class="added" id="gallery-1-20"><span>Added</span> <b>Folders from the sidebar.</b> Make, rename, move and delete folders in the sidebar</li>
             <li class="added"><span>Added</span> Drag pictures onto a folder, or drop files in from Explorer</li>
+            <li class="fixed"><span>Fixed</span> Several artists' downloads filed together go to each artist's own folder</li>
             <li class="fixed"><span>Fixed</span> Swipe's stars show the rating you gave</li>
           </ul>
         </div>
       </article>
       <article id="gallery-1-19">
-        <p class="ver"><b>1.19</b><span>27 October<br>1.19.0 to 1.19.1</span></p>
+        <p class="ver"><b>1.14 to 1.19</b><span>27 October</span></p>
         <div>
-          <h3>Characters from saved pictures</h3>
+          <h3>Characters, and an app on your phone's home screen</h3>
           <ul>
-            <li class="added"><span>Added</span> New downloads lists the characters of a saved Danbooru picture, to add or to link to yours</li>
+            <li class="added"><span>Added</span> <b>Characters from saved pictures.</b> New downloads lists the characters of a saved Danbooru picture, to add or to link to yours</li>
             <li class="added"><span>Added</span> Pictures without a prompt are matched to characters by their tags</li>
-            <li class="fixed"><span>Fixed</span> Two characters with the same name are told apart by their series</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-18">
-        <p class="ver"><b>1.18</b><span>27 October<br>1.18.0 to 1.18.1</span></p>
-        <div>
-          <h3>Save to your phone's photos</h3>
-          <ul>
-            <li class="added"><span>Added</span> A Save button on a phone or tablet, for one picture or up to 20</li>
+            <li class="added" id="gallery-1-18"><span>Added</span> <b>Save to your phone's photos.</b> A Save button on a phone or tablet, for one picture or up to 20</li>
             <li class="added"><span>Added</span> PNG files keep their prompt and workflow</li>
+            <li class="added" id="gallery-1-17"><span>Added</span> <b>A character's LoRA and look.</b> Link a LoRA to a character, for Character Select in ComfyUI</li>
+            <li class="added"><span>Added</span> Suggests hair, eyes and clothing tags from your own pictures</li>
+            <li class="added" id="gallery-1-16"><span>Added</span> <b>One character list with ComfyUI.</b> Characters are kept in step both ways with Model Librarian</li>
+            <li class="added"><span>Added</span> Each character's tags, series and outfits on one card</li>
+            <li class="added" id="gallery-1-15"><span>Added</span> <b>Characters from the browser.</b> Characters added with the Chrome extension arrive even when ComfyUI is off</li>
+            <li class="added" id="gallery-1-14"><span>Added</span> <b>An app on your phone's home screen.</b> Installs from the phone page, with shortcuts to Swipe, Favourites and Recently viewed</li>
+            <li class="added"><span>Added</span> Keeps only its own files on the phone, never your pictures</li>
+            <li class="fixed"><span>Fixed</span> Two characters with the same name are told apart by their series</li>
             <li class="fixed"><span>Fixed</span> A character's name counts in either order</li>
           </ul>
         </div>
       </article>
-      <article id="gallery-1-17">
-        <p class="ver"><b>1.17</b><span>27 October<br>1.17.0 to 1.17.1</span></p>
-        <div>
-          <h3>A character's LoRA and look</h3>
-          <ul>
-            <li class="added"><span>Added</span> Link a LoRA to a character, for Character Select in ComfyUI</li>
-            <li class="added"><span>Added</span> Suggests hair, eyes and clothing tags from your own pictures</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-16">
-        <p class="ver"><b>1.16</b><span>27 October</span></p>
-        <div>
-          <h3>One character list with ComfyUI</h3>
-          <ul>
-            <li class="added"><span>Added</span> Characters are kept in step both ways with Model Librarian</li>
-            <li class="added"><span>Added</span> Each character's tags, series and outfits on one card</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-15">
-        <p class="ver"><b>1.15</b><span>27 October</span></p>
-        <div>
-          <h3>Characters from the browser</h3>
-          <ul>
-            <li class="added"><span>Added</span> Characters added with the Chrome extension arrive even when ComfyUI is off</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-14">
-        <p class="ver"><b>1.14</b><span>27 October<br>1.14.0 to 1.14.1</span></p>
-        <div>
-          <h3>An app on your phone's home screen</h3>
-          <ul>
-            <li class="added"><span>Added</span> Installs from the phone page, with shortcuts to Swipe, Favourites and Recently viewed</li>
-            <li class="added"><span>Added</span> Keeps only its own files on the phone, never your pictures</li>
-          </ul>
-        </div>
-      </article>
       <article id="gallery-1-13">
-        <p class="ver"><b>1.13</b><span>26 October</span></p>
+        <p class="ver"><b>1.9 to 1.13</b><span>26 October</span></p>
         <div>
-          <h3>Your library from anywhere</h3>
+          <h3>Your library from anywhere, and a menu on every picture</h3>
           <ul>
-            <li class="added"><span>Added</span> Reach the Gallery over Tailscale, for your own account only, with HTTPS</li>
+            <li class="added"><span>Added</span> <b>Your library from anywhere.</b> Reach the Gallery over Tailscale, for your own account only, with HTTPS</li>
             <li class="added"><span>Added</span> Home Wi-Fi is a separate choice, marked as unencrypted</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-12">
-        <p class="ver"><b>1.12</b><span>26 October</span></p>
-        <div>
-          <h3>A menu on every picture</h3>
-          <ul>
-            <li class="added"><span>Added</span> Right-click for its main actions, including More like this and Same seed</li>
+            <li class="added" id="gallery-1-12"><span>Added</span> <b>A menu on every picture.</b> Right-click for its main actions, including More like this and Same seed</li>
             <li class="added"><span>Added</span> To review shows one picture at a time</li>
             <li class="added"><span>Added</span> A strip of months to jump through a long library</li>
+            <li class="added" id="gallery-1-11"><span>Added</span> <b>Drag pictures out.</b> Drag into Explorer, onto the desktop or straight into ComfyUI</li>
+            <li class="added" id="gallery-1-10"><span>Added</span> <b>More Undo.</b> Undo for album moves and for answers in To review</li>
+            <li class="added"><span>Added</span> Folders and albums work by keyboard, as in File Explorer</li>
+            <li class="added" id="gallery-1-9"><span>Added</span> <b>Runs in the tray.</b> Closing the window can leave it running for phones and new files</li>
+            <li class="added"><span>Added</span> Statistics for AI pictures, photos or illustrations</li>
             <li class="changed"><span>Changed</span> A warmer look, with quieter colours behind your pictures</li>
           </ul>
         </div>
       </article>
-      <article id="gallery-1-11">
-        <p class="ver"><b>1.11</b><span>26 October</span></p>
-        <div>
-          <h3>Drag pictures out</h3>
-          <ul>
-            <li class="added"><span>Added</span> Drag into Explorer, onto the desktop or straight into ComfyUI</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-10">
-        <p class="ver"><b>1.10</b><span>26 October</span></p>
-        <div>
-          <h3>More Undo</h3>
-          <ul>
-            <li class="added"><span>Added</span> Undo for album moves and for answers in To review</li>
-            <li class="added"><span>Added</span> Folders and albums work by keyboard, as in File Explorer</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-9">
-        <p class="ver"><b>1.9</b><span>26 October<br>1.9.0 to 1.9.1</span></p>
-        <div>
-          <h3>Runs in the tray</h3>
-          <ul>
-            <li class="added"><span>Added</span> Closing the window can leave it running for phones and new files</li>
-            <li class="added"><span>Added</span> Statistics for AI pictures, photos or illustrations</li>
-          </ul>
-        </div>
-      </article>
       <article id="gallery-1-8">
-        <p class="ver"><b>1.8</b><span>25 October<br>1.8.0 to 1.8.1</span></p>
+        <p class="ver"><b>1.5 to 1.8</b><span>25 October</span></p>
         <div>
-          <h3>Your library on a phone or tablet</h3>
+          <h3>Phones and tablets, Swipe, and artists</h3>
           <ul>
-            <li class="added"><span>Added</span> Pair a phone with a QR code to browse, rate, tag and swipe</li>
+            <li class="added"><span>Added</span> <b>Your library on a phone or tablet.</b> Pair a phone with a QR code to browse, rate, tag and swipe</li>
             <li class="added"><span>Added</span> Folders inside folders, and albums inside albums</li>
             <li class="added"><span>Added</span> Tidy up finds albums that only repeat a folder</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-7">
-        <p class="ver"><b>1.7</b><span>25 October</span></p>
-        <div>
-          <h3>Pictures saved from the browser</h3>
-          <ul>
-            <li class="added"><span>Added</span> The Chrome extension saves a picture with its page, artist, title and tags, and the Gallery files it with them</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-6">
-        <p class="ver"><b>1.6</b><span>25 October</span></p>
-        <div>
-          <h3>Swipe and slideshow</h3>
-          <ul>
-            <li class="added"><span>Added</span> Go through pictures one at a time to keep, delete or rate</li>
+            <li class="added" id="gallery-1-7"><span>Added</span> <b>Pictures saved from the browser.</b> The Chrome extension saves a picture with its page, artist, title and tags, and the Gallery files it with them</li>
+            <li class="added" id="gallery-1-6"><span>Added</span> <b>Swipe and slideshow.</b> Go through pictures one at a time to keep, delete or rate</li>
             <li class="added"><span>Added</span> Save a search as an album that stays up to date</li>
             <li class="added"><span>Added</span> Rename many files by a pattern</li>
             <li class="added"><span>Added</span> Duplicates side by side</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-5">
-        <p class="ver"><b>1.5</b><span>25 October<br>1.5.0 to 1.5.1</span></p>
-        <div>
-          <h3>Artists and sources</h3>
-          <ul>
-            <li class="added"><span>Added</span> Finds who made each picture and where it's from</li>
+            <li class="added" id="gallery-1-5"><span>Added</span> <b>Artists and sources.</b> Finds who made each picture and where it's from</li>
             <li class="added"><span>Added</span> New downloads are offered for filing into the right artist's folder</li>
             <li class="added"><span>Added</span> A progress bar and the time left for long jobs</li>
           </ul>
         </div>
       </article>
       <article id="gallery-1-4">
-        <p class="ver"><b>1.4</b><span>24 October</span></p>
+        <p class="ver"><b>1.2 to 1.4</b><span>24 October</span></p>
         <div>
-          <h3>Photos and illustrations too</h3>
+          <h3>Photos and illustrations, and leaving Eagle</h3>
           <ul>
-            <li class="added"><span>Added</span> Libraries for AI pictures, photos, illustrations or a mix</li>
+            <li class="added"><span>Added</span> <b>Photos and illustrations too.</b> Libraries for AI pictures, photos, illustrations or a mix</li>
             <li class="added"><span>Added</span> iPhone photos and Live Photos, TIFF scans, BMP and AVIF</li>
             <li class="added"><span>Added</span> Pictures are sorted by the date they were taken</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-3">
-        <p class="ver"><b>1.3</b><span>24 October<br>1.3.0 to 1.3.2</span></p>
-        <div>
-          <h3>Leaving Eagle, and colours</h3>
-          <ul>
-            <li class="added"><span>Added</span> Brings in an Eagle library as plain files, with its folders, tags, ratings and notes</li>
+            <li class="added" id="gallery-1-3"><span>Added</span> <b>Leaving Eagle, and colours.</b> Brings in an Eagle library as plain files, with its folders, tags, ratings and notes</li>
             <li class="added"><span>Added</span> Search by a picture's main colours</li>
+            <li class="added" id="gallery-1-2"><span>Added</span> <b>Libraries you can take anywhere.</b> A library can live on an external drive and open on any PC</li>
             <li class="fixed"><span>Fixed</span> The window opens where you left it</li>
           </ul>
         </div>
       </article>
-      <article id="gallery-1-2">
-        <p class="ver"><b>1.2</b><span>24 October</span></p>
-        <div>
-          <h3>Libraries you can take anywhere</h3>
-          <ul>
-            <li class="added"><span>Added</span> A library can live on an external drive and open on any PC</li>
-          </ul>
-        </div>
-      </article>
       <article id="gallery-1-1">
-        <p class="ver"><b>1.1</b><span>23 October<br>1.1.0 to 1.1.4</span></p>
+        <p class="ver"><b>1.0 to 1.1</b><span>23 October</span></p>
         <div>
-          <h3>A new viewer, with editing</h3>
+          <h3>First version, and a viewer with editing</h3>
           <ul>
-            <li class="added"><span>Added</span> Zoom, flip, rotate and crop, keeping the prompt and workflow in the file</li>
+            <li class="added"><span>Added</span> <b>A new viewer, with editing.</b> Zoom, flip, rotate and crop, keeping the prompt and workflow in the file</li>
             <li class="added"><span>Added</span> Grid or Waterfall, with a zoom bar</li>
             <li class="added"><span>Added</span> Updates from GitHub, off until you turn them on</li>
-          </ul>
-        </div>
-      </article>
-      <article id="gallery-1-0">
-        <p class="ver"><b>1.0</b><span>23 October<br>0.1.0 to 1.0.1</span></p>
-        <div>
-          <h3>First version</h3>
-          <ul>
-            <li class="added"><span>Added</span> Your folders indexed where they are, with the prompt, models and settings of each file</li>
+            <li class="added" id="gallery-1-0"><span>Added</span> Your folders indexed where they are, with the prompt, models and settings of each file</li>
             <li class="added"><span>Added</span> Search, ratings, favourites, tags, notes and albums</li>
             <li class="added"><span>Added</span> Characters that find their own pictures, and Statistics</li>
             <li class="added"><span>Added</span> Trash, Undo, History and duplicates</li>
@@ -573,7 +296,7 @@
     <header class="node-head"><span class="dot"></span><h2 class="title" id="h-comfyui">Model Librarian</h2><span class="tag">ComfyUI custom nodes · v1.38</span></header>
     <div class="node-body">
       <article id="comfyui-1-38">
-        <p class="ver"><b>1.38</b><span>27 December<br>up to 1.38.2</span></p>
+        <p class="ver"><b>1.38</b><span>27 December<br>1.38.0 to 1.38.2</span></p>
         <div>
           <h3>Recipes fill ComfyUI's own templates</h3>
           <ul>
@@ -588,93 +311,38 @@
         </div>
       </article>
       <article id="comfyui-1-37">
-        <p class="ver"><b>1.37</b><span>26 December</span></p>
+        <p class="ver"><b>1.30.11 to 1.37</b><span>26 December</span></p>
         <div>
-          <h3>Fits this workflow</h3>
+          <h3>Get what's missing, Free up space, and Fits this workflow</h3>
           <ul>
-            <li class="added"><span>Added</span> <b>Fits this workflow</b> in the Library shows only the LoRAs, embeddings and ControlNets that work with the model in your open workflow, the closest matches first. A button shows what might fit</li>
-            <li class="added"><span>Added</span> The Workflow tab and a LoRA's details say when a LoRA is made for another base model, so it most likely does nothing. <b>LoRAs that fit…</b> opens the ones that do</li>
-            <li class="changed"><span>Changed</span> <b>Use in this workflow</b> answers sooner in a big library, and no longer warns when a base model is only a guess</li>
-            <li class="fixed"><span>Fixed</span> LTX-Video LoRAs are no longer taken for SDXL ones, nor Flux.2 LoRAs for Flux when their training data says so</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-36">
-        <p class="ver"><b>1.36</b><span>26 December<br>up to 1.36.1</span></p>
-        <div>
-          <h3>Free up space</h3>
-          <ul>
-            <li class="added"><span>Added</span> <b>Free up space</b> under Storage lists leftovers, copies, old versions and models you don't use, with their sizes. What you tick goes to the Recycle Bin, or to the archive drive when you have one. Nothing is deleted for good</li>
-            <li class="added"><span>Added</span> One copy of a file always stays, compared byte by byte first. A file the Recycle Bin can't take stays where it is, and the list says why</li>
-            <li class="added"><span>Added</span> The Library's <b>Unused</b> filter also counts your own recipes, your characters' LoRAs, and models named in a workflow's notes and text boxes</li>
-            <li class="fixed"><span>Fixed</span> A model you ran, queued or saved in a workflow after the list was made stays</li>
-            <li class="fixed"><span>Fixed</span> Files that differ in more than the version, such as HighNoise and LowNoise, are no longer taken for an old and a new one</li>
-            <li class="fixed"><span>Fixed</span> <b>Fix moved paths</b> leaves your notes and links alone. One that ended in a model file's name was replaced by that name</li>
-            <li class="fixed"><span>Fixed</span> <b>Use in this workflow</b> sees a LoRA inside a subgraph and doesn't add it twice</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-35">
-        <p class="ver"><b>1.35</b><span>26 December</span></p>
-        <div>
-          <h3>The new version in your workflows</h3>
-          <ul>
-            <li class="added"><span>Added</span> After a model is updated, the Library offers to put the new version in your saved workflows. You see the list first and pick the ones to change. Prompts and strengths stay as they are</li>
-            <li class="added"><span>Added</span> Every changed workflow is backed up, and <b>All saved workflows</b> has an Undo for each change</li>
-            <li class="added"><span>Added</span> The same for another version of a model you already have, from its details</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-34">
-        <p class="ver"><b>1.34</b><span>26 December<br>up to 1.34.3</span></p>
-        <div>
-          <h3>Your pictures with a model</h3>
-          <ul>
-            <li class="added"><span>Added</span> With Model Librarian Gallery 1.40 or newer on the same PC, a model says how many of your pictures were made with it, when the last one was, and at what strength</li>
+            <li class="added"><span>Added</span> <b>Fits this workflow</b> in the Library shows only the LoRAs, embeddings and ControlNets that work with the model in your open workflow. The Workflow tab says when a LoRA is made for another base model, and opens the ones that fit</li>
+            <li class="added" id="comfyui-1-36"><span>Added</span> <b>Free up space</b> under Storage lists leftovers, copies, old versions and models you don't use, with their sizes. What you tick goes to the Recycle Bin, or to the archive drive when you have one. One copy of a file always stays, compared byte by byte first</li>
+            <li class="added" id="comfyui-1-35"><span>Added</span> <b>The new version in your workflows</b>: after a model is updated, the Library offers to put the new version in your saved workflows. You pick the ones to change, each is backed up, and <b>All saved workflows</b> has an Undo</li>
+            <li class="added" id="comfyui-1-34"><span>Added</span> <b>Your pictures with a model</b>: with Model Librarian Gallery 1.40 or newer on the same PC, a model says how many of your pictures were made with it, when the last one was, and at what strength</li>
+            <li class="added" id="comfyui-1-32"><span>Added</span> <b>Use in this workflow</b> on a LoRA adds a loader for it, wires it in and puts its trigger words in the prompt. One Ctrl+Z takes it all back. It uses LoRA Manager's loader or rgthree's Power Lora Loader when the workflow has one</li>
+            <li class="added" id="comfyui-1-31"><span>Added</span> <b>Get what's missing</b> searches for every model a workflow is missing and shows them in one window, with size, folder, source and the room on your drive. Only exact matches start ticked, and nothing is downloaded before you say so</li>
+            <li class="added"><span>Added</span> It says beforehand when a file may need your CivitAI key or HuggingFace token, and takes it right there</li>
+            <li class="added" id="comfyui-1-33"><span>Added</span> Tells the Gallery on the same PC which folders your models are in, the archive too, so it no longer calls a model missing that you have (with Gallery 1.39 or newer)</li>
             <li class="fixed"><span>Fixed</span> Saved workflows find their models again in current ComfyUI. After Organize moved a model, a repaired workflow could still open with the old name. <b>Fix moved paths</b> under <b>All saved workflows</b> finishes the ones an earlier version repaired only half</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-33">
-        <p class="ver"><b>1.33</b><span>26 December</span></p>
-        <div>
-          <h3>The Gallery finds every model</h3>
-          <ul>
-            <li class="added"><span>Added</span> Tells the Gallery on the same PC which folders your models are in, the archive too, so it no longer calls a model missing that you have (with Gallery 1.39 or newer)</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-32">
-        <p class="ver"><b>1.32</b><span>26 December</span></p>
-        <div>
-          <h3>Use a LoRA in the open workflow</h3>
-          <ul>
-            <li class="added"><span>Added</span> <b>Use in this workflow</b> on a LoRA adds a loader for it, wires it in and puts its trigger words in the prompt. One Ctrl+Z takes it all back</li>
-            <li class="added"><span>Added</span> Uses LoRA Manager's loader or rgthree's Power Lora Loader when the workflow has one</li>
-            <li class="added"><span>Added</span> Asks first when the workflow loads several models, or the LoRA is made for another base model</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-31">
-        <p class="ver"><b>1.31</b><span>26 December</span></p>
-        <div>
-          <h3>Get what's missing</h3>
-          <ul>
-            <li class="added"><span>Added</span> One button searches for every model a workflow is missing and shows them in one window, with size, folder, source and the room on your drive. Nothing is downloaded before you say so</li>
-            <li class="added"><span>Added</span> Only exact matches start ticked. A similar name, or two different files with one name, are left to you</li>
-            <li class="added"><span>Added</span> Uses the files you already have, and takes a link you paste for what it didn't find</li>
-            <li class="added"><span>Added</span> Says beforehand when a file may need your CivitAI key or HuggingFace token, and takes it right there</li>
+            <li class="fixed"><span>Fixed</span> <b>Fix moved paths</b> leaves your notes and links alone. One that ended in a model file's name was replaced by that name</li>
+            <li class="fixed"><span>Fixed</span> The <b>Unused</b> filter also counts your own recipes, your characters' LoRAs, and models named in a workflow's notes and text boxes</li>
+            <li class="fixed"><span>Fixed</span> LTX-Video LoRAs are no longer taken for SDXL ones, nor Flux.2 LoRAs for Flux when their training data says so</li>
             <li class="fixed"><span>Fixed</span> Retry could join two different files into one model, when the file at the link had changed and the drive was full at that moment</li>
+            <li class="fixed"><span>Fixed</span> ComfyUI no longer stands still while Model Librarian waits for a slow or sleeping drive</li>
+            <li class="fixed"><span>Fixed</span> A download is only called “in your library” when it is the very same file, and you are told when another file has its name</li>
+            <li class="fixed"><span>Fixed</span> Downloads that run side by side no longer fill the drive together, and one that is too big no longer stops the others</li>
           </ul>
         </div>
       </article>
       <article id="comfyui-1-30">
-        <p class="ver"><b>1.30</b><span>25 and 26 December<br>up to 1.30.13</span></p>
+        <p class="ver"><b>1.30</b><span>25 December<br>1.30.0 to 1.30.10</span></p>
         <div>
           <h3>A fast drive</h3>
           <ul>
             <li class="added"><span>Added</span> Copies the models a workflow uses to your fastest drive, checks every copy, and leaves the originals where they are</li>
             <li class="added"><span>Added</span> Reads recipes from more node packs: Efficiency Nodes, Easy-Use, WanVideoWrapper and Nunchaku</li>
+            <li class="changed"><span>Changed</span> The once-a-day check for newer versions is off until you turn it on, unless you had saved your Settings before</li>
+            <li class="changed"><span>Changed</span> Pages on other websites no longer get an answer from Model Librarian</li>
             <li class="fixed"><span>Fixed</span> Undo, Bring back and Duplicates keep a file that two folders lead to through a link</li>
             <li class="fixed"><span>Fixed</span> A model trained again under its old name no longer passes for the version before it, so both are kept</li>
             <li class="fixed"><span>Fixed</span> Notes, previews and pictures that move to another drive are read back and compared before the originals go, like the models</li>
@@ -686,12 +354,7 @@
             <li class="fixed"><span>Fixed</span> A stopped download only goes on from a part it can check</li>
             <li class="fixed"><span>Fixed</span> Turning CivArchive off stops every lookup</li>
             <li class="fixed"><span>Fixed</span> A lookup that failed is no longer shown as “nothing found”</li>
-            <li class="fixed"><span>Fixed</span> ComfyUI no longer stands still while Model Librarian waits for a slow or sleeping drive</li>
-            <li class="fixed"><span>Fixed</span> A download is only called “in your library” when it is the very same file, and you are told when another file has its name</li>
-            <li class="fixed"><span>Fixed</span> Downloads that run side by side no longer fill the drive together, and one that is too big no longer stops the others</li>
             <li class="fixed"><span>Fixed</span> The window can be read on light themes and fits a narrow screen</li>
-            <li class="changed"><span>Changed</span> The once-a-day check for newer versions is off until you turn it on, unless you had saved your Settings before</li>
-            <li class="changed"><span>Changed</span> Pages on other websites no longer get an answer from Model Librarian</li>
           </ul>
         </div>
       </article>
@@ -714,283 +377,115 @@
         </div>
       </article>
       <article id="comfyui-1-27">
-        <p class="ver"><b>1.27</b><span>27 October<br>1.27.0 to 1.27.1</span></p>
+        <p class="ver"><b>1.24 to 1.27</b><span>27 October</span></p>
         <div>
-          <h3>Link a character to yours</h3>
+          <h3>Your characters, and Character Select</h3>
           <ul>
-            <li class="added"><span>Added</span> A character from a booru post can go into one you already have</li>
-            <li class="fixed"><span>Fixed</span> Two characters with the same name are told apart by their series</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-26">
-        <p class="ver"><b>1.26</b><span>27 October<br>1.26.0 to 1.26.2</span></p>
-        <div>
-          <h3>LoRAs for characters</h3>
-          <ul>
-            <li class="added"><span>Added</span> Link a LoRA to a character, and Character Select loads it with its trigger words</li>
+            <li class="added"><span>Added</span> <b>Link a character to yours.</b> A character from a booru post can go into one you already have</li>
+            <li class="added" id="comfyui-1-26"><span>Added</span> <b>LoRAs for characters.</b> Link a LoRA to a character, and Character Select loads it with its trigger words</li>
             <li class="added"><span>Added</span> Pick a random character or outfit each run</li>
+            <li class="added" id="comfyui-1-25"><span>Added</span> <b>Character Select.</b> A node that turns one of your characters into prompt tags, with outfits and a switch for each part</li>
+            <li class="added"><span>Added</span> Characters are kept the same in ComfyUI and the Gallery</li>
+            <li class="added" id="comfyui-1-24"><span>Added</span> <b>Your characters in one list.</b> One character list for ComfyUI, the Gallery and the browser, filled from Danbooru and other boorus</li>
+            <li class="fixed"><span>Fixed</span> Two characters with the same name are told apart by their series</li>
             <li class="fixed"><span>Fixed</span> Character Select no longer runs again on every queue</li>
           </ul>
         </div>
       </article>
-      <article id="comfyui-1-25">
-        <p class="ver"><b>1.25</b><span>27 October<br>1.25.0 to 1.25.1</span></p>
-        <div>
-          <h3>Character Select</h3>
-          <ul>
-            <li class="added"><span>Added</span> A node that turns one of your characters into prompt tags, with outfits and a switch for each part</li>
-            <li class="added"><span>Added</span> Characters are kept the same in ComfyUI and the Gallery</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-24">
-        <p class="ver"><b>1.24</b><span>27 October</span></p>
-        <div>
-          <h3>Your characters in one list</h3>
-          <ul>
-            <li class="added"><span>Added</span> One character list for ComfyUI, the Gallery and the browser, filled from Danbooru and other boorus</li>
-          </ul>
-        </div>
-      </article>
       <article id="comfyui-1-23">
-        <p class="ver"><b>1.23</b><span>23 to 27 October<br>1.23.0 to 1.23.2</span></p>
+        <p class="ver"><b>1.22 to 1.23</b><span>23 October</span></p>
         <div>
-          <h3>Open in ComfyUI</h3>
+          <h3>Open in ComfyUI, and the Gallery Info node</h3>
           <ul>
-            <li class="added"><span>Added</span> A Gallery picture's workflow opens in a new tab in ComfyUI</li>
+            <li class="added"><span>Added</span> <b>Open in ComfyUI.</b> A Gallery picture's workflow opens in a new tab in ComfyUI</li>
+            <li class="added" id="comfyui-1-22"><span>Added</span> <b>The Gallery Info node.</b> Tags what a workflow makes with albums, characters, ratings and notes, for the Gallery</li>
             <li class="fixed"><span>Fixed</span> Impact Pack's switch nodes no longer stop workflows from loading</li>
           </ul>
         </div>
       </article>
-      <article id="comfyui-1-22">
-        <p class="ver"><b>1.22</b><span>23 October</span></p>
-        <div>
-          <h3>The Gallery Info node</h3>
-          <ul>
-            <li class="added"><span>Added</span> Tags what a workflow makes with albums, characters, ratings and notes, for the Gallery</li>
-          </ul>
-        </div>
-      </article>
       <article id="comfyui-1-21">
-        <p class="ver"><b>1.21</b><span>22 October</span></p>
+        <p class="ver"><b>1.19 to 1.21</b><span>22 October</span></p>
         <div>
-          <h3>Models that need a sign-in</h3>
+          <h3>LoRAs in the Workflow tab, and your own images as recipes</h3>
           <ul>
-            <li class="added"><span>Added</span> The extension can look up models CivitAI only shows signed in, and your key stays in Model Librarian</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-20">
-        <p class="ver"><b>1.20</b><span>22 October<br>1.20.0 to 1.20.1</span></p>
-        <div>
-          <h3>Your own images as recipes</h3>
-          <ul>
-            <li class="added"><span>Added</span> Save what made your image as a recipe right after a run</li>
+            <li class="added"><span>Added</span> <b>Models that need a sign-in.</b> The extension can look up models CivitAI only shows signed in, and your key stays in Model Librarian</li>
+            <li class="added" id="comfyui-1-20"><span>Added</span> <b>Your own images as recipes.</b> Save what made your image as a recipe right after a run</li>
+            <li class="added" id="comfyui-1-19"><span>Added</span> <b>LoRAs in the Workflow tab.</b> Shows trigger words missing from your prompt, and adds them in a click</li>
+            <li class="added"><span>Added</span> Compare strengths puts copies of the workflow side by side</li>
+            <li class="changed"><span>Changed</span> The layout tools are in one Arrange menu</li>
             <li class="fixed"><span>Fixed</span> Trigger words are matched through weights and in any alphabet</li>
           </ul>
         </div>
       </article>
-      <article id="comfyui-1-19">
-        <p class="ver"><b>1.19</b><span>22 October<br>1.19.0 to 1.19.1</span></p>
-        <div>
-          <h3>LoRAs in the Workflow tab</h3>
-          <ul>
-            <li class="added"><span>Added</span> Shows trigger words missing from your prompt, and adds them in a click</li>
-            <li class="added"><span>Added</span> Compare strengths puts copies of the workflow side by side</li>
-            <li class="changed"><span>Changed</span> The layout tools are in one Arrange menu</li>
-          </ul>
-        </div>
-      </article>
       <article id="comfyui-1-18">
-        <p class="ver"><b>1.18</b><span>20 October</span></p>
+        <p class="ver"><b>1.11 to 1.18</b><span>20 October</span></p>
         <div>
-          <h3>Preview a new layout</h3>
+          <h3>Tidy layout, and the Chrome extension</h3>
           <ul>
-            <li class="added"><span>Added</span> See the new layout before anything moves, or arrange only the selected nodes</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-17">
-        <p class="ver"><b>1.17</b><span>20 October<br>1.17.0 to 1.17.1</span></p>
-        <div>
-          <h3>Lay a workflow out again</h3>
-          <ul>
-            <li class="added"><span>Added</span> Rebuilds the layout from the connections, with fewer crossing wires</li>
-            <li class="fixed"><span>Fixed</span> Recipe pictures from CivitAI are downloaded whole</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-16">
-        <p class="ver"><b>1.16</b><span>20 October</span></p>
-        <div>
-          <h3>Tidy layout</h3>
-          <ul>
-            <li class="added"><span>Added</span> Lines up a crowded workflow in one step you can undo</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-15">
-        <p class="ver"><b>1.15</b><span>20 October<br>1.15.0 to 1.15.3</span></p>
-        <div>
-          <h3>Paid and early-access models</h3>
-          <ul>
-            <li class="added"><span>Added</span> Names paid and early-access versions before the download, and says when they become free</li>
+            <li class="added"><span>Added</span> <b>Preview a new layout.</b> See the new layout before anything moves, or arrange only the selected nodes</li>
+            <li class="added" id="comfyui-1-17"><span>Added</span> <b>Lay a workflow out again.</b> Rebuilds the layout from the connections, with fewer crossing wires</li>
+            <li class="added" id="comfyui-1-16"><span>Added</span> <b>Tidy layout.</b> Lines up a crowded workflow in one step you can undo</li>
+            <li class="added" id="comfyui-1-15"><span>Added</span> <b>Paid and early-access models.</b> Names paid and early-access versions before the download, and says when they become free</li>
             <li class="added"><span>Added</span> Works with the extension on image pages, HuggingFace and CivArchive</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-14">
-        <p class="ver"><b>1.14</b><span>20 October</span></p>
-        <div>
-          <h3>Model descriptions</h3>
-          <ul>
-            <li class="added"><span>Added</span> CivitAI descriptions are saved and shown in the Library</li>
+            <li class="added" id="comfyui-1-14"><span>Added</span> <b>Model descriptions.</b> CivitAI descriptions are saved and shown in the Library</li>
+            <li class="added" id="comfyui-1-13"><span>Added</span> <b>What else a model needs.</b> Finds the text encoder and VAE a model needs</li>
+            <li class="added" id="comfyui-1-12"><span>Added</span> <b>The file that suits your PC.</b> Helps the extension suggest the best file for your graphics card</li>
+            <li class="added" id="comfyui-1-11"><span>Added</span> <b>The Chrome extension.</b> Works with Model Librarian for Chrome</li>
+            <li class="added"><span>Added</span> The Archive tab makes video thumbnails, and moves originals to another drive with Undo</li>
+            <li class="fixed"><span>Fixed</span> Recipe pictures from CivitAI are downloaded whole</li>
             <li class="fixed"><span>Fixed</span> Downloads go to the real folder behind a linked one</li>
           </ul>
         </div>
       </article>
-      <article id="comfyui-1-13">
-        <p class="ver"><b>1.13</b><span>20 October<br>1.13.0 to 1.13.1</span></p>
-        <div>
-          <h3>What else a model needs</h3>
-          <ul>
-            <li class="added"><span>Added</span> Finds the text encoder and VAE a model needs</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-12">
-        <p class="ver"><b>1.12</b><span>20 October</span></p>
-        <div>
-          <h3>The file that suits your PC</h3>
-          <ul>
-            <li class="added"><span>Added</span> Helps the extension suggest the best file for your graphics card</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-11">
-        <p class="ver"><b>1.11</b><span>20 October</span></p>
-        <div>
-          <h3>The Chrome extension</h3>
-          <ul>
-            <li class="added"><span>Added</span> Works with Model Librarian for Chrome</li>
-            <li class="added"><span>Added</span> The Archive tab makes video thumbnails, and moves originals to another drive with Undo</li>
-          </ul>
-        </div>
-      </article>
       <article id="comfyui-1-10">
-        <p class="ver"><b>1.10</b><span>16 October</span></p>
+        <p class="ver"><b>1.7 to 1.10</b><span>16 October</span></p>
         <div>
-          <h3>Comfy Desktop</h3>
+          <h3>Compare versions, removed models and the Archive tab</h3>
           <ul>
-            <li class="added"><span>Added</span> Finds Comfy Desktop's models folder, with no Stability Matrix needed</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-9">
-        <p class="ver"><b>1.9</b><span>16 October<br>1.9.0 to 1.9.1</span></p>
-        <div>
-          <h3>The Archive tab</h3>
-          <ul>
-            <li class="added"><span>Added</span> Turns a folder of images into a report grouped by prompt</li>
+            <li class="added"><span>Added</span> <b>Comfy Desktop.</b> Finds Comfy Desktop's models folder, with no Stability Matrix needed</li>
+            <li class="added" id="comfyui-1-9"><span>Added</span> <b>The Archive tab.</b> Turns a folder of images into a report grouped by prompt</li>
             <li class="added"><span>Added</span> Its small pictures still carry their workflow</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-8">
-        <p class="ver"><b>1.8</b><span>16 October<br>1.8.0 to 1.8.2</span></p>
-        <div>
-          <h3>Compare versions</h3>
-          <ul>
-            <li class="added"><span>Added</span> An update and your version side by side</li>
+            <li class="added" id="comfyui-1-8"><span>Added</span> <b>Compare versions.</b> An update and your version side by side</li>
             <li class="added"><span>Added</span> A chart of free space on each drive over time</li>
+            <li class="added" id="comfyui-1-7"><span>Added</span> <b>Removed models.</b> Looks on CivArchive when CivitAI no longer has a file</li>
+            <li class="added"><span>Added</span> Shares a workflow with a download link for every model</li>
+            <li class="added"><span>Added</span> Finds leftover partial downloads</li>
             <li class="fixed"><span>Fixed</span> The Library loads small thumbnails instead of full-size previews</li>
           </ul>
         </div>
       </article>
-      <article id="comfyui-1-7">
-        <p class="ver"><b>1.7</b><span>16 October</span></p>
-        <div>
-          <h3>Removed models</h3>
-          <ul>
-            <li class="added"><span>Added</span> Looks on CivArchive when CivitAI no longer has a file</li>
-            <li class="added"><span>Added</span> Shares a workflow with a download link for every model</li>
-            <li class="added"><span>Added</span> Finds leftover partial downloads</li>
-          </ul>
-        </div>
-      </article>
       <article id="comfyui-1-6">
-        <p class="ver"><b>1.6</b><span>12 to 16 October<br>1.6.0 to 1.6.1</span></p>
+        <p class="ver"><b>1.3 to 1.6</b><span>12 October</span></p>
         <div>
-          <h3>Videos, notes and most used</h3>
+          <h3>Recipes, and workflow health</h3>
           <ul>
-            <li class="added"><span>Added</span> Reads recipes from videos</li>
+            <li class="added"><span>Added</span> <b>Videos, notes and most used.</b> Reads recipes from videos</li>
             <li class="added"><span>Added</span> Your own rating, note and tags on each model</li>
             <li class="added"><span>Added</span> Sorts the Library by how often you use a model</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-5">
-        <p class="ver"><b>1.5</b><span>12 October<br>1.5.0 to 1.5.1</span></p>
-        <div>
-          <h3>Room on your SSD</h3>
-          <ul>
-            <li class="added"><span>Added</span> Suggests models to archive when the SSD gets too full</li>
+            <li class="added" id="comfyui-1-5"><span>Added</span> <b>Room on your SSD.</b> Suggests models to archive when the SSD gets too full</li>
             <li class="added"><span>Added</span> Gets every model update in one go</li>
             <li class="added"><span>Added</span> License and details for HuggingFace models</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-4">
-        <p class="ver"><b>1.4</b><span>12 October<br>1.4.0 to 1.4.1</span></p>
-        <div>
-          <h3>Workflow health</h3>
-          <ul>
-            <li class="added"><span>Added</span> Checks all your saved workflows for missing or moved models</li>
+            <li class="added" id="comfyui-1-4"><span>Added</span> <b>Workflow health.</b> Checks all your saved workflows for missing or moved models</li>
             <li class="added"><span>Added</span> Tells you when a model has a newer version</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-3">
-        <p class="ver"><b>1.3</b><span>12 October<br>1.3.0 to 1.3.2</span></p>
-        <div>
-          <h3>Recipes</h3>
-          <ul>
-            <li class="added"><span>Added</span> Reads how an image was made, from ComfyUI, A1111, CivitAI, Fooocus, InvokeAI and more</li>
+            <li class="added" id="comfyui-1-3"><span>Added</span> <b>Recipes.</b> Reads how an image was made, from ComfyUI, A1111, CivitAI, Fooocus, InvokeAI and more</li>
             <li class="added"><span>Added</span> Fills the open workflow with a recipe, or opens it as a new one</li>
           </ul>
         </div>
       </article>
       <article id="comfyui-1-2">
-        <p class="ver"><b>1.2</b><span>9 to 12 October<br>1.2.0 to 1.2.3</span></p>
+        <p class="ver"><b>1.0 to 1.2</b><span>9 October</span></p>
         <div>
-          <h3>SSD and HDD storage</h3>
+          <h3>First version, and SSD and HDD storage</h3>
           <ul>
-            <li class="added"><span>Added</span> Moves models you don't use to a slower drive, and brings them back when a workflow needs them</li>
-            <li class="changed"><span>Changed</span> SM Model Fetcher became Model Librarian</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-1">
-        <p class="ver"><b>1.1</b><span>9 October</span></p>
-        <div>
-          <h3>Saved workflows and duplicates</h3>
-          <ul>
-            <li class="added"><span>Added</span> Repairs saved workflows after models move</li>
+            <li class="added"><span>Added</span> <b>SSD and HDD storage.</b> Moves models you don't use to a slower drive, and brings them back when a workflow needs them</li>
+            <li class="added" id="comfyui-1-1"><span>Added</span> <b>Saved workflows and duplicates.</b> Repairs saved workflows after models move</li>
             <li class="added"><span>Added</span> Replaces duplicates without using more space</li>
             <li class="added"><span>Added</span> Finds models you never use</li>
             <li class="added"><span>Added</span> Interrupted downloads continue after a restart</li>
-          </ul>
-        </div>
-      </article>
-      <article id="comfyui-1-0">
-        <p class="ver"><b>1.0</b><span>9 October</span></p>
-        <div>
-          <h3>First version</h3>
-          <ul>
-            <li class="added"><span>Added</span> Finds the models a workflow is missing, and downloads them</li>
+            <li class="added" id="comfyui-1-0"><span>Added</span> Finds the models a workflow is missing, and downloads them</li>
             <li class="added"><span>Added</span> A Library of your models with pictures and trigger words</li>
             <li class="added"><span>Added</span> Sorts models into folders by base model, and finds duplicates</li>
+            <li class="changed"><span>Changed</span> SM Model Fetcher became Model Librarian</li>
           </ul>
         </div>
       </article>
@@ -1010,36 +505,20 @@
         </div>
       </article>
       <article id="chrome-0-9">
-        <p class="ver"><b>0.9</b><span>27 October<br>0.9.0 to 0.9.1</span></p>
+        <p class="ver"><b>0.7 to 0.9</b><span>27 October</span></p>
         <div>
-          <h3>Characters offered after a save</h3>
+          <h3>Characters from the boorus</h3>
           <ul>
-            <li class="added"><span>Added</span> After saving a Danbooru picture, it offers the characters you don't have yet</li>
+            <li class="added"><span>Added</span> <b>Characters offered after a save.</b> After saving a Danbooru picture, it offers the characters you don't have yet</li>
             <li class="added"><span>Added</span> Link a character to one of yours instead of making a new one</li>
-          </ul>
-        </div>
-      </article>
-      <article id="chrome-0-8">
-        <p class="ver"><b>0.8</b><span>27 October<br>0.8.0 to 0.8.1</span></p>
-        <div>
-          <h3>Link a LoRA to a character</h3>
-          <ul>
-            <li class="added"><span>Added</span> On a CivitAI page, link a LoRA you have to one of your characters</li>
+            <li class="added" id="chrome-0-8"><span>Added</span> <b>Link a LoRA to a character.</b> On a CivitAI page, link a LoRA you have to one of your characters</li>
+            <li class="added" id="chrome-0-7"><span>Added</span> <b>Characters from the boorus.</b> A + Character button on Danbooru, Gelbooru, Safebooru and e621, with the character's usual look</li>
             <li class="fixed"><span>Fixed</span> Typing in the character panel no longer sets off the site's shortcuts</li>
           </ul>
         </div>
       </article>
-      <article id="chrome-0-7">
-        <p class="ver"><b>0.7</b><span>27 October</span></p>
-        <div>
-          <h3>Characters from the boorus</h3>
-          <ul>
-            <li class="added"><span>Added</span> A + Character button on Danbooru, Gelbooru, Safebooru and e621, with the character's usual look</li>
-          </ul>
-        </div>
-      </article>
       <article id="chrome-0-6">
-        <p class="ver"><b>0.6</b><span>25 to 26 October<br>0.6.0 to 0.6.1</span></p>
+        <p class="ver"><b>0.6</b><span>25 October</span></p>
         <div>
           <h3>Save pictures for the Gallery</h3>
           <ul>
@@ -1058,42 +537,18 @@
         </div>
       </article>
       <article id="chrome-0-4">
-        <p class="ver"><b>0.4</b><span>20 to 22 October<br>0.4.0 to 0.4.5</span></p>
+        <p class="ver"><b>0.1 to 0.4</b><span>20 October</span></p>
         <div>
-          <h3>Many more pages</h3>
+          <h3>First version, and many more pages</h3>
           <ul>
-            <li class="added"><span>Added</span> Works on CivitAI images and posts, HuggingFace and CivArchive</li>
+            <li class="added"><span>Added</span> <b>Many more pages.</b> Works on CivitAI images and posts, HuggingFace and CivArchive</li>
             <li class="added"><span>Added</span> Marks on model cards show what you have</li>
             <li class="added"><span>Added</span> Waits for an early-access model, and downloads it the day it's free</li>
-            <li class="fixed"><span>Fixed</span> Interrupted downloads never get stuck</li>
-          </ul>
-        </div>
-      </article>
-      <article id="chrome-0-3">
-        <p class="ver"><b>0.3</b><span>20 October<br>0.3.0 to 0.3.1</span></p>
-        <div>
-          <h3>What else a model needs</h3>
-          <ul>
-            <li class="added"><span>Added</span> Shows the text encoder and VAE a model needs, and gets the missing ones in a click</li>
-          </ul>
-        </div>
-      </article>
-      <article id="chrome-0-2">
-        <p class="ver"><b>0.2</b><span>20 October</span></p>
-        <div>
-          <h3>The best file for your PC</h3>
-          <ul>
-            <li class="added"><span>Added</span> Marks the file that suits your graphics card and setup</li>
-          </ul>
-        </div>
-      </article>
-      <article id="chrome-0-1">
-        <p class="ver"><b>0.1</b><span>20 October</span></p>
-        <div>
-          <h3>First version</h3>
-          <ul>
-            <li class="added"><span>Added</span> Download from CivitAI pages straight into ComfyUI</li>
+            <li class="added" id="chrome-0-3"><span>Added</span> <b>What else a model needs.</b> Shows the text encoder and VAE a model needs, and gets the missing ones in a click</li>
+            <li class="added" id="chrome-0-2"><span>Added</span> <b>The best file for your PC.</b> Marks the file that suits your graphics card and setup</li>
+            <li class="added" id="chrome-0-1"><span>Added</span> Download from CivitAI pages straight into ComfyUI</li>
             <li class="added"><span>Added</span> Downloads wait until ComfyUI is running</li>
+            <li class="fixed"><span>Fixed</span> Interrupted downloads never get stuck</li>
           </ul>
         </div>
       </article>
