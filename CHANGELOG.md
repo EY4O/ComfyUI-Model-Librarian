@@ -2,6 +2,8 @@
 
 What each version of Model Librarian for ComfyUI added, fixed and changed. The Gallery and the Chrome extension are on [the website's changelog](https://librarian.eternalpose.io/changelog.html) too.
 
+- **1.38.1** — LoRAs stay on in workflows with other model loaders
+  - **Fill current workflow** could report a LoRA as set while the model went around it, in workflows with a switch around several LoRA loaders and a model loader from another node pack, such as KJNodes'
 - **1.38** — Recipes fill ComfyUI's own templates and open with your files
   - **Fill current workflow** works in workflows whose nodes are in subgraphs, such as ComfyUI's own templates for Krea 2 Turbo, Flux and Qwen Image. It sets what is shown on the subgraph's box there, and the rest inside
   - It follows the wires: a prompt, seed or size that comes from another node is set in that node, and a switch that a LoRA is behind goes on. A step that rewrites the prompt with a language model is switched off when the workflow has a switch for it, so the recipe's prompt is used as it is. What it can't set it names, with the node that sets it

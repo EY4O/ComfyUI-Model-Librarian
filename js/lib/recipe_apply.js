@@ -102,7 +102,14 @@ function applyLoras(graphs, chains, loras, createNode, order, warnings) {
   // what runs; with the end of the workflow off (a muted Save Image): what leads to these samplers
   const start = chains[0].start.node, whole = reached(graphs).has(start);
   const runs = () => (whole ? reached(graphs) : reached(graphs, chains.filter((c) => !c.other).map((c) => c.start)));
-  const onModel = (chain) => (chain.hidden ? new Set(runs().keys()) : new Set(modelChain(chain.start).filter((x) => x.cost < 1).map((x) => x.node)));
+  const onModel = (chain) => {
+    const way = modelChain(chain.start), on = new Set(way.filter((x) => x.cost < 1).map((x) => x.node));
+    if (chain.hidden) { // what can be followed has to be on the model's way; of the rest it's enough that it runs
+      const seen = new Set(way.map((x) => x.node));
+      for (const n of runs().keys()) if (!seen.has(n)) on.add(n);
+    }
+    return on;
+  };
   // does the sampler still run, with the same model and with these loaders on it?
   const fits = (chain, nodes) => {
     if (!runs().has(start)) return false;

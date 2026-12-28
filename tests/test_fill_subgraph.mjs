@@ -29,6 +29,7 @@ const T = {
   FaceDetailer: [{ seed: 0, steps: 20, cfg: 7 }, [["image", "IMAGE"], ["model", "MODEL"], ["positive", "CONDITIONING"], ["negative", "CONDITIONING"]], ["IMAGE"]],
   ToBasicPipe: [{}, [["model", "MODEL"], ["positive", "CONDITIONING"], ["negative", "CONDITIONING"]], ["BASIC_PIPE"]], FaceDetailerPipe: [{ seed: 0, steps: 20, cfg: 7 }, [["image", "IMAGE"], ["basic_pipe", "BASIC_PIPE"]], ["IMAGE"]],
   WanInfiniteTalkToVideo: [{ width: 640, height: 640 }, [["model", "MODEL"], ["positive", "CONDITIONING"], ["negative", "CONDITIONING"]], ["MODEL", "CONDITIONING", "CONDITIONING", "LATENT"]],
+  DiffusionModelLoaderKJ: [{ model_name: ["old.safetensors"] }, [], ["MODEL"]],
   GetItemFromList: [{ index: 0 }, [["list", "*"]], ["*"]], Florence2Run: [{ text_input: "Describe this image" }, [["image", "IMAGE"]], ["STRING"]],
   "Lora Loader (LoraManager)": [{ text: "<lora:old:1>", loras: [] }, [["model", "MODEL"], ["clip", "CLIP"]], ["MODEL", "CLIP", "STRING"]],
   "TriggerWord Toggle (LoraManager)": [{ group_mode: true }, [["trigger_words", "STRING"]], ["STRING"]],
@@ -394,6 +395,14 @@ const items = [
   const same = [{ kind: "checkpoint", status: "present", file: "x.safetensors", comfy_name: "a.safetensors" }, { kind: "lora", status: "present", file: "x.safetensors", comfy_name: "b.safetensors" }];
   const d = withYours({ nodes: [{ type: "LoraLoader", widgets_values: ["x.safetensors"] }, { type: "UNETLoader", widgets_values: ["x.safetensors"] }, { type: "box", widgets_values: ["x.safetensors"] }] }, same).data;
   eq(d.nodes.map((n) => n.widgets_values[0]), ["b.safetensors", "a.safetensors", "x.safetensors"], "two models by one name: told apart by the loader, else left");
+}
+{
+  // a model loader it doesn't know, two LoRA loaders (the text encoder runs through the first) and a switch around both
+  const { g, un, cl, enc, ks, fill } = plain(), kj = g.make("DiffusionModelLoaderKJ"), a = g.make("LoraLoader"), b = g.make("LoraLoaderModelOnly"), sw = g.make("ComfySwitchNode", { switch: true });
+  g._nodes.splice(g._nodes.indexOf(un), 1);
+  g.wire(kj, a, "model"); g.wire(cl, a, "clip"); g.wire(a, b, "model"); g.wire(a, enc, "clip", 1); g.wire(kj, sw, "on_false"); g.wire(b, sw, "on_true"); g.wire(sw, ks, "model");
+  const r = fill([{ kind: "lora", status: "present", comfy_name: "Krea\\ink.safetensors", weight: 0.7 }]);
+  eq([w(a, "lora_name"), a.mode, b.mode, w(sw, "switch"), r.applied.includes("1 LoRA")], ["Krea\\ink.safetensors", 0, 4, true, true], "an unknown model loader: a LoRA counts as set only on the model's way, and the switch stays on it");
 }
 
 console.log(fail ? `\nFAILED: ${fail}` : "\nALL PASSED");
