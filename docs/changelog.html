@@ -560,8 +560,20 @@
   </section>
 
   <section class="node log log-ml" id="comfyui" aria-labelledby="h-comfyui">
-    <header class="node-head"><span class="dot"></span><h2 class="title" id="h-comfyui">Model Librarian</h2><span class="tag">ComfyUI custom nodes · v1.37</span></header>
+    <header class="node-head"><span class="dot"></span><h2 class="title" id="h-comfyui">Model Librarian</h2><span class="tag">ComfyUI custom nodes · v1.38</span></header>
     <div class="node-body">
+      <article id="comfyui-1-38">
+        <p class="ver"><b>1.38</b><span>27 December</span></p>
+        <div>
+          <h3>Recipes fill ComfyUI's own templates</h3>
+          <ul>
+            <li class="added"><span>Added</span> <b>Fill current workflow</b> works in workflows with subgraphs, such as ComfyUI's own templates for Krea 2 Turbo, Flux and Qwen Image</li>
+            <li class="changed"><span>Changed</span> It follows the wires to where a prompt, seed or size is really set, fills only what a run uses, and names what it couldn't set</li>
+            <li class="fixed"><span>Fixed</span> A recipe's LoRAs are no longer left out when the workflow loads its model with <b>Load Diffusion Model</b>. The LoRA loaders are added for you</li>
+            <li class="fixed"><span>Fixed</span> <b>Open as new workflow</b> and <b>Compare strengths</b> use your own files, also the ones you linked with <b>Use my file…</b></li>
+          </ul>
+        </div>
+      </article>
       <article id="comfyui-1-37">
         <p class="ver"><b>1.37</b><span>26 December</span></p>
         <div>
